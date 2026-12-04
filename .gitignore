@@ -1,4 +1,3 @@
-cat << 'EOF' > .gitignore
 ### Java / Spring / Eclipse ###
 target/
 *.class
@@ -8,6 +7,7 @@ target/
 .project
 .settings/
 .metadata/
+.springBeans
 
 ### Vue.js / Node.js ###
 node_modules/

@@ -20,6 +20,6 @@
                  allow-credentials="true"/>
     </cors>
 
-    <!-- Controller 패키지 스캔 -->
-    <context:component-scan base-package="com.project.casino.controller"/>
+    <!-- Controller 및 Common(@RestControllerAdvice) 패키지 스캔 -->
+    <context:component-scan base-package="com.project.casino.controller, com.project.casino.common"/>
 </beans:beans>

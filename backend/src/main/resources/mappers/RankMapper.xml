@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.project.casino.mapper.RankMapper">
+
+    <select id="findStatsByUserId" parameterType="long"
+            resultType="com.project.casino.dto.UserGameStatsDto">
+        SELECT user_id, game_code, total_plays, win_count,
+               total_wagered, total_payout, max_single_win, updated_at
+        FROM user_game_stats
+        WHERE user_id = #{userId}
+        ORDER BY total_plays DESC, game_code ASC
+    </select>
+
+    <select id="findStatsByUserAndGame" resultType="com.project.casino.dto.UserGameStatsDto">
+        SELECT user_id, game_code, total_plays, win_count,
+               total_wagered, total_payout, max_single_win, updated_at
+        FROM user_game_stats
+        WHERE user_id = #{userId}
+          AND game_code = #{gameCode}
+    </select>
+
+    <insert id="upsertUserGameStats" parameterType="com.project.casino.dto.UserGameStatsDto">
+        INSERT INTO user_game_stats (
+            user_id, game_code, total_plays, win_count,
+            total_wagered, total_payout, max_single_win, updated_at
+        )
+        VALUES (
+            #{userId}, #{gameCode}, #{totalPlays}, #{winCount},
+            #{totalWagered}, #{totalPayout}, #{maxSingleWin}, NOW()
+        )
+        ON DUPLICATE KEY UPDATE
+            total_plays = total_plays + VALUES(total_plays),
+            win_count = win_count + VALUES(win_count),
+            total_wagered = total_wagered + VALUES(total_wagered),
+            total_payout = total_payout + VALUES(total_payout),
+            max_single_win = GREATEST(max_single_win, VALUES(max_single_win)),
+            updated_at = NOW()
+    </insert>
+
+    <select id="findLiveRankingByChips" parameterType="int"
+            resultType="com.project.casino.dto.RankingSnapshotDto">
+        SELECT user_id, chip_balance AS score_value
+        FROM users
+        ORDER BY chip_balance DESC, user_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findLiveRankingByStats" resultType="com.project.casino.dto.RankingSnapshotDto">
+        SELECT user_id,
+        <choose>
+            <when test="metricType == 'WAGERED'">
+                SUM(total_wagered) AS score_value
+            </when>
+            <when test="metricType == 'WINS'">
+                SUM(win_count) AS score_value
+            </when>
+            <when test="metricType == 'MAX_WIN'">
+                MAX(max_single_win) AS score_value
+            </when>
+            <otherwise>
+                SUM(total_payout - total_wagered) AS score_value
+            </otherwise>
+        </choose>
+        FROM user_game_stats
+        GROUP BY user_id
+        ORDER BY score_value DESC, user_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findRankingSnapshots" resultType="com.project.casino.dto.RankingSnapshotDto">
+        SELECT snapshot_id, period_type, metric_type, period_key,
+               rank_no, user_id, score_value, calculated_at
+        FROM ranking_snapshots
+        WHERE period_type = #{periodType}
+          AND metric_type = #{metricType}
+        <if test="periodKey != null and periodKey != ''">
+            AND period_key = #{periodKey}
+        </if>
+        ORDER BY rank_no ASC
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteRankingSnapshots">
+        DELETE FROM ranking_snapshots
+        WHERE period_type = #{periodType}
+          AND metric_type = #{metricType}
+          AND period_key = #{periodKey}
+    </delete>
+
+    <insert id="insertRankingSnapshot" parameterType="com.project.casino.dto.RankingSnapshotDto"
+            useGeneratedKeys="true" keyProperty="snapshotId">
+        INSERT INTO ranking_snapshots (
+            period_type, metric_type, period_key, rank_no,
+            user_id, score_value, calculated_at
+        )
+        VALUES (
+            #{periodType}, #{metricType}, #{periodKey}, #{rankNo},
+            #{userId}, #{scoreValue}, NOW()
+        )
+    </insert>
+
+</mapper>

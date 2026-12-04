@@ -18,7 +18,7 @@
 ```
 
 ## 팀원 초기 세팅 가이드
-1. **DB:** MySQL Workbench에서 `db/01_schema.sql` 실행 후 `db/02_seed.sql` 실행
+1. **DB:** MySQL Workbench에서 `db/base_table.sql` 실행 후 `db/input_data.sql` 실행
 2. **Backend:** Eclipse에서 `File -> Import -> Maven -> Existing Maven Projects`로 `backend/` 불러오기
 3. **Realtime Server:** `cd realtime-server` → `npm install` → `.env.example`을 `.env`로 복사 후 `npm run dev`
 4. **Frontend:** `cd frontend` → `npm install` → `.env.example`을 `.env`로 복사 후 `npm run dev`

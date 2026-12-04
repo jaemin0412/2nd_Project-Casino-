@@ -1,0 +1,25 @@
+cat << 'EOF' > .gitignore
+### Java / Spring / Eclipse ###
+target/
+*.class
+*.war
+*.jar
+.classpath
+.project
+.settings/
+.metadata/
+
+### Vue.js / Node.js ###
+node_modules/
+dist/
+.env
+.env.local
+
+### 민감 정보 ###
+**/db.properties
+
+### OS / IDE ###
+.DS_Store
+Thumbs.db
+.vscode/
+EOF

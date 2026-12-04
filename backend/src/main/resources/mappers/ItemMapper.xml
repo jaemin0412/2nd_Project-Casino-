@@ -21,4 +21,43 @@
         WHERE item_code = #{itemCode}
     </select>
 
+    <select id="findItemIdByCode" parameterType="string" resultType="long">
+        SELECT item_id
+        FROM items
+        WHERE item_code = #{itemCode}
+    </select>
+
+    <select id="findInventoryByUserId" parameterType="long"
+            resultType="com.project.casino.dto.UserInventoryDto">
+        SELECT inventory_id, user_id, item_id, is_equipped, acquired_at
+        FROM user_inventory
+        WHERE user_id = #{userId}
+        ORDER BY inventory_id DESC
+    </select>
+
+    <select id="findInventoryByUserAndItem" resultType="com.project.casino.dto.UserInventoryDto">
+        SELECT inventory_id, user_id, item_id, is_equipped, acquired_at
+        FROM user_inventory
+        WHERE user_id = #{userId}
+          AND item_id = #{itemId}
+        LIMIT 1
+    </select>
+
+    <insert id="insertInventory" parameterType="com.project.casino.dto.UserInventoryDto"
+            useGeneratedKeys="true" keyProperty="inventoryId">
+        INSERT INTO user_inventory (
+            user_id, item_id, is_equipped, acquired_at
+        )
+        VALUES (
+            #{userId}, #{itemId}, #{isEquipped}, NOW()
+        )
+    </insert>
+
+    <update id="equipItem">
+        UPDATE user_inventory
+        SET is_equipped = 1
+        WHERE inventory_id = #{inventoryId}
+          AND user_id = #{userId}
+    </update>
+
 </mapper>

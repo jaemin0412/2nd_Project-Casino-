@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.project.casino.common.ApiResponse;
 import com.project.casino.dto.ItemDto;
+import com.project.casino.dto.UserInventoryDto;
 import com.project.casino.service.ItemService;
 
 @RestController
@@ -36,13 +37,28 @@ public class ItemController {
         return ResponseEntity.ok(ApiResponse.ok(itemService.getItem(itemCode)));
     }
 
+    @GetMapping("/inventory/{userId}")
+    public ResponseEntity<ApiResponse<List<UserInventoryDto>>> getInventory(
+            @PathVariable("userId") Long userId) {
+        return ResponseEntity.ok(ApiResponse.ok(itemService.getInventory(userId)));
+    }
+
     @PostMapping("/purchase")
-    public ResponseEntity<ApiResponse> purchaseItem(@RequestBody Map<String, Object> req) {
+    public ResponseEntity<ApiResponse<Object>> purchaseItem(@RequestBody Map<String, Object> req) {
         Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
         String itemCode = req.get("itemCode") != null ? String.valueOf(req.get("itemCode")) : null;
 
-        Map<String, Object> purchased = itemService.purchaseItem(userId, itemCode);
+        Object purchased = itemService.purchaseItem(userId, itemCode);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(purchased, "아이템 구매가 완료되었습니다."));
+    }
+
+    @PostMapping("/equip")
+    public ResponseEntity<ApiResponse<Void>> equipItem(@RequestBody Map<String, Object> req) {
+        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+        Long inventoryId = req.get("inventoryId") != null ? ((Number) req.get("inventoryId")).longValue() : null;
+
+        itemService.equipItem(userId, inventoryId);
+        return ResponseEntity.ok(ApiResponse.ok(null, "아이템이 장착되었습니다."));
     }
 }

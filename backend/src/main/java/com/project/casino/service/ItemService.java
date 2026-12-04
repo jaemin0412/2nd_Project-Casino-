@@ -132,9 +132,29 @@ public class ItemService {
         if (userId == null || inventoryId == null) {
             throw new IllegalArgumentException("회원 ID와 인벤토리 ID는 필수입니다.");
         }
+
+        String slotType = itemMapper.findSlotTypeByInventoryId(inventoryId, userId);
+        if (slotType == null) {
+            throw new IllegalArgumentException("보유 중인 인벤토리 아이템을 찾을 수 없습니다.");
+        }
+
+        itemMapper.unequipBySlotType(userId, slotType);
+
         int updated = itemMapper.equipItem(inventoryId, userId);
         if (updated == 0) {
-            throw new IllegalArgumentException("보유 중인 인벤토리 아이템을 찾을 수 없습니다.");
+            throw new IllegalArgumentException("아이템 장착 처리에 실패했습니다.");
+        }
+    }
+
+    @Transactional
+    public void unequipItem(Long userId, Long inventoryId) {
+        if (userId == null || inventoryId == null) {
+            throw new IllegalArgumentException("회원 ID와 인벤토리 ID는 필수입니다.");
+        }
+
+        int updated = itemMapper.unequipItem(inventoryId, userId);
+        if (updated == 0) {
+            throw new IllegalArgumentException("현재 장착 중인 아이템을 찾을 수 없습니다.");
         }
     }
 }

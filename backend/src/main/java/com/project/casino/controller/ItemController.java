@@ -61,4 +61,13 @@ public class ItemController {
         itemService.equipItem(userId, inventoryId);
         return ResponseEntity.ok(ApiResponse.ok(null, "아이템이 장착되었습니다."));
     }
+    
+    @PostMapping("/unequip")
+    public ResponseEntity<ApiResponse<Void>> unequipItem(@RequestBody Map<String, Object> req) {
+        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+        Long inventoryId = req.get("inventoryId") != null ? ((Number) req.get("inventoryId")).longValue() : null;
+
+        itemService.unequipItem(userId, inventoryId);
+        return ResponseEntity.ok(ApiResponse.ok(null, "아이템 장착이 해제되었습니다."));
+    }
 }

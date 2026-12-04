@@ -60,4 +60,29 @@
           AND user_id = #{userId}
     </update>
 
+	<select id="findSlotTypeByInventoryId" resultType="string">
+        SELECT i.slot_type
+        FROM user_inventory ui
+        INNER JOIN items i ON ui.item_id = i.item_id
+        WHERE ui.inventory_id = #{inventoryId}
+          AND ui.user_id = #{userId}
+        LIMIT 1
+    </select>
+
+    <update id="unequipBySlotType">
+        UPDATE user_inventory ui
+        INNER JOIN items i ON ui.item_id = i.item_id
+        SET ui.is_equipped = 0
+        WHERE ui.user_id = #{userId}
+          AND i.slot_type = #{slotType}
+          AND ui.is_equipped = 1
+    </update>
+
+    <update id="unequipItem">
+        UPDATE user_inventory
+        SET is_equipped = 0
+        WHERE inventory_id = #{inventoryId}
+          AND user_id = #{userId}
+          AND is_equipped = 1
+    </update>
 </mapper>

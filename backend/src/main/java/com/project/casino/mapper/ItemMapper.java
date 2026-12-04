@@ -21,4 +21,10 @@ public interface ItemMapper {
     int insertInventory(UserInventoryDto inventory);
 
     int equipItem(@Param("inventoryId") Long inventoryId, @Param("userId") Long userId);
+    
+    String findSlotTypeByInventoryId(@Param("inventoryId") Long inventoryId, @Param("userId") Long userId);
+
+    int unequipBySlotType(@Param("userId") Long userId, @Param("slotType") String slotType);
+
+    int unequipItem(@Param("inventoryId") Long inventoryId, @Param("userId") Long userId);
 }

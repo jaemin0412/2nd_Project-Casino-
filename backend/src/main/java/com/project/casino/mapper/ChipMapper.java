@@ -1,0 +1,17 @@
+package com.project.casino.mapper;
+
+import java.util.List;
+
+import org.apache.ibatis.annotations.Param;
+
+import com.project.casino.dto.ChipTransactionDto;
+
+public interface ChipMapper {
+    int addChipBalance(@Param("userId") Long userId, @Param("amount") Long amount);
+
+    int subtractChipBalance(@Param("userId") Long userId, @Param("amount") Long amount);
+
+    int insertChipTransaction(ChipTransactionDto tx);
+
+    List<ChipTransactionDto> findTransactionsByUserId(@Param("userId") Long userId);
+}

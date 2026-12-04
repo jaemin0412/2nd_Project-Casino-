@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans:beans xmlns="http://www.springframework.org/schema/mvc"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:beans="http://www.springframework.org/schema/beans"
+             xmlns:context="http://www.springframework.org/schema/context"
+             xsi:schemaLocation="
+                 http://www.springframework.org/schema/mvc https://www.springframework.org/schema/mvc/spring-mvc.xsd
+                 http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
+                 http://www.springframework.org/schema/context https://www.springframework.org/schema/context/spring-context.xsd">
+
+    <!-- @RestController, JSON 변환 활성화 -->
+    <annotation-driven/>
+
+    <!-- Vue.js / Node.js 연동을 위한 전역 CORS 허용 -->
+    <cors>
+        <mapping path="/api/**"
+                 allowed-origins="http://localhost:5173, http://localhost:3000, http://localhost:8080"
+                 allowed-methods="GET, POST, PUT, PATCH, DELETE, OPTIONS"
+                 allowed-headers="*"
+                 allow-credentials="true"/>
+    </cors>
+
+    <!-- Controller 및 Common(@RestControllerAdvice) 패키지 스캔 -->
+    <context:component-scan base-package="com.project.casino.controller, com.project.casino.common"/>
+</beans:beans>

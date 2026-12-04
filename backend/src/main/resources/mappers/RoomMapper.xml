@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.project.casino.mapper.RoomMapper">
+
+    <select id="findRooms" resultType="com.project.casino.dto.RoomDto">
+        SELECT room_id, game_code, host_user_id, room_name, invite_code,
+               is_private, required_vip_level, min_bet, max_bet, max_players,
+               status, created_at, closed_at
+        FROM rooms
+        WHERE 1 = 1
+        <if test="gameCode != null and gameCode != ''">
+            AND game_code = #{gameCode}
+        </if>
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        ORDER BY room_id DESC
+    </select>
+
+    <select id="findRoomById" parameterType="long" resultType="com.project.casino.dto.RoomDto">
+        SELECT room_id, game_code, host_user_id, room_name, invite_code,
+               is_private, required_vip_level, min_bet, max_bet, max_players,
+               status, created_at, closed_at
+        FROM rooms
+        WHERE room_id = #{roomId}
+    </select>
+
+    <insert id="insertRoom" parameterType="com.project.casino.dto.RoomDto"
+            useGeneratedKeys="true" keyProperty="roomId">
+        INSERT INTO rooms (
+            game_code, host_user_id, room_name, invite_code,
+            is_private, required_vip_level, min_bet, max_bet, max_players, status
+        )
+        VALUES (
+            #{gameCode}, #{hostUserId}, #{roomName}, #{inviteCode},
+            #{isPrivate}, #{requiredVipLevel}, #{minBet}, #{maxBet}, #{maxPlayers}, #{status}
+        )
+    </insert>
+
+    <update id="updateRoomStatus">
+        UPDATE rooms
+        SET status = #{status}
+        WHERE room_id = #{roomId}
+    </update>
+
+    <update id="closeRoom" parameterType="long">
+        UPDATE rooms
+        SET status = 'CLOSED',
+            closed_at = NOW()
+        WHERE room_id = #{roomId}
+    </update>
+
+    <select id="countActiveParticipants" parameterType="long" resultType="int">
+        SELECT COUNT(*)
+        FROM room_participants
+        WHERE room_id = #{roomId}
+          AND is_active = 1
+    </select>
+
+    <select id="findActiveParticipant" resultType="com.project.casino.dto.RoomParticipantDto">
+        SELECT participant_id, room_id, user_id, seat_no, is_active, joined_at, left_at
+        FROM room_participants
+        WHERE room_id = #{roomId}
+          AND user_id = #{userId}
+          AND is_active = 1
+        LIMIT 1
+    </select>
+
+    <select id="findParticipantsByRoomId" parameterType="long"
+            resultType="com.project.casino.dto.RoomParticipantDto">
+        SELECT participant_id, room_id, user_id, seat_no, is_active, joined_at, left_at
+        FROM room_participants
+        WHERE room_id = #{roomId}
+        ORDER BY participant_id ASC
+    </select>
+
+    <insert id="insertParticipant" parameterType="com.project.casino.dto.RoomParticipantDto"
+            useGeneratedKeys="true" keyProperty="participantId">
+        INSERT INTO room_participants (
+            room_id, user_id, seat_no, is_active, joined_at
+        )
+        VALUES (
+            #{roomId}, #{userId}, #{seatNo}, #{isActive}, NOW()
+        )
+    </insert>
+
+    <update id="leaveParticipant">
+        UPDATE room_participants
+        SET is_active = 0,
+            left_at = NOW()
+        WHERE room_id = #{roomId}
+          AND user_id = #{userId}
+          AND is_active = 1
+    </update>
+
+</mapper>

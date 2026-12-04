@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.project.casino.mapper.GameMapper">
+
+    <select id="findActiveGames" resultType="com.project.casino.dto.GameDto">
+        SELECT game_code, game_name, default_min_bet, default_max_bet,
+               max_seats, rules_config, is_active
+        FROM games
+        WHERE is_active = 1
+        ORDER BY game_code ASC
+    </select>
+
+    <select id="findGameByCode" parameterType="string" resultType="com.project.casino.dto.GameDto">
+        SELECT game_code, game_name, default_min_bet, default_max_bet,
+               max_seats, rules_config, is_active
+        FROM games
+        WHERE game_code = #{gameCode}
+    </select>
+
+    <select id="findNextRoundNo" resultType="int">
+        SELECT COALESCE(MAX(round_no), 0) + 1
+        FROM game_rounds
+        WHERE game_code = #{gameCode}
+          AND (
+              (#{roomId} IS NULL AND room_id IS NULL)
+              OR room_id = #{roomId}
+          )
+    </select>
+
+    <insert id="insertRound" parameterType="com.project.casino.dto.GameRoundDto"
+            useGeneratedKeys="true" keyProperty="roundId">
+        INSERT INTO game_rounds (
+            room_id, game_code, round_no, status, result_data, started_at
+        )
+        VALUES (
+            #{roomId}, #{gameCode}, #{roundNo}, #{status}, #{resultData}, NOW()
+        )
+    </insert>
+
+    <select id="findRoundById" parameterType="long" resultType="com.project.casino.dto.GameRoundDto">
+        SELECT round_id, room_id, game_code, round_no, status, result_data, started_at, settled_at
+        FROM game_rounds
+        WHERE round_id = #{roundId}
+    </select>
+
+    <update id="settleRound">
+        UPDATE game_rounds
+        SET status = #{status},
+            result_data = #{resultData},
+            settled_at = NOW()
+        WHERE round_id = #{roundId}
+    </update>
+
+    <insert id="insertBet" parameterType="com.project.casino.dto.BetDto"
+            useGeneratedKeys="true" keyProperty="betId">
+        INSERT INTO bets (
+            round_id, user_id, bet_option, bet_meta, bet_amount, payout_amount, net_profit, status
+        )
+        VALUES (
+            #{roundId}, #{userId}, #{betOption}, #{betMeta}, #{betAmount}, #{payoutAmount}, #{netProfit}, #{status}
+        )
+    </insert>
+
+    <select id="findBetById" parameterType="long" resultType="com.project.casino.dto.BetDto">
+        SELECT bet_id, round_id, user_id, bet_option, bet_meta, bet_amount,
+               payout_amount, net_profit, status, created_at
+        FROM bets
+        WHERE bet_id = #{betId}
+    </select>
+
+    <select id="findBetsByUserId" parameterType="long" resultType="com.project.casino.dto.BetDto">
+        SELECT bet_id, round_id, user_id, bet_option, bet_meta, bet_amount,
+               payout_amount, net_profit, status, created_at
+        FROM bets
+        WHERE user_id = #{userId}
+        ORDER BY bet_id DESC
+    </select>
+
+    <update id="updateBetSettlement">
+        UPDATE bets
+        SET payout_amount = #{payoutAmount},
+            net_profit = #{netProfit},
+            status = #{status}
+        WHERE bet_id = #{betId}
+    </update>
+
+</mapper>

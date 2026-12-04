@@ -1,0 +1,68 @@
+package com.project.casino.controller;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.project.casino.common.ApiResponse;
+import com.project.casino.dto.BetDto;
+import com.project.casino.dto.GameDto;
+import com.project.casino.dto.GameRoundDto;
+import com.project.casino.service.GameService;
+
+@RestController
+@RequestMapping("/api/games")
+public class GameController {
+
+    @Autowired
+    private GameService gameService;
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<GameDto>>> getActiveGames() {
+        return ResponseEntity.ok(ApiResponse.ok(gameService.getActiveGames()));
+    }
+
+    @PostMapping("/rounds/start")
+    public ResponseEntity<ApiResponse<GameRoundDto>> startRound(@RequestBody GameRoundDto req) {
+        GameRoundDto created = gameService.startRound(req.getGameCode(), req.getRoomId());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(created, "게임 라운드가 시작되었습니다."));
+    }
+
+    @GetMapping("/rounds/{roundId}")
+    public ResponseEntity<ApiResponse<GameRoundDto>> getRound(@PathVariable("roundId") Long roundId) {
+        return ResponseEntity.ok(ApiResponse.ok(gameService.getRound(roundId)));
+    }
+
+    @PostMapping("/bets")
+    public ResponseEntity<ApiResponse<BetDto>> placeBet(@RequestBody BetDto req) {
+        BetDto created = gameService.placeBet(req);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(created, "베팅이 완료되었습니다."));
+    }
+
+    @GetMapping("/bets/user/{userId}")
+    public ResponseEntity<ApiResponse<List<BetDto>>> getUserBets(@PathVariable("userId") Long userId) {
+        return ResponseEntity.ok(ApiResponse.ok(gameService.getUserBets(userId)));
+    }
+
+    @PostMapping("/settle")
+    public ResponseEntity<ApiResponse<BetDto>> settleBet(@RequestBody Map<String, Object> req) {
+        Long betId = req.get("betId") != null ? ((Number) req.get("betId")).longValue() : null;
+        Long payoutAmount = req.get("payoutAmount") != null ? ((Number) req.get("payoutAmount")).longValue() : 0L;
+        String status = req.get("status") != null ? String.valueOf(req.get("status")) : null;
+        String resultData = req.get("resultData") != null ? String.valueOf(req.get("resultData")) : null;
+
+        BetDto settled = gameService.settleBet(betId, payoutAmount, status, resultData);
+        return ResponseEntity.ok(ApiResponse.ok(settled, "베팅 정산이 완료되었습니다."));
+    }
+}

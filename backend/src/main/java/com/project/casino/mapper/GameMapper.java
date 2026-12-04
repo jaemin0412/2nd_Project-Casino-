@@ -1,0 +1,36 @@
+package com.project.casino.mapper;
+
+import java.util.List;
+
+import org.apache.ibatis.annotations.Param;
+
+import com.project.casino.dto.BetDto;
+import com.project.casino.dto.GameDto;
+import com.project.casino.dto.GameRoundDto;
+
+public interface GameMapper {
+    List<GameDto> findActiveGames();
+
+    GameDto findGameByCode(@Param("gameCode") String gameCode);
+
+    int findNextRoundNo(@Param("gameCode") String gameCode, @Param("roomId") Long roomId);
+
+    int insertRound(GameRoundDto round);
+
+    GameRoundDto findRoundById(@Param("roundId") Long roundId);
+
+    int settleRound(@Param("roundId") Long roundId,
+                    @Param("status") String status,
+                    @Param("resultData") String resultData);
+
+    int insertBet(BetDto bet);
+
+    BetDto findBetById(@Param("betId") Long betId);
+
+    List<BetDto> findBetsByUserId(@Param("userId") Long userId);
+
+    int updateBetSettlement(@Param("betId") Long betId,
+                            @Param("payoutAmount") Long payoutAmount,
+                            @Param("netProfit") Long netProfit,
+                            @Param("status") String status);
+}

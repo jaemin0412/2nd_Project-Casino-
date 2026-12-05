@@ -14,6 +14,13 @@ import com.project.casino.mapper.GameMapper;
 import com.project.casino.mapper.RoomMapper;
 import com.project.casino.mapper.UserMapper;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.project.casino.dto.BetDto;
+import com.project.casino.dto.GameRoundDto;
+
 @Service
 public class RoomService {
 
@@ -45,6 +52,38 @@ public class RoomService {
     public List<RoomParticipantDto> getParticipants(Long roomId) {
         getRoom(roomId);
         return roomMapper.findParticipantsByRoomId(roomId);
+    }
+    
+    public Map<String, Object> getRoomState(Long roomId, Long loginUserId, Integer recentLimit) {
+        RoomDto room = getRoom(roomId);
+        int safeLimit = (recentLimit == null || recentLimit <= 0) ? 10 : Math.min(recentLimit, 50);
+
+        GameDto game = gameMapper.findGameByCode(room.getGameCode());
+        List<RoomParticipantDto> participants = roomMapper.findParticipantsByRoomId(roomId);
+        GameRoundDto currentRound = gameMapper.findLatestRoundByRoomId(roomId);
+        List<BetDto> currentBets = (currentRound != null)
+                ? gameMapper.findBetsByRoundId(currentRound.getRoundId())
+                : Collections.emptyList();
+        List<GameRoundDto> recentRounds = gameMapper.findRecentSettledRoundsByRoomId(roomId, safeLimit);
+
+        UserDto me = (loginUserId != null) ? userMapper.findById(loginUserId) : null;
+        RoomParticipantDto mySeat = (loginUserId != null)
+                ? roomMapper.findActiveParticipant(roomId, loginUserId) : null;
+        boolean isHost = (loginUserId != null && room.getHostUserId() != null
+                && room.getHostUserId().equals(loginUserId));
+
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("serverTime", System.currentTimeMillis());
+        state.put("room", room);
+        state.put("game", game);
+        state.put("participants", participants);
+        state.put("currentRound", currentRound);
+        state.put("currentBets", currentBets);
+        state.put("recentRounds", recentRounds);
+        state.put("mySeat", mySeat);
+        state.put("isHost", isHost);
+        state.put("me", me);
+        return state;
     }
 
     @Transactional

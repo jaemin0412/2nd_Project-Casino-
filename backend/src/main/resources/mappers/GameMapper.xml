@@ -91,5 +91,36 @@
             status = #{status}
         WHERE bet_id = #{betId}
     </update>
+	
+	<select id="findLatestRoundByRoomId" parameterType="long"
+            resultType="com.project.casino.dto.GameRoundDto">
+        SELECT round_id, room_id, game_code, round_no, status, result_data, started_at, settled_at
+        FROM game_rounds
+        WHERE room_id = #{roomId}
+        ORDER BY round_no DESC
+        LIMIT 1
+    </select>
 
+    <select id="findRecentSettledRoundsByRoomId"
+            resultType="com.project.casino.dto.GameRoundDto">
+        SELECT round_id, room_id, game_code, round_no, status, result_data, started_at, settled_at
+        FROM game_rounds
+        WHERE room_id = #{roomId}
+          AND status = 'SETTLED'
+        ORDER BY round_no DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findBetsByRoundId" parameterType="long"
+            resultType="com.project.casino.dto.BetDto">
+        SELECT b.bet_id, b.round_id, b.user_id,
+               u.nickname, u.vip_tier_level, vt.badge_color,
+               b.bet_option, b.bet_meta, b.bet_amount,
+               b.payout_amount, b.net_profit, b.status, b.created_at
+        FROM bets b
+        INNER JOIN users u ON b.user_id = u.user_id
+        LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
+        WHERE b.round_id = #{roundId}
+        ORDER BY b.bet_id ASC
+    </select>
 </mapper>

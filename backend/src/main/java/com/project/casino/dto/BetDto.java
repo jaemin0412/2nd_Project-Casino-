@@ -6,6 +6,9 @@ public class BetDto {
     private Long betId;
     private Long roundId;
     private Long userId;
+    private String nickname;
+    private Integer vipTierLevel;
+    private String badgeColor;
     private String betOption;
     private String betMeta;
     private Long betAmount;
@@ -22,6 +25,15 @@ public class BetDto {
 
     public Long getUserId() { return userId; }
     public void setUserId(Long userId) { this.userId = userId; }
+
+    public String getNickname() { return nickname; }
+    public void setNickname(String nickname) { this.nickname = nickname; }
+
+    public Integer getVipTierLevel() { return vipTierLevel; }
+    public void setVipTierLevel(Integer vipTierLevel) { this.vipTierLevel = vipTierLevel; }
+
+    public String getBadgeColor() { return badgeColor; }
+    public void setBadgeColor(String badgeColor) { this.badgeColor = badgeColor; }
 
     public String getBetOption() { return betOption; }
     public void setBetOption(String betOption) { this.betOption = betOption; }

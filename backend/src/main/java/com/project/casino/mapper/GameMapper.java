@@ -10,6 +10,13 @@ import com.project.casino.dto.GameRoundDto;
 
 public interface GameMapper {
     List<GameDto> findActiveGames();
+    
+    GameRoundDto findLatestRoundByRoomId(@Param("roomId") Long roomId);
+
+    List<GameRoundDto> findRecentSettledRoundsByRoomId(@Param("roomId") Long roomId,
+                                                       @Param("limit") int limit);
+
+    List<BetDto> findBetsByRoundId(@Param("roundId") Long roundId);
 
     GameDto findGameByCode(@Param("gameCode") String gameCode);
 

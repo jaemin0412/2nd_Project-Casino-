@@ -20,6 +20,7 @@ import com.project.casino.common.AuthHelper;
 import com.project.casino.dto.RoomDto;
 import com.project.casino.dto.RoomParticipantDto;
 import com.project.casino.service.RoomService;
+import com.project.casino.common.AuthHelper;
 
 @RestController
 @RequestMapping("/api/rooms")
@@ -43,6 +44,16 @@ public class RoomController {
     @GetMapping("/{roomId}/participants")
     public ResponseEntity<ApiResponse<Object>> getParticipants(@PathVariable("roomId") Long roomId) {
         return ResponseEntity.ok(ApiResponse.ok(roomService.getParticipants(roomId)));
+    }
+    
+    @GetMapping("/{roomId}/state")
+    public ResponseEntity<ApiResponse<Object>> getRoomState(
+            @PathVariable("roomId") Long roomId,
+            @RequestParam(value = "recentLimit", required = false) Integer recentLimit,
+            HttpSession session) {
+    	Long loginUserId = AuthHelper.getLoginUserId(session);
+        Object state = roomService.getRoomState(roomId, loginUserId, recentLimit);
+        return ResponseEntity.ok(ApiResponse.ok(state));
     }
 
     @PostMapping

@@ -1,7 +1,10 @@
 package com.project.casino.service;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -11,10 +14,12 @@ import com.project.casino.dto.BetDto;
 import com.project.casino.dto.ChipTransactionDto;
 import com.project.casino.dto.GameDto;
 import com.project.casino.dto.GameRoundDto;
+import com.project.casino.dto.RoomDto;
 import com.project.casino.dto.UserDto;
 import com.project.casino.dto.VipTierDto;
 import com.project.casino.mapper.ChipMapper;
 import com.project.casino.mapper.GameMapper;
+import com.project.casino.mapper.RoomMapper;
 import com.project.casino.mapper.UserMapper;
 
 @Service
@@ -30,7 +35,13 @@ public class GameService {
     private UserMapper userMapper;
 
     @Autowired
+    private RoomMapper roomMapper;
+
+    @Autowired
     private RankService rankService;
+
+    @Autowired
+    private GameEngine gameEngine;
 
     public List<GameDto> getActiveGames() {
         return gameMapper.findActiveGames();
@@ -54,16 +65,32 @@ public class GameService {
 
     @Transactional
     public GameRoundDto startRound(String gameCode, Long roomId) {
-        if (gameCode == null || gameCode.trim().isEmpty()) {
-            throw new IllegalArgumentException("게임 코드는 필수입니다.");
+        if (roomId == null) {
+            throw new IllegalArgumentException("방 ID(roomId)는 필수입니다.");
         }
-        String normalizedCode = gameCode.trim().toUpperCase();
+
+        RoomDto room = roomMapper.findRoomById(roomId);
+        if (room == null) {
+            throw new IllegalArgumentException("존재하지 않는 방입니다.");
+        }
+        if ("CLOSED".equalsIgnoreCase(room.getStatus())) {
+            throw new IllegalArgumentException("종료된 방에서는 라운드를 시작할 수 없습니다.");
+        }
+
+        String normalizedCode = (gameCode != null && !gameCode.trim().isEmpty())
+                ? gameCode.trim().toUpperCase()
+                : room.getGameCode();
+
+        if (!room.getGameCode().equalsIgnoreCase(normalizedCode)) {
+            throw new IllegalArgumentException("해당 방은 " + room.getGameCode() + " 전용 테이블입니다.");
+        }
+
         GameDto game = gameMapper.findGameByCode(normalizedCode);
         if (game == null || game.getIsActive() == null || game.getIsActive() != 1) {
             throw new IllegalArgumentException("이용할 수 없는 게임입니다.");
         }
 
-        int nextRoundNo = gameMapper.findNextRoundNo(normalizedCode, roomId);
+        int nextRoundNo = gameMapper.findNextRoundNo(roomId);
         GameRoundDto round = new GameRoundDto();
         round.setRoomId(roomId);
         round.setGameCode(normalizedCode);
@@ -88,28 +115,35 @@ public class GameService {
             throw new IllegalArgumentException("베팅 가능 상태의 라운드가 아닙니다.");
         }
 
+        String normalizedOption = gameEngine.validateAndNormalizeBetOption(round.getGameCode(), req.getBetOption());
+
         UserDto beforeUser = userMapper.findById(req.getUserId());
         if (beforeUser == null) {
             throw new IllegalArgumentException("존재하지 않는 회원입니다.");
         }
 
+        RoomDto room = roomMapper.findRoomById(round.getRoomId());
         GameDto game = gameMapper.findGameByCode(round.getGameCode());
-        if (game != null) {
-            if (game.getDefaultMinBet() != null && req.getBetAmount() < game.getDefaultMinBet()) {
-                throw new IllegalArgumentException("최소 베팅 금액(" + game.getDefaultMinBet() + ") 이상이어야 합니다.");
+
+        Long baseMinBet = (room != null && room.getMinBet() != null)
+                ? room.getMinBet() : (game != null ? game.getDefaultMinBet() : null);
+        Long baseMaxBet = (room != null && room.getMaxBet() != null)
+                ? room.getMaxBet() : (game != null ? game.getDefaultMaxBet() : null);
+
+        if (baseMinBet != null && req.getBetAmount() < baseMinBet) {
+            throw new IllegalArgumentException("최소 베팅 금액(" + baseMinBet + ") 이상이어야 합니다.");
+        }
+        if (baseMaxBet != null) {
+            long maxBetLimit = baseMaxBet;
+            int tierLevel = (beforeUser.getVipTierLevel() != null) ? beforeUser.getVipTierLevel() : 1;
+            VipTierDto tier = userMapper.findVipTierByLevel(tierLevel);
+            if (tier != null && tier.getBetLimitMultiplier() != null) {
+                maxBetLimit = BigDecimal.valueOf(baseMaxBet)
+                        .multiply(tier.getBetLimitMultiplier())
+                        .longValue();
             }
-            if (game.getDefaultMaxBet() != null) {
-                long maxBetLimit = game.getDefaultMaxBet();
-                int tierLevel = (beforeUser.getVipTierLevel() != null) ? beforeUser.getVipTierLevel() : 1;
-                VipTierDto tier = userMapper.findVipTierByLevel(tierLevel);
-                if (tier != null && tier.getBetLimitMultiplier() != null) {
-                    maxBetLimit = BigDecimal.valueOf(game.getDefaultMaxBet())
-                            .multiply(tier.getBetLimitMultiplier())
-                            .longValue();
-                }
-                if (req.getBetAmount() > maxBetLimit) {
-                    throw new IllegalArgumentException("최대 베팅 금액(" + maxBetLimit + ") 이하여야 합니다.");
-                }
+            if (req.getBetAmount() > maxBetLimit) {
+                throw new IllegalArgumentException("최대 베팅 금액(" + maxBetLimit + ") 이하여야 합니다.");
             }
         }
 
@@ -124,7 +158,7 @@ public class GameService {
         BetDto bet = new BetDto();
         bet.setRoundId(req.getRoundId());
         bet.setUserId(req.getUserId());
-        bet.setBetOption(req.getBetOption());
+        bet.setBetOption(normalizedOption);
         bet.setBetMeta(req.getBetMeta());
         bet.setBetAmount(req.getBetAmount());
         bet.setPayoutAmount(0L);
@@ -141,7 +175,7 @@ public class GameService {
         tx.setBalanceAfter(afterUser.getChipBalance());
         tx.setRefType("BET");
         tx.setRefId(bet.getBetId());
-        tx.setMemo(round.getGameCode() + " 라운드 #" + round.getRoundNo() + " 베팅");
+        tx.setMemo(round.getGameCode() + " 라운드 #" + round.getRoundNo() + " 베팅 (" + normalizedOption + ")");
         chipMapper.insertChipTransaction(tx);
 
         return gameMapper.findBetById(bet.getBetId());
@@ -162,11 +196,70 @@ public class GameService {
         }
 
         GameRoundDto round = getRound(bet.getRoundId());
-
         String finalStatus = (status != null && !status.trim().isEmpty())
                 ? status.trim().toUpperCase()
                 : (payoutAmount > 0 ? "WON" : "LOST");
 
+        BetDto settled = applyBetSettlement(bet, round, payoutAmount, finalStatus);
+
+        if (resultData != null && !resultData.trim().isEmpty()) {
+            gameMapper.settleRound(round.getRoundId(), "SETTLED", resultData.trim());
+        }
+
+        return settled;
+    }
+
+    @Transactional
+    public Map<String, Object> resolveRound(Long roundId) {
+        if (roundId == null) {
+            throw new IllegalArgumentException("라운드 ID는 필수입니다.");
+        }
+
+        GameRoundDto round = getRound(roundId);
+        if (!"BETTING".equalsIgnoreCase(round.getStatus()) && !"DEALING".equalsIgnoreCase(round.getStatus())) {
+            throw new IllegalArgumentException("이미 정산되었거나 종료된 라운드입니다.");
+        }
+
+        GameEngine.RoundOutcome outcome = gameEngine.generateRoundOutcome(round.getGameCode());
+        gameMapper.settleRound(roundId, "SETTLED", outcome.getResultJson());
+
+        List<BetDto> pendingBets = gameMapper.findPendingBetsByRoundId(roundId);
+        List<BetDto> settledBets = new ArrayList<>();
+
+        for (BetDto bet : pendingBets) {
+            GameEngine.BetSettlement settlement = gameEngine.evaluateBet(
+                    round.getGameCode(), bet.getBetOption(), bet.getBetAmount(), outcome);
+            BetDto settled = applyBetSettlement(bet, round, settlement.getPayoutAmount(), settlement.getStatus());
+            settledBets.add(settled);
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("round", gameMapper.findRoundById(roundId));
+        response.put("result", outcome.getResultMap());
+        response.put("settledCount", settledBets.size());
+        response.put("settledBets", settledBets);
+        return response;
+    }
+
+    @Transactional
+    public Map<String, Object> playInstant(Long roomId, String gameCode, Long userId,
+                                           String betOption, Long betAmount, String betMeta) {
+        GameRoundDto round = startRound(gameCode, roomId);
+
+        BetDto betReq = new BetDto();
+        betReq.setRoundId(round.getRoundId());
+        betReq.setUserId(userId);
+        betReq.setBetOption(betOption);
+        betReq.setBetMeta(betMeta);
+        betReq.setBetAmount(betAmount);
+        placeBet(betReq);
+
+        Map<String, Object> resolved = resolveRound(round.getRoundId());
+        resolved.put("user", userMapper.findById(userId));
+        return resolved;
+    }
+
+    private BetDto applyBetSettlement(BetDto bet, GameRoundDto round, long payoutAmount, String finalStatus) {
         if (payoutAmount > 0) {
             UserDto beforeUser = userMapper.findById(bet.getUserId());
             if (beforeUser == null) {
@@ -192,11 +285,7 @@ public class GameService {
         }
 
         long netProfit = payoutAmount - bet.getBetAmount();
-        gameMapper.updateBetSettlement(betId, payoutAmount, netProfit, finalStatus);
-
-        if (resultData != null && !resultData.trim().isEmpty()) {
-            gameMapper.settleRound(round.getRoundId(), "SETTLED", resultData.trim());
-        }
+        gameMapper.updateBetSettlement(bet.getBetId(), payoutAmount, netProfit, finalStatus);
 
         if ("WON".equalsIgnoreCase(finalStatus)
                 || "LOST".equalsIgnoreCase(finalStatus)
@@ -214,6 +303,6 @@ public class GameService {
             }
         }
 
-        return gameMapper.findBetById(betId);
+        return gameMapper.findBetById(bet.getBetId());
     }
 }

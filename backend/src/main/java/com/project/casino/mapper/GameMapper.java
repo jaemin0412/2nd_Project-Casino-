@@ -13,7 +13,7 @@ public interface GameMapper {
 
     GameDto findGameByCode(@Param("gameCode") String gameCode);
 
-    int findNextRoundNo(@Param("gameCode") String gameCode, @Param("roomId") Long roomId);
+    int findNextRoundNo(@Param("roomId") Long roomId);
 
     int insertRound(GameRoundDto round);
 
@@ -28,6 +28,8 @@ public interface GameMapper {
     BetDto findBetById(@Param("betId") Long betId);
 
     List<BetDto> findBetsByUserId(@Param("userId") Long userId);
+
+    List<BetDto> findPendingBetsByRoundId(@Param("roundId") Long roundId);
 
     int updateBetSettlement(@Param("betId") Long betId,
                             @Param("payoutAmount") Long payoutAmount,

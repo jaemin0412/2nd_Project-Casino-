@@ -20,14 +20,10 @@
         WHERE game_code = #{gameCode}
     </select>
 
-    <select id="findNextRoundNo" resultType="int">
+    <select id="findNextRoundNo" parameterType="long" resultType="int">
         SELECT COALESCE(MAX(round_no), 0) + 1
         FROM game_rounds
-        WHERE game_code = #{gameCode}
-          AND (
-              (#{roomId} IS NULL AND room_id IS NULL)
-              OR room_id = #{roomId}
-          )
+        WHERE room_id = #{roomId}
     </select>
 
     <insert id="insertRound" parameterType="com.project.casino.dto.GameRoundDto"
@@ -77,6 +73,15 @@
         FROM bets
         WHERE user_id = #{userId}
         ORDER BY bet_id DESC
+    </select>
+
+    <select id="findPendingBetsByRoundId" parameterType="long" resultType="com.project.casino.dto.BetDto">
+        SELECT bet_id, round_id, user_id, bet_option, bet_meta, bet_amount,
+               payout_amount, net_profit, status, created_at
+        FROM bets
+        WHERE round_id = #{roundId}
+          AND status = 'PENDING'
+        ORDER BY bet_id ASC
     </select>
 
     <update id="updateBetSettlement">

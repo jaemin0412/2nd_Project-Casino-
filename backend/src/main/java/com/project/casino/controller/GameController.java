@@ -43,6 +43,12 @@ public class GameController {
         return ResponseEntity.ok(ApiResponse.ok(gameService.getRound(roundId)));
     }
 
+    @PostMapping("/rounds/{roundId}/resolve")
+    public ResponseEntity<ApiResponse<Object>> resolveRound(@PathVariable("roundId") Long roundId) {
+        Object resolved = gameService.resolveRound(roundId);
+        return ResponseEntity.ok(ApiResponse.ok(resolved, "라운드 추첨 및 정산이 완료되었습니다."));
+    }
+
     @PostMapping("/bets")
     public ResponseEntity<ApiResponse<BetDto>> placeBet(@RequestBody BetDto req) {
         BetDto created = gameService.placeBet(req);
@@ -64,5 +70,19 @@ public class GameController {
 
         BetDto settled = gameService.settleBet(betId, payoutAmount, status, resultData);
         return ResponseEntity.ok(ApiResponse.ok(settled, "베팅 정산이 완료되었습니다."));
+    }
+
+    @PostMapping("/play")
+    public ResponseEntity<ApiResponse<Object>> playInstant(@RequestBody Map<String, Object> req) {
+        Long roomId = req.get("roomId") != null ? ((Number) req.get("roomId")).longValue() : null;
+        String gameCode = req.get("gameCode") != null ? String.valueOf(req.get("gameCode")) : null;
+        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+        String betOption = req.get("betOption") != null ? String.valueOf(req.get("betOption")) : null;
+        Long betAmount = req.get("betAmount") != null ? ((Number) req.get("betAmount")).longValue() : null;
+        String betMeta = req.get("betMeta") != null ? String.valueOf(req.get("betMeta")) : null;
+
+        Object played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(played, "게임 플레이 및 정산이 완료되었습니다."));
     }
 }

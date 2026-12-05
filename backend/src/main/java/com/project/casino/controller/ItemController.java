@@ -1,7 +1,8 @@
 package com.project.casino.controller;
 
-import java.util.List;
 import java.util.Map;
+
+import javax.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -15,8 +16,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.project.casino.common.ApiResponse;
+import com.project.casino.common.AuthHelper;
 import com.project.casino.dto.ItemDto;
-import com.project.casino.dto.UserInventoryDto;
 import com.project.casino.service.ItemService;
 
 @RestController
@@ -27,7 +28,7 @@ public class ItemController {
     private ItemService itemService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<ItemDto>>> getItems(
+    public ResponseEntity<ApiResponse<Object>> getItems(
             @RequestParam(value = "slotType", required = false) String slotType) {
         return ResponseEntity.ok(ApiResponse.ok(itemService.getItems(slotType)));
     }
@@ -38,14 +39,19 @@ public class ItemController {
     }
 
     @GetMapping("/inventory/{userId}")
-    public ResponseEntity<ApiResponse<List<UserInventoryDto>>> getInventory(
-            @PathVariable("userId") Long userId) {
+    public ResponseEntity<ApiResponse<Object>> getInventory(
+            @PathVariable("userId") Long userId,
+            HttpSession session) {
+        AuthHelper.requireSelfOrAdmin(session, userId);
         return ResponseEntity.ok(ApiResponse.ok(itemService.getInventory(userId)));
     }
 
     @PostMapping("/purchase")
-    public ResponseEntity<ApiResponse<Object>> purchaseItem(@RequestBody Map<String, Object> req) {
-        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+    public ResponseEntity<ApiResponse<Object>> purchaseItem(
+            @RequestBody Map<String, Object> req,
+            HttpSession session) {
+        Long reqUserId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         String itemCode = req.get("itemCode") != null ? String.valueOf(req.get("itemCode")) : null;
 
         Object purchased = itemService.purchaseItem(userId, itemCode);
@@ -54,17 +60,23 @@ public class ItemController {
     }
 
     @PostMapping("/equip")
-    public ResponseEntity<ApiResponse<Void>> equipItem(@RequestBody Map<String, Object> req) {
-        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+    public ResponseEntity<ApiResponse<Void>> equipItem(
+            @RequestBody Map<String, Object> req,
+            HttpSession session) {
+        Long reqUserId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         Long inventoryId = req.get("inventoryId") != null ? ((Number) req.get("inventoryId")).longValue() : null;
 
         itemService.equipItem(userId, inventoryId);
         return ResponseEntity.ok(ApiResponse.ok(null, "아이템이 장착되었습니다."));
     }
-    
+
     @PostMapping("/unequip")
-    public ResponseEntity<ApiResponse<Void>> unequipItem(@RequestBody Map<String, Object> req) {
-        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+    public ResponseEntity<ApiResponse<Void>> unequipItem(
+            @RequestBody Map<String, Object> req,
+            HttpSession session) {
+        Long reqUserId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         Long inventoryId = req.get("inventoryId") != null ? ((Number) req.get("inventoryId")).longValue() : null;
 
         itemService.unequipItem(userId, inventoryId);

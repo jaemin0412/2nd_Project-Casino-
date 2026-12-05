@@ -1,7 +1,8 @@
 package com.project.casino.controller;
 
-import java.util.List;
 import java.util.Map;
+
+import javax.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.project.casino.common.ApiResponse;
+import com.project.casino.common.AuthHelper;
 import com.project.casino.dto.RoomDto;
 import com.project.casino.dto.RoomParticipantDto;
 import com.project.casino.service.RoomService;
@@ -27,7 +29,7 @@ public class RoomController {
     private RoomService roomService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<RoomDto>>> getRooms(
+    public ResponseEntity<ApiResponse<Object>> getRooms(
             @RequestParam(value = "gameCode", required = false) String gameCode,
             @RequestParam(value = "status", required = false) String status) {
         return ResponseEntity.ok(ApiResponse.ok(roomService.getRooms(gameCode, status)));
@@ -39,13 +41,14 @@ public class RoomController {
     }
 
     @GetMapping("/{roomId}/participants")
-    public ResponseEntity<ApiResponse<List<RoomParticipantDto>>> getParticipants(
-            @PathVariable("roomId") Long roomId) {
+    public ResponseEntity<ApiResponse<Object>> getParticipants(@PathVariable("roomId") Long roomId) {
         return ResponseEntity.ok(ApiResponse.ok(roomService.getParticipants(roomId)));
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse<RoomDto>> createRoom(@RequestBody RoomDto req) {
+    public ResponseEntity<ApiResponse<RoomDto>> createRoom(@RequestBody RoomDto req, HttpSession session) {
+        Long hostUserId = AuthHelper.resolveSelfOrAdminUserId(session, req.getHostUserId());
+        req.setHostUserId(hostUserId);
         RoomDto created = roomService.createRoom(req);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, "방이 생성되었습니다."));
@@ -54,10 +57,15 @@ public class RoomController {
     @PostMapping("/{roomId}/join")
     public ResponseEntity<ApiResponse<RoomParticipantDto>> joinRoom(
             @PathVariable("roomId") Long roomId,
-            @RequestBody Map<String, Object> req) {
-        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
-        Integer seatNo = req.get("seatNo") != null ? ((Number) req.get("seatNo")).intValue() : null;
-        String inviteCode = req.get("inviteCode") != null ? String.valueOf(req.get("inviteCode")) : null;
+            @RequestBody(required = false) Map<String, Object> req,
+            HttpSession session) {
+        Long reqUserId = (req != null && req.get("userId") != null)
+                ? ((Number) req.get("userId")).longValue() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
+        Integer seatNo = (req != null && req.get("seatNo") != null)
+                ? ((Number) req.get("seatNo")).intValue() : null;
+        String inviteCode = (req != null && req.get("inviteCode") != null)
+                ? String.valueOf(req.get("inviteCode")) : null;
 
         RoomParticipantDto joined = roomService.joinRoom(roomId, userId, seatNo, inviteCode);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -67,14 +75,22 @@ public class RoomController {
     @PostMapping("/{roomId}/leave")
     public ResponseEntity<ApiResponse<Void>> leaveRoom(
             @PathVariable("roomId") Long roomId,
-            @RequestBody Map<String, Object> req) {
-        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+            @RequestBody(required = false) Map<String, Object> req,
+            HttpSession session) {
+        Long reqUserId = (req != null && req.get("userId") != null)
+                ? ((Number) req.get("userId")).longValue() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         roomService.leaveRoom(roomId, userId);
         return ResponseEntity.ok(ApiResponse.ok(null, "방에서 퇴장했습니다."));
     }
 
     @PostMapping("/{roomId}/close")
-    public ResponseEntity<ApiResponse<RoomDto>> closeRoom(@PathVariable("roomId") Long roomId) {
-        return ResponseEntity.ok(ApiResponse.ok(roomService.closeRoom(roomId), "방이 종료되었습니다."));
+    public ResponseEntity<ApiResponse<RoomDto>> closeRoom(
+            @PathVariable("roomId") Long roomId,
+            HttpSession session) {
+        Long loginUserId = AuthHelper.getLoginUserId(session);
+        boolean isAdmin = AuthHelper.isAdmin(session);
+        return ResponseEntity.ok(ApiResponse.ok(
+                roomService.closeRoom(roomId, loginUserId, isAdmin), "방이 종료되었습니다."));
     }
 }

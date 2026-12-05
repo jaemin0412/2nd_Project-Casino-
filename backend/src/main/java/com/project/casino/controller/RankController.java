@@ -2,6 +2,8 @@ package com.project.casino.controller;
 
 import java.util.Map;
 
+import javax.servlet.http.HttpSession;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.project.casino.common.ApiResponse;
+import com.project.casino.common.AuthHelper;
 import com.project.casino.service.RankService;
 
 @RestController
@@ -24,12 +27,18 @@ public class RankController {
     private RankService rankService;
 
     @GetMapping("/stats/{userId}")
-    public ResponseEntity<ApiResponse<Object>> getUserStats(@PathVariable("userId") Long userId) {
+    public ResponseEntity<ApiResponse<Object>> getUserStats(
+            @PathVariable("userId") Long userId,
+            HttpSession session) {
+        AuthHelper.requireSelfOrAdmin(session, userId);
         return ResponseEntity.ok(ApiResponse.ok(rankService.getUserStats(userId)));
     }
 
     @PostMapping("/stats")
-    public ResponseEntity<ApiResponse<Object>> recordGameStat(@RequestBody Map<String, Object> req) {
+    public ResponseEntity<ApiResponse<Object>> recordGameStat(
+            @RequestBody Map<String, Object> req,
+            HttpSession session) {
+        AuthHelper.requireAdmin(session);
         Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
         String gameCode = req.get("gameCode") != null ? String.valueOf(req.get("gameCode")) : null;
         Long wagered = req.get("wagered") != null ? ((Number) req.get("wagered")).longValue() : 0L;
@@ -58,7 +67,10 @@ public class RankController {
     }
 
     @PostMapping("/snapshots/refresh")
-    public ResponseEntity<ApiResponse<Object>> refreshSnapshots(@RequestBody(required = false) Map<String, Object> req) {
+    public ResponseEntity<ApiResponse<Object>> refreshSnapshots(
+            @RequestBody(required = false) Map<String, Object> req,
+            HttpSession session) {
+        AuthHelper.requireAdmin(session);
         String periodType = (req != null && req.get("periodType") != null) ? String.valueOf(req.get("periodType")) : null;
         String metricType = (req != null && req.get("metricType") != null) ? String.valueOf(req.get("metricType")) : null;
         String periodKey = (req != null && req.get("periodKey") != null) ? String.valueOf(req.get("periodKey")) : null;

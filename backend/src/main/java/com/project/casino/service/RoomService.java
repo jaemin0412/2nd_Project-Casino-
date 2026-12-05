@@ -159,8 +159,13 @@ public class RoomService {
     }
 
     @Transactional
-    public RoomDto closeRoom(Long roomId) {
-        getRoom(roomId);
+    public RoomDto closeRoom(Long roomId, Long loginUserId, boolean isAdmin) {
+        RoomDto room = getRoom(roomId);
+        if (!isAdmin) {
+            if (room.getHostUserId() == null || !room.getHostUserId().equals(loginUserId)) {
+                throw new SecurityException("방장만 방을 종료할 수 있습니다.");
+            }
+        }
         roomMapper.closeRoom(roomId);
         return roomMapper.findRoomById(roomId);
     }

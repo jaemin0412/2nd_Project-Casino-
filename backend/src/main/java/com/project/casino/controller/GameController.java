@@ -1,7 +1,8 @@
 package com.project.casino.controller;
 
-import java.util.List;
 import java.util.Map;
+
+import javax.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -14,8 +15,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.project.casino.common.ApiResponse;
+import com.project.casino.common.AuthHelper;
 import com.project.casino.dto.BetDto;
-import com.project.casino.dto.GameDto;
 import com.project.casino.dto.GameRoundDto;
 import com.project.casino.service.GameService;
 
@@ -27,7 +28,7 @@ public class GameController {
     private GameService gameService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<GameDto>>> getActiveGames() {
+    public ResponseEntity<ApiResponse<Object>> getActiveGames() {
         return ResponseEntity.ok(ApiResponse.ok(gameService.getActiveGames()));
     }
 
@@ -50,19 +51,27 @@ public class GameController {
     }
 
     @PostMapping("/bets")
-    public ResponseEntity<ApiResponse<BetDto>> placeBet(@RequestBody BetDto req) {
+    public ResponseEntity<ApiResponse<BetDto>> placeBet(@RequestBody BetDto req, HttpSession session) {
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, req.getUserId());
+        req.setUserId(userId);
         BetDto created = gameService.placeBet(req);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, "베팅이 완료되었습니다."));
     }
 
     @GetMapping("/bets/user/{userId}")
-    public ResponseEntity<ApiResponse<List<BetDto>>> getUserBets(@PathVariable("userId") Long userId) {
+    public ResponseEntity<ApiResponse<Object>> getUserBets(
+            @PathVariable("userId") Long userId,
+            HttpSession session) {
+        AuthHelper.requireSelfOrAdmin(session, userId);
         return ResponseEntity.ok(ApiResponse.ok(gameService.getUserBets(userId)));
     }
 
     @PostMapping("/settle")
-    public ResponseEntity<ApiResponse<BetDto>> settleBet(@RequestBody Map<String, Object> req) {
+    public ResponseEntity<ApiResponse<BetDto>> settleBet(
+            @RequestBody Map<String, Object> req,
+            HttpSession session) {
+        AuthHelper.requireAdmin(session);
         Long betId = req.get("betId") != null ? ((Number) req.get("betId")).longValue() : null;
         Long payoutAmount = req.get("payoutAmount") != null ? ((Number) req.get("payoutAmount")).longValue() : 0L;
         String status = req.get("status") != null ? String.valueOf(req.get("status")) : null;
@@ -73,10 +82,13 @@ public class GameController {
     }
 
     @PostMapping("/play")
-    public ResponseEntity<ApiResponse<Object>> playInstant(@RequestBody Map<String, Object> req) {
+    public ResponseEntity<ApiResponse<Object>> playInstant(
+            @RequestBody Map<String, Object> req,
+            HttpSession session) {
         Long roomId = req.get("roomId") != null ? ((Number) req.get("roomId")).longValue() : null;
         String gameCode = req.get("gameCode") != null ? String.valueOf(req.get("gameCode")) : null;
-        Long userId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+        Long reqUserId = req.get("userId") != null ? ((Number) req.get("userId")).longValue() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         String betOption = req.get("betOption") != null ? String.valueOf(req.get("betOption")) : null;
         Long betAmount = req.get("betAmount") != null ? ((Number) req.get("betAmount")).longValue() : null;
         String betMeta = req.get("betMeta") != null ? String.valueOf(req.get("betMeta")) : null;

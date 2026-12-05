@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.project.casino.common.ApiResponse;
+import com.project.casino.common.AuthHelper;
 import com.project.casino.common.AuthInterceptor;
 import com.project.casino.dto.UserDto;
 import com.project.casino.service.AuthService;
@@ -51,13 +52,14 @@ public class AuthController {
 
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<UserDto>> getMyProfile(HttpSession session) {
-        Long userId = (Long) session.getAttribute(AuthInterceptor.SESSION_USER_ID);
+        Long userId = AuthHelper.getLoginUserId(session);
         UserDto user = authService.getUserProfile(userId);
         return ResponseEntity.ok(ApiResponse.ok(user));
     }
 
     @GetMapping("/users/{userId}")
-    public ResponseEntity<ApiResponse<UserDto>> getProfile(@PathVariable("userId") Long userId) {
+    public ResponseEntity<ApiResponse<UserDto>> getProfile(@PathVariable("userId") Long userId, HttpSession session) {
+        AuthHelper.requireSelfOrAdmin(session, userId);
         UserDto user = authService.getUserProfile(userId);
         return ResponseEntity.ok(ApiResponse.ok(user));
     }

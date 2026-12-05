@@ -68,7 +68,11 @@ public class ItemService {
         }
 
         ItemDto item = getItem(itemCode);
-        Long itemId = itemMapper.findItemIdByCode(item.getItemCode());
+        if (item.getIsActive() == null || item.getIsActive() != 1) {
+            throw new IllegalArgumentException("현재 판매 중이지 않은 아이템입니다.");
+        }
+
+        Long itemId = item.getItemId() != null ? item.getItemId() : itemMapper.findItemIdByCode(item.getItemCode());
         if (itemId == null) {
             throw new IllegalArgumentException("아이템 ID를 찾을 수 없습니다.");
         }
@@ -102,8 +106,8 @@ public class ItemService {
 
             ChipTransactionDto tx = new ChipTransactionDto();
             tx.setUserId(userId);
-            tx.setTxType("ITEM_PURCHASE");
-            tx.setAmount(price);
+            tx.setTxType("SHOP_BUY");
+            tx.setAmount(-price);
             tx.setBalanceBefore(balanceBefore);
             tx.setBalanceAfter(balanceAfter);
             tx.setRefType("ITEM");

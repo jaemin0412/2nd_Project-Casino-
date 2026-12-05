@@ -1,12 +1,17 @@
 package com.project.casino.dto;
 
 public class ItemDto {
+    private Long itemId;
     private String itemCode;
     private String itemName;
     private String slotType;
     private Integer requiredVipLevel;
     private Long priceChips;
     private String assetUrl;
+    private Integer isActive;
+
+    public Long getItemId() { return itemId; }
+    public void setItemId(Long itemId) { this.itemId = itemId; }
 
     public String getItemCode() { return itemCode; }
     public void setItemCode(String itemCode) { this.itemCode = itemCode; }
@@ -25,4 +30,7 @@ public class ItemDto {
 
     public String getAssetUrl() { return assetUrl; }
     public void setAssetUrl(String assetUrl) { this.assetUrl = assetUrl; }
+
+    public Integer getIsActive() { return isActive; }
+    public void setIsActive(Integer isActive) { this.isActive = isActive; }
 }

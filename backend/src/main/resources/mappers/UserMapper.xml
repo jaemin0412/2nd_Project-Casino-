@@ -43,4 +43,37 @@
         WHERE user_id = #{userId}
     </update>
 
+    <update id="updateUserStats">
+        UPDATE users
+        SET total_wagered = total_wagered + #{wageredDelta},
+            total_profit = total_profit + #{profitDelta}
+        WHERE user_id = #{userId}
+    </update>
+
+    <update id="updateVipTierLevel">
+        UPDATE users
+        SET vip_tier_level = #{vipTierLevel}
+        WHERE user_id = #{userId}
+    </update>
+
+    <select id="findAllVipTiers" resultType="com.project.casino.dto.VipTierDto">
+        SELECT tier_level, tier_code, tier_name, min_wagered,
+               daily_bonus_chips, bet_limit_multiplier, badge_color
+        FROM vip_tiers
+        ORDER BY tier_level ASC
+    </select>
+
+    <select id="findVipTierByLevel" parameterType="int" resultType="com.project.casino.dto.VipTierDto">
+        SELECT tier_level, tier_code, tier_name, min_wagered,
+               daily_bonus_chips, bet_limit_multiplier, badge_color
+        FROM vip_tiers
+        WHERE tier_level = #{tierLevel}
+    </select>
+
+    <select id="findEligibleVipTierLevel" parameterType="long" resultType="int">
+        SELECT COALESCE(MAX(tier_level), 1)
+        FROM vip_tiers
+        WHERE min_wagered &lt;= #{totalWagered}
+    </select>
+
 </mapper>

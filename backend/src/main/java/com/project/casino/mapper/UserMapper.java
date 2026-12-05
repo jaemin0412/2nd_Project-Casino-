@@ -1,6 +1,11 @@
 package com.project.casino.mapper;
 
+import java.util.List;
+
+import org.apache.ibatis.annotations.Param;
+
 import com.project.casino.dto.UserDto;
+import com.project.casino.dto.VipTierDto;
 
 public interface UserMapper {
     int insertUser(UserDto user);
@@ -9,4 +14,17 @@ public interface UserMapper {
     int countByEmail(String email);
     int countByNickname(String nickname);
     int updateLastLogin(Long userId);
+
+    int updateUserStats(@Param("userId") Long userId,
+                        @Param("wageredDelta") Long wageredDelta,
+                        @Param("profitDelta") Long profitDelta);
+
+    int updateVipTierLevel(@Param("userId") Long userId,
+                           @Param("vipTierLevel") Integer vipTierLevel);
+
+    List<VipTierDto> findAllVipTiers();
+
+    VipTierDto findVipTierByLevel(@Param("tierLevel") Integer tierLevel);
+
+    Integer findEligibleVipTierLevel(@Param("totalWagered") Long totalWagered);
 }

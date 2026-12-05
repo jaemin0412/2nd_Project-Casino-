@@ -56,6 +56,7 @@ public class RankService {
 
         long safeWagered = (wagered != null && wagered > 0) ? wagered : 0L;
         long safePayout = (payout != null && payout > 0) ? payout : 0L;
+        long netProfit = safePayout - safeWagered;
         long winIncrement = Boolean.TRUE.equals(isWin) ? 1L : 0L;
 
         UserGameStatsDto stats = new UserGameStatsDto();
@@ -68,6 +69,18 @@ public class RankService {
         stats.setMaxSingleWin(safePayout);
 
         rankMapper.upsertUserGameStats(stats);
+
+        // users 테이블 누적 베팅/수익 반영 및 VIP 등급 자동 승급
+        userMapper.updateUserStats(userId, safeWagered, netProfit);
+        UserDto updatedUser = userMapper.findById(userId);
+        if (updatedUser != null && updatedUser.getTotalWagered() != null) {
+            Integer eligibleTier = userMapper.findEligibleVipTierLevel(updatedUser.getTotalWagered());
+            if (eligibleTier != null
+                    && (updatedUser.getVipTierLevel() == null || eligibleTier > updatedUser.getVipTierLevel())) {
+                userMapper.updateVipTierLevel(userId, eligibleTier);
+            }
+        }
+
         return rankMapper.findStatsByUserAndGame(userId, normalizedCode);
     }
 
@@ -75,7 +88,7 @@ public class RankService {
         String normalizedMetric = normalizeMetric(metricType);
         int safeLimit = normalizeLimit(limit);
 
-        List<RankingSnapshotDto> rankings = "CHIPS".equals(normalizedMetric)
+        List<RankingSnapshotDto> rankings = "BALANCE".equals(normalizedMetric)
                 ? rankMapper.findLiveRankingByChips(safeLimit)
                 : rankMapper.findLiveRankingByStats(normalizedMetric, safeLimit);
 
@@ -134,12 +147,15 @@ public class RankService {
 
     private String normalizeMetric(String metricType) {
         if (metricType == null || metricType.trim().isEmpty()) {
-            return "CHIPS";
+            return "BALANCE";
         }
         String upper = metricType.trim().toUpperCase();
-        if (!"CHIPS".equals(upper) && !"PROFIT".equals(upper)
+        if ("CHIPS".equals(upper)) {
+            return "BALANCE";
+        }
+        if (!"BALANCE".equals(upper) && !"PROFIT".equals(upper)
                 && !"WAGERED".equals(upper) && !"WINS".equals(upper) && !"MAX_WIN".equals(upper)) {
-            throw new IllegalArgumentException("지원하지 않는 metricType입니다. (CHIPS, PROFIT, WAGERED, WINS, MAX_WIN)");
+            throw new IllegalArgumentException("지원하지 않는 metricType입니다. (BALANCE, PROFIT, WAGERED, WINS, MAX_WIN)");
         }
         return upper;
     }

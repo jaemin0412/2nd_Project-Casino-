@@ -36,4 +36,12 @@
         ORDER BY tx_id DESC
     </select>
 
+    <select id="countTodayDailyBonus" parameterType="long" resultType="int">
+        SELECT COUNT(*)
+        FROM chip_transactions
+        WHERE user_id = #{userId}
+          AND tx_type = 'VIP_BONUS'
+          AND DATE(created_at) = CURDATE()
+    </select>
+
 </mapper>

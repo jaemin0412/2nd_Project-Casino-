@@ -6,26 +6,42 @@
 <mapper namespace="com.project.casino.mapper.RoomMapper">
 
     <select id="findRooms" resultType="com.project.casino.dto.RoomDto">
-        SELECT room_id, game_code, host_user_id, room_name, invite_code,
-               is_private, required_vip_level, min_bet, max_bet, max_players,
-               status, created_at, closed_at
-        FROM rooms
+        SELECT r.room_id, r.game_code, g.game_name, r.host_user_id,
+               u.nickname AS host_nickname,
+               r.room_name, r.invite_code, r.is_private, r.required_vip_level,
+               r.min_bet, r.max_bet, r.max_players,
+               (SELECT COUNT(*)
+                FROM room_participants rp
+                WHERE rp.room_id = r.room_id
+                  AND rp.is_active = 1) AS current_players,
+               r.status, r.created_at, r.closed_at
+        FROM rooms r
+        INNER JOIN games g ON r.game_code = g.game_code
+        LEFT JOIN users u ON r.host_user_id = u.user_id
         WHERE 1 = 1
         <if test="gameCode != null and gameCode != ''">
-            AND game_code = #{gameCode}
+            AND r.game_code = #{gameCode}
         </if>
         <if test="status != null and status != ''">
-            AND status = #{status}
+            AND r.status = #{status}
         </if>
-        ORDER BY room_id DESC
+        ORDER BY r.room_id DESC
     </select>
 
     <select id="findRoomById" parameterType="long" resultType="com.project.casino.dto.RoomDto">
-        SELECT room_id, game_code, host_user_id, room_name, invite_code,
-               is_private, required_vip_level, min_bet, max_bet, max_players,
-               status, created_at, closed_at
-        FROM rooms
-        WHERE room_id = #{roomId}
+        SELECT r.room_id, r.game_code, g.game_name, r.host_user_id,
+               u.nickname AS host_nickname,
+               r.room_name, r.invite_code, r.is_private, r.required_vip_level,
+               r.min_bet, r.max_bet, r.max_players,
+               (SELECT COUNT(*)
+                FROM room_participants rp
+                WHERE rp.room_id = r.room_id
+                  AND rp.is_active = 1) AS current_players,
+               r.status, r.created_at, r.closed_at
+        FROM rooms r
+        INNER JOIN games g ON r.game_code = g.game_code
+        LEFT JOIN users u ON r.host_user_id = u.user_id
+        WHERE r.room_id = #{roomId}
     </select>
 
     <insert id="insertRoom" parameterType="com.project.casino.dto.RoomDto"
@@ -61,20 +77,33 @@
     </select>
 
     <select id="findActiveParticipant" resultType="com.project.casino.dto.RoomParticipantDto">
-        SELECT participant_id, room_id, user_id, seat_no, is_active, joined_at, left_at
-        FROM room_participants
-        WHERE room_id = #{roomId}
-          AND user_id = #{userId}
-          AND is_active = 1
+        SELECT rp.participant_id, rp.room_id, rp.user_id,
+               u.nickname, u.vip_tier_level,
+               vt.tier_code AS vip_tier_code, vt.badge_color,
+               u.chip_balance,
+               rp.seat_no, rp.is_active, rp.joined_at, rp.left_at
+        FROM room_participants rp
+        INNER JOIN users u ON rp.user_id = u.user_id
+        LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
+        WHERE rp.room_id = #{roomId}
+          AND rp.user_id = #{userId}
+          AND rp.is_active = 1
         LIMIT 1
     </select>
 
     <select id="findParticipantsByRoomId" parameterType="long"
             resultType="com.project.casino.dto.RoomParticipantDto">
-        SELECT participant_id, room_id, user_id, seat_no, is_active, joined_at, left_at
-        FROM room_participants
-        WHERE room_id = #{roomId}
-        ORDER BY participant_id ASC
+        SELECT rp.participant_id, rp.room_id, rp.user_id,
+               u.nickname, u.vip_tier_level,
+               vt.tier_code AS vip_tier_code, vt.badge_color,
+               u.chip_balance,
+               rp.seat_no, rp.is_active, rp.joined_at, rp.left_at
+        FROM room_participants rp
+        INNER JOIN users u ON rp.user_id = u.user_id
+        LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
+        WHERE rp.room_id = #{roomId}
+          AND rp.is_active = 1
+        ORDER BY rp.seat_no ASC, rp.participant_id ASC
     </select>
 
     <insert id="insertParticipant" parameterType="com.project.casino.dto.RoomParticipantDto"

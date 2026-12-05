@@ -6,6 +6,11 @@ public class RoomParticipantDto {
     private Long participantId;
     private Long roomId;
     private Long userId;
+    private String nickname;
+    private Integer vipTierLevel;
+    private String vipTierCode;
+    private String badgeColor;
+    private Long chipBalance;
     private Integer seatNo;
     private Integer isActive;
     private Timestamp joinedAt;
@@ -19,6 +24,21 @@ public class RoomParticipantDto {
 
     public Long getUserId() { return userId; }
     public void setUserId(Long userId) { this.userId = userId; }
+
+    public String getNickname() { return nickname; }
+    public void setNickname(String nickname) { this.nickname = nickname; }
+
+    public Integer getVipTierLevel() { return vipTierLevel; }
+    public void setVipTierLevel(Integer vipTierLevel) { this.vipTierLevel = vipTierLevel; }
+
+    public String getVipTierCode() { return vipTierCode; }
+    public void setVipTierCode(String vipTierCode) { this.vipTierCode = vipTierCode; }
+
+    public String getBadgeColor() { return badgeColor; }
+    public void setBadgeColor(String badgeColor) { this.badgeColor = badgeColor; }
+
+    public Long getChipBalance() { return chipBalance; }
+    public void setChipBalance(Long chipBalance) { this.chipBalance = chipBalance; }
 
     public Integer getSeatNo() { return seatNo; }
     public void setSeatNo(Integer seatNo) { this.seatNo = seatNo; }

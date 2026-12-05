@@ -42,44 +42,61 @@
 
     <select id="findLiveRankingByChips" parameterType="int"
             resultType="com.project.casino.dto.RankingSnapshotDto">
-        SELECT user_id, chip_balance AS score_value
-        FROM users
-        ORDER BY chip_balance DESC, user_id ASC
+        SELECT u.user_id,
+               u.nickname,
+               u.vip_tier_level,
+               vt.tier_code AS vip_tier_code,
+               vt.badge_color,
+               u.chip_balance AS score_value
+        FROM users u
+        LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
+        ORDER BY u.chip_balance DESC, u.user_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="findLiveRankingByStats" resultType="com.project.casino.dto.RankingSnapshotDto">
-        SELECT user_id,
+        SELECT s.user_id,
+               u.nickname,
+               u.vip_tier_level,
+               vt.tier_code AS vip_tier_code,
+               vt.badge_color,
         <choose>
             <when test="metricType == 'WAGERED'">
-                SUM(total_wagered) AS score_value
+                SUM(s.total_wagered) AS score_value
             </when>
             <when test="metricType == 'WINS'">
-                SUM(win_count) AS score_value
+                SUM(s.win_count) AS score_value
             </when>
             <when test="metricType == 'MAX_WIN'">
-                MAX(max_single_win) AS score_value
+                MAX(s.max_single_win) AS score_value
             </when>
             <otherwise>
-                SUM(total_payout - total_wagered) AS score_value
+                SUM(s.total_payout - s.total_wagered) AS score_value
             </otherwise>
         </choose>
-        FROM user_game_stats
-        GROUP BY user_id
-        ORDER BY score_value DESC, user_id ASC
+        FROM user_game_stats s
+        INNER JOIN users u ON s.user_id = u.user_id
+        LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
+        GROUP BY s.user_id, u.nickname, u.vip_tier_level, vt.tier_code, vt.badge_color
+        ORDER BY score_value DESC, s.user_id ASC
         LIMIT #{limit}
     </select>
 
     <select id="findRankingSnapshots" resultType="com.project.casino.dto.RankingSnapshotDto">
-        SELECT snapshot_id, period_type, metric_type, period_key,
-               rank_no, user_id, score_value, calculated_at
-        FROM ranking_snapshots
-        WHERE period_type = #{periodType}
-          AND metric_type = #{metricType}
+        SELECT rs.snapshot_id, rs.period_type, rs.metric_type, rs.period_key,
+               rs.rank_no, rs.user_id,
+               u.nickname, u.vip_tier_level,
+               vt.tier_code AS vip_tier_code, vt.badge_color,
+               rs.score_value, rs.calculated_at
+        FROM ranking_snapshots rs
+        INNER JOIN users u ON rs.user_id = u.user_id
+        LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
+        WHERE rs.period_type = #{periodType}
+          AND rs.metric_type = #{metricType}
         <if test="periodKey != null and periodKey != ''">
-            AND period_key = #{periodKey}
+            AND rs.period_key = #{periodKey}
         </if>
-        ORDER BY rank_no ASC
+        ORDER BY rs.rank_no ASC
         LIMIT #{limit}
     </select>
 

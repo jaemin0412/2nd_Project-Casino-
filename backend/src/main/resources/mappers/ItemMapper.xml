@@ -31,17 +31,25 @@
 
     <select id="findInventoryByUserId" parameterType="long"
             resultType="com.project.casino.dto.UserInventoryDto">
-        SELECT inventory_id, user_id, item_id, is_equipped, acquired_at
-        FROM user_inventory
-        WHERE user_id = #{userId}
-        ORDER BY inventory_id DESC
+        SELECT ui.inventory_id, ui.user_id, ui.item_id,
+               i.item_code, i.item_name, i.slot_type,
+               i.required_vip_level, i.price_chips, i.asset_url,
+               ui.is_equipped, ui.acquired_at
+        FROM user_inventory ui
+        INNER JOIN items i ON ui.item_id = i.item_id
+        WHERE ui.user_id = #{userId}
+        ORDER BY ui.is_equipped DESC, ui.inventory_id DESC
     </select>
 
     <select id="findInventoryByUserAndItem" resultType="com.project.casino.dto.UserInventoryDto">
-        SELECT inventory_id, user_id, item_id, is_equipped, acquired_at
-        FROM user_inventory
-        WHERE user_id = #{userId}
-          AND item_id = #{itemId}
+        SELECT ui.inventory_id, ui.user_id, ui.item_id,
+               i.item_code, i.item_name, i.slot_type,
+               i.required_vip_level, i.price_chips, i.asset_url,
+               ui.is_equipped, ui.acquired_at
+        FROM user_inventory ui
+        INNER JOIN items i ON ui.item_id = i.item_id
+        WHERE ui.user_id = #{userId}
+          AND ui.item_id = #{itemId}
         LIMIT 1
     </select>
 

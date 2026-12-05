@@ -20,6 +20,21 @@
                  allow-credentials="true"/>
     </cors>
 
+    <!-- 세션 기반 인증 인터셉터 -->
+    <interceptors>
+        <interceptor>
+            <mapping path="/api/**"/>
+            <exclude-mapping path="/api/health"/>
+            <exclude-mapping path="/api/auth/register"/>
+            <exclude-mapping path="/api/auth/login"/>
+            <exclude-mapping path="/api/auth/logout"/>
+            <exclude-mapping path="/api/chips/vip-tiers"/>
+            <exclude-mapping path="/api/ranks/live"/>
+            <exclude-mapping path="/api/ranks/snapshots"/>
+            <beans:bean class="com.project.casino.common.AuthInterceptor"/>
+        </interceptor>
+    </interceptors>
+
     <!-- Controller 및 Common(@RestControllerAdvice) 패키지 스캔 -->
     <context:component-scan base-package="com.project.casino.controller, com.project.casino.common"/>
 </beans:beans>

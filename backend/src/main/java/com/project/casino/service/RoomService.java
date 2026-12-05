@@ -142,7 +142,7 @@ public class RoomService {
         participant.setIsActive(1);
 
         roomMapper.insertParticipant(participant);
-        return participant;
+        return roomMapper.findActiveParticipant(roomId, userId);
     }
 
     @Transactional

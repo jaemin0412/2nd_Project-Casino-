@@ -8,10 +8,10 @@ public class UserDto {
     private String email;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    private String password;      // 요청 수신용 (평문, 응답 JSON 제외)
+    private String password;
 
     @JsonIgnore
-    private String passwordHash;  // DB 저장/검증용 (BCrypt 해시, 응답 JSON 제외)
+    private String passwordHash;
 
     private String nickname;
     private String role;
@@ -19,6 +19,9 @@ public class UserDto {
     private Long totalWagered;
     private Long totalProfit;
     private Integer vipTierLevel;
+    private String vipTierCode;
+    private String vipTierName;
+    private String badgeColor;
     private String status;
 
     public Long getUserId() { return userId; }
@@ -50,6 +53,15 @@ public class UserDto {
 
     public Integer getVipTierLevel() { return vipTierLevel; }
     public void setVipTierLevel(Integer vipTierLevel) { this.vipTierLevel = vipTierLevel; }
+
+    public String getVipTierCode() { return vipTierCode; }
+    public void setVipTierCode(String vipTierCode) { this.vipTierCode = vipTierCode; }
+
+    public String getVipTierName() { return vipTierName; }
+    public void setVipTierName(String vipTierName) { this.vipTierName = vipTierName; }
+
+    public String getBadgeColor() { return badgeColor; }
+    public void setBadgeColor(String badgeColor) { this.badgeColor = badgeColor; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

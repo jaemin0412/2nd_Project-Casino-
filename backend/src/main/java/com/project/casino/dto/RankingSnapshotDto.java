@@ -9,6 +9,10 @@ public class RankingSnapshotDto {
     private String periodKey;
     private Integer rankNo;
     private Long userId;
+    private String nickname;
+    private Integer vipTierLevel;
+    private String vipTierCode;
+    private String badgeColor;
     private Long scoreValue;
     private Timestamp calculatedAt;
 
@@ -29,6 +33,18 @@ public class RankingSnapshotDto {
 
     public Long getUserId() { return userId; }
     public void setUserId(Long userId) { this.userId = userId; }
+
+    public String getNickname() { return nickname; }
+    public void setNickname(String nickname) { this.nickname = nickname; }
+
+    public Integer getVipTierLevel() { return vipTierLevel; }
+    public void setVipTierLevel(Integer vipTierLevel) { this.vipTierLevel = vipTierLevel; }
+
+    public String getVipTierCode() { return vipTierCode; }
+    public void setVipTierCode(String vipTierCode) { this.vipTierCode = vipTierCode; }
+
+    public String getBadgeColor() { return badgeColor; }
+    public void setBadgeColor(String badgeColor) { this.badgeColor = badgeColor; }
 
     public Long getScoreValue() { return scoreValue; }
     public void setScoreValue(Long scoreValue) { this.scoreValue = scoreValue; }

@@ -29,12 +29,34 @@ const tabletTab = ref('SHOP'); // 'SHOP' | 'RANKING' | 'EXCHANGE'
 const exchangeAmount = ref(10000);
 
 const ZONE_TO_GAME = {
+  baccarat: 'BACCARAT',
   roulette: 'ROULETTE',
   'slot-left-1': 'SLOT',
   'slot-left-2': 'SLOT',
   'slot-right-1': 'SLOT',
   'slot-right-2': 'SLOT',
 };
+
+// CasinoScene의 3D HUD에 최신 칩·스탯 동기화 신호 전송
+function dispatchHudSync(chipBalance) {
+  window.dispatchEvent(
+    new CustomEvent('casino:hud-sync', {
+      detail: {
+        chipBalance: chipBalance ?? auth.user?.chipBalance,
+      },
+    })
+  );
+}
+
+// 3D HUD가 갱신될 때 Pinia 스토어(상단 바 CasinoHud)도 최신 값으로 맞춤
+function syncAuthFromHud(hud) {
+  if (!auth.user || !hud) return;
+  auth.user.chipBalance = hud.chipBalance;
+  if (hud.vipTierName) auth.user.vipTierName = hud.vipTierName;
+  if (hud.vipTierCode) auth.user.vipTierCode = hud.vipTierCode;
+  if (hud.vipTierLevel !== undefined) auth.user.vipTierLevel = hud.vipTierLevel;
+  if (hud.badgeColor) auth.user.badgeColor = hud.badgeColor;
+}
 
 function openTablet(tab = 'SHOP') {
   tabletTab.value = tab;
@@ -44,6 +66,8 @@ function openTablet(tab = 'SHOP') {
 
 function closeTablet() {
   tabletVisible.value = false;
+  // 태블릿 내 상점 구매·장착 등 변경사항을 3D HUD에 반영
+  dispatchHudSync(auth.user?.chipBalance);
   if (!activeGame.value && !activeCardGame.value) {
     sceneRef.value?.resumeWalk();
   }
@@ -82,6 +106,7 @@ function notify(msg) {
 async function handleDailyBonus() {
   try {
     const res = await auth.claimDailyBonus();
+    dispatchHudSync(auth.user?.chipBalance);
     notify(res.message || '일일 보너스를 수령했습니다.');
   } catch (err) {
     notify(err.response?.data?.message || '보너스 수령에 실패했습니다.');
@@ -91,6 +116,7 @@ async function handleDailyBonus() {
 async function handleCharge() {
   try {
     const res = await auth.chargeChips(Number(exchangeAmount.value));
+    dispatchHudSync(auth.user?.chipBalance);
     notify(res.message || '칩 충전 완료');
   } catch (err) {
     notify(err.response?.data?.message || '충전에 실패했습니다.');
@@ -100,13 +126,14 @@ async function handleCharge() {
 async function handleWithdraw() {
   try {
     const res = await auth.withdrawChips(Number(exchangeAmount.value));
+    dispatchHudSync(auth.user?.chipBalance);
     notify(res.message || '칩 환전 완료');
   } catch (err) {
     notify(err.response?.data?.message || '환전에 실패했습니다.');
   }
 }
 
-// 블랙잭·포커 정산 결과를 백엔드 칩 잔액에 반영
+// 블랙잭·포커 정산 결과를 백엔드 칩 잔액 및 3D HUD에 실시간 반영
 async function handleCardSettle({ delta, memo, done }) {
   try {
     if (delta > 0) {
@@ -123,6 +150,7 @@ async function handleCardSettle({ delta, memo, done }) {
       });
     }
     await auth.fetchMe();
+    dispatchHudSync(auth.user?.chipBalance);
   } catch (err) {
     notify(err.response?.data?.message || '칩 정산 반영에 실패했습니다.');
   } finally {
@@ -254,7 +282,8 @@ async function handlePlay({ betOption, betAmount }) {
       new Promise((resolve) => setTimeout(resolve, 1300)),
     ]);
 
-    const formatted = formatResult(activeGame.value, res.data.data || {});
+    const resData = res.data.data || {};
+    const formatted = formatResult(activeGame.value, resData);
     lastResult.value = formatted;
 
     if (formatted.isWin) sound.win();
@@ -264,6 +293,11 @@ async function handlePlay({ betOption, betAmount }) {
       auth.fetchMe(),
       refreshRoomState(activeRoom.value.roomId),
     ]);
+
+    // 게임 결과 직후 모달을 닫기 전에도 우측 상단 HUD와 상단 바를 즉시 동기화
+    const latestBalance =
+      auth.user?.chipBalance ?? resData.chipBalance ?? resData.afterBalance;
+    dispatchHudSync(latestBalance);
   } catch (err) {
     notify(err.response?.data?.message || '베팅 처리에 실패했습니다.');
   } finally {
@@ -278,7 +312,11 @@ async function handlePlay({ betOption, betAmount }) {
       <CasinoHud @open-tablet="openTablet" />
     </div>
 
-    <CasinoScene ref="sceneRef" @open-game="handleOpenZone" />
+    <CasinoScene
+      ref="sceneRef"
+      @open-game="handleOpenZone"
+      @hud-updated="syncAuthFromHud"
+    />
 
     <div v-if="!activeGame && !activeCardGame" class="controls-guide">
       <span><strong>화면 클릭</strong> 1인칭 시점</span>
@@ -465,7 +503,8 @@ async function handlePlay({ betOption, betAmount }) {
 .status-toast {
   position: fixed;
   top: 76px;
-  right: 24px;
+  left: 50%;
+  transform: translateX(-50%);
   padding: 10px 18px;
   border-radius: 8px;
   background: rgba(15, 23, 42, 0.95);

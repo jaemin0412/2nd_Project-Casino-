@@ -3,13 +3,17 @@
     <div v-if="loadingProgress < 100" class="loading-overlay">
       {{ loadingLabel }} ({{ loadingProgress }}%)
     </div>
+    <div
+      class="stair-fade-overlay"
+      :style="{ opacity: stairFadeOpacity }">
+    </div>
     <div class="transition-overlay" :class="{ active: isTransitioning }">
       <span>{{ transitionLabel }}</span>
     </div>
     <div v-if="currentZoneBanner" class="zone-banner">
       {{ currentZoneBanner }}
     </div>
-    <div class="crosshair"></div>
+    <div v-if="!isThirdPersonView" class="crosshair"></div>
   </div>
 
   <!-- 우측 상단 GTA 스타일 보유 칩 · 스탯 HUD -->
@@ -102,7 +106,7 @@
     <div v-else-if="hudError" class="hud-status error">{{ hudError }}</div>
   </aside>
 
-  <!-- 간편 세션 로그인 모달 (POST /api/auth/login) -->
+  <!-- 간편 세션 로그인 모달 (POST /casino/api/auth/login) -->
   <div v-if="isLoginModalOpen" class="login-backdrop" @click.self="closeLoginModal">
     <form class="login-modal" @submit.prevent="handleLogin">
       <h3>AUREUM CASINO 로그인</h3>
@@ -131,7 +135,7 @@
 
   <div v-if="seatedZone && !isOverlayOpen" class="interact-prompt seated">
     <span class="key-badge">E</span>
-    <span>{{ seatedZone.name }} 착석 중 · 일어서기 (E / Space)</span>
+    <span>{{ seatedZone.name }} 착석 중 · 일어서기 (E / Space) · 3인칭 (V 홀드)</span>
     <button type="button" class="open-btn" @click.stop="standUpFromSeat">
       일어서기
     </button>
@@ -141,10 +145,26 @@
     <span class="key-badge">E</span>
     <span>
       {{ nearbyZone.name }}
-      {{ nearbyZone.type === 'seat' ? '앉기' : nearbyZone.type === 'portal' ? '이동' : '입장' }}
+      {{
+        nearbyZone.type === 'seat'
+          ? '앉기'
+          : nearbyZone.type === 'portal'
+            ? '이동'
+            : nearbyZone.type === 'vending' || nearbyZone.type === 'billiards'
+              ? ''
+              : '입장'
+      }}
     </span>
     <button type="button" class="open-btn" @click.stop="handleInteract(nearbyZone)">
-      {{ nearbyZone.type === 'seat' ? '앉기' : nearbyZone.type === 'portal' ? '이동' : '열기' }}
+      {{
+        nearbyZone.type === 'seat'
+          ? '앉기'
+          : nearbyZone.type === 'portal'
+            ? '이동'
+            : nearbyZone.type === 'vending' || nearbyZone.type === 'billiards'
+              ? '사용'
+              : '열기'
+      }}
     </button>
   </div>
 </template>
@@ -159,6 +179,7 @@ import { loadRoomModels } from '../three/common/modelLoader';
 
 const emit = defineEmits(['open-game', 'hud-updated']);
 
+const stairFadeOpacity = ref(0);
 const containerRef = ref(null);
 const loadingProgress = ref(0);
 const loadingLabel = ref('카지노 에셋 로딩 중...');
@@ -169,6 +190,7 @@ const seatedZone = ref(null);
 const isGameModalOpen = ref(false);
 const isLoginModalOpen = ref(false);
 const currentZoneBanner = ref('MAIN LOBBY');
+const isThirdPersonView = ref(false);
 
 const isOverlayOpen = computed(
   () => isGameModalOpen.value || isLoginModalOpen.value || isTransitioning.value
@@ -177,6 +199,8 @@ const isOverlayOpen = computed(
 // =========================================================
 // 백엔드 실연동 HUD 상태 & 실시간 동기화
 // =========================================================
+const API_BASE = '/casino';
+
 const DEFAULT_HUD_PROFILE = () => ({
   userId: null,
   nickname: 'Guest',
@@ -250,7 +274,8 @@ const showHudNotice = (msg) => {
 };
 
 const apiRequest = async (url, options = {}) => {
-  const res = await fetch(url, {
+  const fullUrl = url.startsWith(API_BASE) ? url : `${API_BASE}${url}`;
+  const res = await fetch(fullUrl, {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
@@ -456,7 +481,7 @@ const refreshHud = async () => {
       hudProfile.value = DEFAULT_HUD_PROFILE();
       hudError.value = 'ESC로 마우스를 풀고 로그인해 주세요';
     } else {
-      hudError.value = '백엔드(8081) 연결 확인 필요';
+      hudError.value = '백엔드 서버 연결 확인 필요';
     }
     console.warn('[HUD API 오류]', err);
   } finally {
@@ -488,6 +513,7 @@ const onExternalHudSync = (event) => {
 
 const openLoginModal = () => {
   loginError.value = '';
+  exitThirdPerson();
   isLoginModalOpen.value = true;
   resetMoveState();
   controls?.unlock();
@@ -547,27 +573,114 @@ let currentRoom = null;
 let currentRoomGroup = null;
 let roomLoadSeq = 0;
 
+let playerAvatar = null;
+let isThirdPerson = false;
+
 const walkableMeshes = [];
+const roomNpcs = [];
 
 const EYE_HEIGHT = 1.7;
 const GRAVITY = 38.0;
 const JUMP_FORCE = 9.5;
 const MOVE_SPEED = 7.2;
+const THIRD_PERSON_DIST = 3.0;
 
 let velocityY = 0;
 let isGrounded = true;
 const moveState = { forward: false, backward: false, left: false, right: false };
 const raycaster = new THREE.Raycaster();
 const downDir = new THREE.Vector3(0, -1, 0);
+const camDir = new THREE.Vector3();
 const clock = new THREE.Clock();
 const savedStandPos = new THREE.Vector3();
 const seatTargetPos = new THREE.Vector3();
+const savedFirstPersonPos = new THREE.Vector3();
 
 const resetMoveState = () => {
   moveState.forward = false;
   moveState.backward = false;
   moveState.left = false;
   moveState.right = false;
+};
+
+const createPlayerAvatar = () => {
+  const group = new THREE.Group();
+  const suitMat = new THREE.MeshStandardMaterial({ color: 0x1a1c26, roughness: 0.6 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.5 });
+  const tieMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.4 });
+
+  const bodyRoot = new THREE.Group();
+  group.add(bodyRoot);
+
+  // 다리 관절 (엉덩이 기준 회전)
+  const legGeo = new THREE.CylinderGeometry(0.11, 0.09, 0.85, 12);
+  legGeo.translate(0, -0.425, 0);
+
+  const leftLeg = new THREE.Mesh(legGeo, suitMat);
+  leftLeg.position.set(-0.14, 0.85, 0);
+  const rightLeg = new THREE.Mesh(legGeo, suitMat);
+  rightLeg.position.set(0.14, 0.85, 0);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.62, 0.24), suitMat);
+  torso.position.set(0, 1.15, 0);
+  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.25), shirtMat);
+  shirt.position.set(0, 1.2, 0.01);
+  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.26), tieMat);
+  tie.position.set(0, 1.18, 0.02);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), skinMat);
+  head.position.set(0, 1.64, 0);
+
+  bodyRoot.add(leftLeg, rightLeg, torso, shirt, tie, head);
+  group.userData = { bodyRoot, leftLeg, rightLeg };
+  group.visible = false;
+  return group;
+};
+
+const setAvatarPose = (isSeated) => {
+  if (!playerAvatar?.userData) return;
+  const { bodyRoot, leftLeg, rightLeg } = playerAvatar.userData;
+  if (isSeated) {
+    leftLeg.rotation.x = -Math.PI / 2;
+    rightLeg.rotation.x = -Math.PI / 2;
+    bodyRoot.position.y = -0.35;
+  } else {
+    leftLeg.rotation.x = 0;
+    rightLeg.rotation.x = 0;
+    bodyRoot.position.y = 0;
+  }
+};
+
+const enterThirdPerson = () => {
+  if (isThirdPerson || !camera) return;
+  isThirdPerson = true;
+  isThirdPersonView.value = true;
+  savedFirstPersonPos.copy(seatedZone.value ? seatTargetPos : camera.position);
+
+  if (playerAvatar) {
+    if (seatedZone.value) {
+      setAvatarPose(true);
+      playerAvatar.position.set(seatTargetPos.x, 0, seatTargetPos.z);
+      const dx = seatedZone.value.lookAt[0] - seatTargetPos.x;
+      const dz = seatedZone.value.lookAt[2] - seatTargetPos.z;
+      playerAvatar.rotation.y = Math.atan2(dx, dz);
+    } else {
+      setAvatarPose(false);
+      const feetY = Math.max(0, savedFirstPersonPos.y - EYE_HEIGHT);
+      playerAvatar.position.set(savedFirstPersonPos.x, feetY, savedFirstPersonPos.z);
+      camera.getWorldDirection(camDir);
+      playerAvatar.rotation.y = Math.atan2(camDir.x, camDir.z);
+    }
+    playerAvatar.visible = true;
+  }
+};
+
+const exitThirdPerson = () => {
+  if (!isThirdPerson) return;
+  isThirdPerson = false;
+  isThirdPersonView.value = false;
+  if (camera) camera.position.copy(savedFirstPersonPos);
+  if (playerAvatar) playerAvatar.visible = false;
 };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -577,9 +690,11 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   if (!nextRoom || !scene || !camera) return;
 
   const mySeq = ++roomLoadSeq;
+  exitThirdPerson();
   resetMoveState();
   seatedZone.value = null;
   nearbyZone.value = null;
+  stairFadeOpacity.value = 0;
 
   if (useFade) {
     transitionLabel.value = nextRoom.bannerName;
@@ -587,24 +702,22 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
     await wait(220);
   }
 
-  // 기존 방 정리 (캐시된 GLB 리소스는 보존)
   if (currentRoomGroup) {
     scene.remove(currentRoomGroup);
     disposeRoomGroup(currentRoomGroup);
     currentRoomGroup = null;
   }
   walkableMeshes.length = 0;
+  roomNpcs.length = 0;
 
   const roomGroup = new THREE.Group();
   roomGroup.name = nextRoom.id;
 
-  // 1. 기본 방 뼈대 (바닥·천장·외벽·몰딩·코너 기둥)
   buildRoomShell(roomGroup, walkableMeshes, {
     ...nextRoom.size,
     ...(nextRoom.theme || {}),
   });
 
-  // 2. 방 전용 조명 추가
   (nextRoom.lights || []).forEach((l) => {
     const light = new THREE.PointLight(l.color, l.intensity, l.distance || 24);
     light.position.set(...l.pos);
@@ -612,10 +725,8 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
     roomGroup.add(light);
   });
 
-  // 3. 팀원별 커스텀 인테리어 빌드
   nextRoom.buildInterior?.(roomGroup, walkableMeshes);
 
-  // 4. GLB 모델 로드 (최초 로드 시만 로딩 프로그레스 표시)
   loadingLabel.value = `${nextRoom.bannerName} 로딩 중...`;
   loadingProgress.value = 0;
   await loadRoomModels(roomGroup, nextRoom.models || [], (pct) => {
@@ -627,12 +738,24 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
     return;
   }
 
+  // NPC 모델 자동 수집 (호흡 + 접근 시 시선 반응)
+  roomGroup.children.forEach((child, idx) => {
+    const name = String(child.name || child.userData?.file || '');
+    if (/웨이터|여직원|딜러|직원/.test(name)) {
+      roomNpcs.push({
+        obj: child,
+        baseRotY: child.rotation.y,
+        baseScaleY: child.scale.y,
+        phase: idx * 1.7,
+      });
+    }
+  });
+
   scene.add(roomGroup);
   currentRoomGroup = roomGroup;
   currentRoom = nextRoom;
   currentZoneBanner.value = nextRoom.bannerName;
 
-  // 5. 스폰 위치 & 시선 설정 (로비 복귀 시 나갔던 방 문 앞으로 스폰)
   const returnOverride = fromRoomId ? nextRoom.returnSpawns?.[fromRoomId] : null;
   const spawnPos = returnOverride?.pos || nextRoom.spawnPos || [0, EYE_HEIGHT, 4];
   const spawnLookAt = returnOverride?.lookAt || nextRoom.spawnLookAt || [0, 1.5, 0];
@@ -656,18 +779,16 @@ const resumeWalk = () => {
   refreshHud();
   try {
     controls?.lock();
-  } catch (e) {
-    // 브라우저 포인터 락 제한 시 캔버스 클릭으로 재고정 가능
-  }
+  } catch (e) {}
 };
 
 const pauseWalk = () => {
+  exitThirdPerson();
   isGameModalOpen.value = true;
   resetMoveState();
   controls?.unlock();
 };
 
-// 외부(테스트/네비게이션 UI)에서도 특정 방으로 바로 이동 가능하도록 노출
 const goToRoom = (roomId) => {
   loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
 };
@@ -676,6 +797,7 @@ defineExpose({ resumeWalk, pauseWalk, refreshHud, goToRoom });
 
 const sitOnSeat = (zone) => {
   if (!zone || !camera) return;
+  exitThirdPerson();
   savedStandPos.copy(camera.position);
   seatTargetPos.set(...zone.sitPos);
   seatedZone.value = zone;
@@ -683,10 +805,15 @@ const sitOnSeat = (zone) => {
   velocityY = 0;
   camera.position.copy(seatTargetPos);
   camera.lookAt(...zone.lookAt);
+
+  try {
+    controls?.lock();
+  } catch (e) {}
 };
 
 const standUpFromSeat = () => {
   if (!seatedZone.value || !camera) return;
+  exitThirdPerson();
   camera.position.copy(savedStandPos);
   velocityY = 0;
   isGrounded = true;
@@ -695,6 +822,7 @@ const standUpFromSeat = () => {
 
 const triggerOpenGame = (zone) => {
   if (!zone) return;
+  exitThirdPerson();
   isGameModalOpen.value = true;
   resetMoveState();
   controls?.unlock();
@@ -707,6 +835,14 @@ const handleInteract = (zone) => {
     sitOnSeat(zone);
   } else if (zone.type === 'portal') {
     loadRoom(zone.id, { fromRoomId: currentRoom?.id || null, useFade: true });
+  } else if (zone.type === 'vending') {
+    const drinks = ['아이스 아메리카노 ☕', 'VIP 샴페인 🥂', '에너지 드링크 ⚡', '스파클링 워터 🫧'];
+    const picked = drinks[Math.floor(Math.random() * drinks.length)];
+    showHudNotice(`자판기에서 ${picked}를 뽑았습니다!`);
+  } else if (zone.type === 'billiards') {
+    const shots = ['나이스 브레이크 샷! 🎱', '3쿠션 성공! 🎱', '깔끔한 포켓 인! 🎱'];
+    const picked = shots[Math.floor(Math.random() * shots.length)];
+    showHudNotice(picked);
   } else {
     triggerOpenGame(zone);
   }
@@ -714,6 +850,11 @@ const handleInteract = (zone) => {
 
 const onKeyDown = (e) => {
   if (isOverlayOpen.value) return;
+
+  if (e.code === 'KeyV' && !e.repeat) {
+    enterThirdPerson();
+    return;
+  }
 
   if (seatedZone.value) {
     if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat) {
@@ -737,6 +878,11 @@ const onKeyDown = (e) => {
 };
 
 const onKeyUp = (e) => {
+  if (e.code === 'KeyV') {
+    exitThirdPerson();
+    return;
+  }
+
   if (e.code === 'KeyW') moveState.forward = false;
   if (e.code === 'KeyS') moveState.backward = false;
   if (e.code === 'KeyA') moveState.left = false;
@@ -776,24 +922,41 @@ onMounted(() => {
     if (!isOverlayOpen.value) controls.lock();
   });
 
-  // 모든 방에 공통 적용되는 기본 환경광
   const hemiLight = new THREE.HemisphereLight(0xffeeb1, 0x241616, 1.15);
   scene.add(hemiLight);
 
-  // URL 쿼리(?room=blackjack-room 등)로 팀원별 자기 방 단독 테스트 지원
+  playerAvatar = createPlayerAvatar();
+  scene.add(playerAvatar);
+
   const params = new URLSearchParams(window.location.search);
   const startRoomId = ROOMS[params.get('room')] ? params.get('room') : DEFAULT_ROOM_ID;
   loadRoom(startRoomId, { useFade: false });
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', exitThirdPerson);
   window.addEventListener('resize', handleResize);
 
   const animate = () => {
     animationId = requestAnimationFrame(animate);
     const delta = Math.min(clock.getDelta(), 0.05);
 
-    if (seatedZone.value) {
+    if (isThirdPerson) {
+      camera.getWorldDirection(camDir);
+      const focusY = seatedZone.value ? seatTargetPos.y : savedFirstPersonPos.y - 0.15;
+      let camX = savedFirstPersonPos.x - camDir.x * THIRD_PERSON_DIST;
+      let camY = Math.max(0.4, focusY - camDir.y * THIRD_PERSON_DIST);
+      let camZ = savedFirstPersonPos.z - camDir.z * THIRD_PERSON_DIST;
+
+      if (currentRoom) {
+        const halfW = currentRoom.size.width / 2 - 0.5;
+        const halfD = currentRoom.size.depth / 2 - 0.5;
+        camX = THREE.MathUtils.clamp(camX, -halfW, halfW);
+        camZ = THREE.MathUtils.clamp(camZ, -halfD, halfD);
+      }
+
+      camera.position.set(camX, camY, camZ);
+    } else if (seatedZone.value) {
       camera.position.lerp(seatTargetPos, Math.min(1, delta * 10));
     } else if (controls.isLocked && !isOverlayOpen.value && currentRoom) {
       const moveZ = Number(moveState.forward) - Number(moveState.backward);
@@ -801,16 +964,13 @@ onMounted(() => {
       controls.moveForward(moveZ * MOVE_SPEED * delta);
       controls.moveRight(moveX * MOVE_SPEED * delta);
 
-      // 현재 방 크기 기준 자동 외곽 벽 충돌 제한
       const halfW = currentRoom.size.width / 2 - 0.85;
       const halfD = currentRoom.size.depth / 2 - 0.85;
       camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
       camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
 
-      // 방별 커스텀 충돌 규칙이 있으면 실행
       currentRoom.clampPosition?.(camera.position, EYE_HEIGHT);
 
-      // 바닥 높이 감지 & 중력 착지
       raycaster.set(camera.position, downDir);
       const hits = raycaster.intersectObjects(walkableMeshes, false);
       const groundY = hits.length > 0 ? hits[0].point.y : 0;
@@ -831,11 +991,32 @@ onMounted(() => {
       }
     }
 
+    // NPC 호흡 & 접근 시 시선 반응
+    const elapsed = clock.elapsedTime;
+    for (const npc of roomNpcs) {
+      npc.obj.scale.y = npc.baseScaleY * (1 + Math.sin(elapsed * 2.2 + npc.phase) * 0.008);
+
+      const dx = camera.position.x - npc.obj.position.x;
+      const dz = camera.position.z - npc.obj.position.z;
+      const dist = Math.hypot(dx, dz);
+
+      const targetRotY =
+        dist < 5.5
+          ? Math.atan2(dx, dz)
+          : npc.baseRotY + Math.sin(elapsed * 0.8 + npc.phase) * 0.08;
+
+      const diff = Math.atan2(
+        Math.sin(targetRotY - npc.obj.rotation.y),
+        Math.cos(targetRotY - npc.obj.rotation.y)
+      );
+      npc.obj.rotation.y += diff * Math.min(1, delta * 3.5);
+    }
+
     // 현재 방의 포탈 / 게임 테이블 / 착석 구역 감지
     let closest = null;
     let minDist = Infinity;
 
-    if (!seatedZone.value && currentRoom && !isTransitioning.value) {
+    if (!seatedZone.value && !isThirdPerson && currentRoom && !isTransitioning.value) {
       const allZones = [
         ...(currentRoom.interactables || []),
         ...(currentRoom.seats || []),
@@ -855,6 +1036,35 @@ onMounted(() => {
     }
     nearbyZone.value = closest;
 
+    // 계단 자동 페이드 & 층 이동 (걸어 올라갈수록 암전 -> 일정 구간 도달 시 자동 이동)
+    if (currentRoom?.stairPortals?.length && !isTransitioning.value && !seatedZone.value && !isThirdPerson) {
+      let maxFade = 0;
+      const feetY = camera.position.y - EYE_HEIGHT;
+
+      for (const sp of currentRoom.stairPortals) {
+        const inX = camera.position.x >= sp.minX && camera.position.x <= sp.maxX;
+        const inY = feetY >= (sp.minY ?? 0);
+        if (inX && inY) {
+          const t = THREE.MathUtils.clamp(
+            (camera.position.z - sp.startZ) / (sp.triggerZ - sp.startZ),
+            0,
+            1
+          );
+          if (t > maxFade) maxFade = t;
+          if (t >= 1) {
+            stairFadeOpacity.value = 1;
+            loadRoom(sp.targetRoomId, { fromRoomId: currentRoom.id, useFade: true });
+            break;
+          }
+        }
+      }
+      if (!isTransitioning.value) {
+        stairFadeOpacity.value = maxFade;
+      }
+    } else if (!isTransitioning.value && stairFadeOpacity.value !== 0) {
+      stairFadeOpacity.value = 0;
+    }
+
     renderer.render(scene, camera);
   };
   animate();
@@ -867,10 +1077,14 @@ onUnmounted(() => {
   window.removeEventListener('casino:hud-sync', onExternalHudSync);
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
+  window.removeEventListener('blur', exitThirdPerson);
   window.removeEventListener('resize', handleResize);
   if (currentRoomGroup) {
     scene?.remove(currentRoomGroup);
     disposeRoomGroup(currentRoomGroup);
+  }
+  if (playerAvatar) {
+    scene?.remove(playerAvatar);
   }
   controls?.dispose();
   renderer?.dispose();
@@ -878,6 +1092,15 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+
+.stair-fade-overlay {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  z-index: 45;
+  transition: opacity 0.06s linear;
+}
 .casino-container {
   position: relative;
   width: 100vw;
@@ -899,7 +1122,6 @@ onUnmounted(() => {
   z-index: 30;
 }
 
-/* 포탈 방 전환 페이드 오버레이 */
 .transition-overlay {
   position: fixed;
   inset: 0;

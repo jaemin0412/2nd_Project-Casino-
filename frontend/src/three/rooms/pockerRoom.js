@@ -17,7 +17,7 @@ export const pokerRoom = {
     // 중앙 메인 포커 테이블 + 딜러 + 6석
     { file: '포커테이블.glb', pos: [0, 0, -0.8], rotY: 0, targetHeight: 0.85, snapBottomY: 0 },
     { file: '칩 모음.glb', pos: [0.85, 0.85, -0.55], rotY: 1.2, targetHeight: 0.11, snapBottomY: 0.85, noCastShadow: true },
-    { file: '딜러누나.glb', pos: [0, 0, -2.35], rotY: 0, targetHeight: 1.7, snapBottomY: 0, noCastShadow: true },
+    { file: '딜러누나.glb', pos: [0, 0.84, -1.55], rotY: 0, targetHeight: 0.72, snapBottomY: 0.84, noCastShadow: true },    
     { file: '게임의자.glb', pos: [-2.05, 0, -0.8], rotY: Math.PI / 2, targetHeight: 0.88, snapBottomY: 0 },
     { file: '게임의자.glb', pos: [2.05, 0, -0.8], rotY: -Math.PI / 2, targetHeight: 0.88, snapBottomY: 0 },
     { file: '게임의자.glb', pos: [-1.15, 0, 0.65], rotY: Math.PI - 0.3, targetHeight: 0.88, snapBottomY: 0 },

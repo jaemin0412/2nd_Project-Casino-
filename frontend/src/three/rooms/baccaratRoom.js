@@ -17,7 +17,7 @@ export const baccaratRoom = {
     // 중앙 VIP 바카라 테이블 + 딜러 + 칩
     { file: '바카라테이블.glb', pos: [0, 0, -1.0], rotY: Math.PI / 2, targetHeight: 0.88, snapBottomY: 0, noCastShadow: true },
     { file: '칩 모음.glb', pos: [0, 0.88, -1.0], rotY: 0.7, targetHeight: 0.13, snapBottomY: 0.88, noCastShadow: true },
-    { file: '딜러누나.glb', pos: [0, 0, -2.75], rotY: 0, targetHeight: 1.7, snapBottomY: 0, noCastShadow: true },
+    { file: '딜러누나.glb', pos: [0, 0.87, -1.85], rotY: 0, targetHeight: 0.72, snapBottomY: 0.87, noCastShadow: true },
     { file: '게임의자.glb', pos: [-1.8, 0, 0.6], rotY: Math.PI - 0.35, targetHeight: 0.88, snapBottomY: 0 },
     { file: '게임의자.glb', pos: [-0.6, 0, 0.85], rotY: Math.PI - 0.1, targetHeight: 0.88, snapBottomY: 0 },
     { file: '게임의자.glb', pos: [0.6, 0, 0.85], rotY: Math.PI + 0.1, targetHeight: 0.88, snapBottomY: 0 },

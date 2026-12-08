@@ -17,7 +17,7 @@ export const blackjackRoom = {
     // 좌측 블랙잭 테이블 A
     { file: '블랙잭 테이블.glb', pos: [-3.3, 0, -1.4], rotY: 0.15, targetHeight: 0.92, snapBottomY: 0 },
     { file: '칩 모음.glb', pos: [-3.3, 0.92, -1.4], rotY: 1.4, targetHeight: 0.13, snapBottomY: 0.92, noCastShadow: true },
-    { file: '딜러누나.glb', pos: [-3.5, 0, -2.85], rotY: 0.15, targetHeight: 1.7, snapBottomY: 0, noCastShadow: true },
+    { file: '딜러누나.glb', pos: [-3.4, 0.91, -2.05], rotY: 0.15, targetHeight: 0.72, snapBottomY: 0.91, noCastShadow: true },
     { file: '게임의자.glb', pos: [-4.4, 0, 0.1], rotY: Math.PI + 0.35, targetHeight: 0.88, snapBottomY: 0 },
     { file: '게임의자.glb', pos: [-3.1, 0, 0.3], rotY: Math.PI + 0.15, targetHeight: 0.88, snapBottomY: 0 },
     { file: '게임의자.glb', pos: [-1.8, 0, 0.0], rotY: Math.PI - 0.1, targetHeight: 0.88, snapBottomY: 0 },

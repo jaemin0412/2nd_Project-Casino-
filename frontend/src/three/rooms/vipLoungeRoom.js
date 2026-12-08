@@ -28,7 +28,8 @@ export const vipLoungeRoom = {
 
     // 우측 프라이빗 당구 & 리프레시먼트 존
     { file: '당구대.glb', pos: [6.4, 0, -3.2], rotY: 0, targetHeight: 0.85, snapBottomY: 0 },
-    { file: '당구 큐대.glb', pos: [5.85, 0.86, -3.2], rotY: 0.3, targetMaxDim: 1.45, snapBottomY: 0.85 },
+    { file: '당구 큐대.glb', pos: [9.1, 0, -3.2], rotY: -Math.PI / 2, targetHeight: 1.55, snapBottomY: 0 },
+    { file: '당구 큐대.glb', pos: [-9.1, 0, -1.5], rotY: Math.PI / 2, targetHeight: 1.55, snapBottomY: 0 },
     { file: '자판기.glb', pos: [8.8, 0, 2.8], rotY: -Math.PI / 2, targetHeight: 1.95, snapBottomY: 0, noCastShadow: true },
     { file: '쓰레기통.glb', pos: [8.6, 0, 4.6], rotY: -Math.PI / 2, targetHeight: 0.82, snapBottomY: 0 },
 

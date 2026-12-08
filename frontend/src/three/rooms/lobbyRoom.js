@@ -32,7 +32,8 @@ export const lobbyRoom = {
   models: [
     // 중앙 환영 라운지 (당구대 + 휴식 소파 + 스태프)
     { file: '당구대.glb', pos: [0, 0, -0.5], rotY: 0, targetHeight: 0.85, snapBottomY: 0 },
-    { file: '당구 큐대.glb', pos: [-0.55, 0.86, -0.5], rotY: 0.35, targetMaxDim: 1.45, snapBottomY: 0.85 },
+    { file: '당구 큐대.glb', pos: [-11.8, 0, -0.5], rotY: Math.PI / 2, targetHeight: 1.55, snapBottomY: 0 },
+    { file: '당구 큐대.glb', pos: [11.8, 0, 2.4], rotY: -Math.PI / 2, targetHeight: 1.55, snapBottomY: 0 },
     { file: '벤치의자.glb', pos: [-5.2, 0, 5.8], rotY: Math.PI - 0.35, targetHeight: 0.9, snapBottomY: 0 },
     { file: '벤치의자.glb', pos: [5.2, 0, 5.8], rotY: Math.PI + 0.35, targetHeight: 0.9, snapBottomY: 0 },
     { file: '1인용 소파.glb', pos: [8.8, 0, 6.2], rotY: -Math.PI / 2 - 0.2, targetHeight: 0.92, snapBottomY: 0 },
@@ -110,11 +111,9 @@ export const lobbyRoom = {
 
     // 벽면 장식 기둥
     [-4.0, 4.0].forEach((x) => addWallPillar(group, x, -12.75, 8.2));
-    [-0.5, 8.0].forEach((z) => {
-      addWallPillar(group, -12.75, z, 8.2);
-      addWallPillar(group, 12.75, z, 8.2);
-    });
-
+    [-0.5, 8.0].forEach((z) => addWallPillar(group, -12.75, z, 8.2));
+    [-5.5, 3.5].forEach((z) => addWallPillar(group, 12.75, z, 8.2));
+    
     // 정면 상단 웰컴 간판
     const welcomeSign = createZoneSign('AUREUM GRAND CASINO', 'SELECT A ROOM TO PLAY', '#f5d78e', 5.4, 1.3);
     welcomeSign.position.set(0, 6.2, -12.7);

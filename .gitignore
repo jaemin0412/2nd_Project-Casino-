@@ -26,3 +26,6 @@ Thumbs.db
 **/public/models/*.glb
 **/dist/
 *.zip
+# Baccarat runtime assets: keep these two optimized rigs in the branch.
+!frontend/public/models/right_hand_rigged.glb
+!frontend/public/models/딜러누나서있음(리깅).glb

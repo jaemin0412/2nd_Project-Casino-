@@ -1,6 +1,7 @@
 import {ref} from 'vue';
 import {formatResult} from '../../games/common/formatGameResult.js';
-export function useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound}) {
+export function useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound,baccarat}) {
+let sessionEpoch = 0;
 const activeGame = ref(null);
 
 const activeRoom = ref(null);
@@ -10,25 +11,51 @@ const recentRounds = ref([]);
 const playing = ref(false);
 
 const lastResult = ref(null);
+const baccaratTable = ref(null);
+let lastSettledBaccarat=null;
+function handleBaccaratState(state){
+  if(activeGame.value!=='BACCARAT')return;
+  baccaratTable.value=state;
+  playing.value=state.phase!=='BETTING'||!state.eligible||!!state.myBet;
+  if(state.connectionError)return;
+  recentRounds.value=state.recentRounds||[];
+  if(state.phase==='SHUFFLING')lastResult.value=null;
+  if(state.phase==='RESULT'&&state.result&&lastSettledBaccarat!==state.roundId){
+    lastSettledBaccarat=state.roundId;
+    lastResult.value=state.myBet?formatResult('BACCARAT',{bet:state.myBet,result:state.result}):{parsed:state.result,isWin:false,payout:0,headline:state.result.winner+' · 관전'};
+    if(state.myBet){if(lastResult.value.isWin)sound.win();else sound.lose();}
+    const epoch=sessionEpoch;
+    auth.fetchMe().then(()=>{if(epoch===sessionEpoch)dispatchHudSync(auth.user?.chipBalance);}).catch(()=>{});
+  }
+}
 
-async function refreshRoomState(roomId) {
+async function refreshRoomState(roomId, epoch = sessionEpoch) {
   try {
-    const res = await api.get(`/rooms/${roomId}/state`, { params: { recentLimit: 12 } });
-    recentRounds.value = res.data.data?.recentRounds || [];
+    const res = await api.get(`/rooms/${roomId}/state`, { params: { recentLimit: activeGame.value === 'BACCARAT' ? 48 : 12 } });
+    if (epoch === sessionEpoch && activeRoom.value?.roomId === roomId) {
+      recentRounds.value = res.data.data?.recentRounds || [];
+    }
   } catch {
-    recentRounds.value = [];
+    if (epoch === sessionEpoch) recentRounds.value = [];
   }
 }
 
 async function handleSelectTable(gameCode) {
+  const enterEpoch = ++sessionEpoch;
+  playing.value = false;
   try {
+    let room;
+    if(gameCode==='BACCARAT'){
+      const response=await api.post('/baccarat/join',{});room=response.data.data;
+    }else{
     const listRes = await api.get('/rooms', { params: { gameCode, status: 'OPEN' } });
-    let room = (listRes.data.data || []).find((r) => !r.isPrivate);
+    room = (listRes.data.data || []).find((r) => !r.isPrivate);
 
     if (!room) {
       const createRes = await api.post('/rooms', {
         gameCode,
         roomName: `Aureum ${gameCode} Main Table`,
+        ...(gameCode === 'BACCARAT' ? {maxPlayers:10} : {}),
       });
       room = createRes.data.data;
     }
@@ -38,38 +65,60 @@ async function handleSelectTable(gameCode) {
     } catch {
       // 이미 해당 방에 착석한 상태면 그대로 진행
     }
+    }
 
+    if (enterEpoch !== sessionEpoch) return;
+    if(gameCode === 'BACCARAT')baccarat.capture();
     activeGame.value = gameCode;
     activeRoom.value = room;
     lastResult.value = null;
     sceneRef.value?.pauseWalk();
+    if (gameCode === 'BACCARAT') {
+      playing.value = true; // Block betting until the table and camera are ready.
+      await baccarat.enter();
+      if (enterEpoch !== sessionEpoch) return;
+    }
     await refreshRoomState(room.roomId);
+    if (enterEpoch === sessionEpoch && gameCode !== 'BACCARAT') playing.value = false;
   } catch (err) {
-    notify(err.response?.data?.message || '테이블 입장에 실패했습니다.');
+    if (enterEpoch !== sessionEpoch) return;
+    playing.value = false;
+    if (gameCode === 'BACCARAT') { activeGame.value = null; activeRoom.value = null; }
+    notify(err.response?.data?.message || err.message || '테이블 입장에 실패했습니다.');
     sceneRef.value?.resumeWalk();
   }
 }
 
 async function handleStandUp() {
-  if (activeRoom.value) {
-    try {
-      await api.post(`/rooms/${activeRoom.value.roomId}/leave`, {});
-    } catch {
-      // 퇴장 오류 무시
-    }
-  }
+  const leaveEpoch = ++sessionEpoch;
+  const roomId = activeRoom.value?.roomId;
+  if(activeGame.value === 'BACCARAT'){baccarat.get()?.leave?.();baccarat.leave();baccaratTable.value=null;}
   activeGame.value = null;
   activeRoom.value = null;
   recentRounds.value = [];
   lastResult.value = null;
-  sceneRef.value?.resumeWalk();
+  playing.value = false;
+  // Clear the local session first so no new bet can start while leave is pending.
+  if (roomId != null) {
+    try { await api.post('/rooms/' + roomId + '/leave', {}); } catch {}
+  }
+  if (leaveEpoch === sessionEpoch) sceneRef.value?.resumeWalk();
 }
 
 async function handlePlay({ betOption, betAmount }) {
   if (!activeRoom.value || !activeGame.value || playing.value) return;
+  const playEpoch = sessionEpoch;
+  const gameCode = activeGame.value;
+  if(gameCode==='BACCARAT'){
+    playing.value=true;
+    try{await baccarat.get()?.bet({betOption,betAmount});await auth.fetchMe();if(playEpoch===sessionEpoch)dispatchHudSync(auth.user?.chipBalance);}
+    catch(e){if(playEpoch===sessionEpoch){notify(e.response?.data?.message||e.message||'베팅에 실패했습니다.');if(baccaratTable.value)handleBaccaratState(baccaratTable.value);}}
+    return;
+  }
   playing.value = true;
   lastResult.value = null;
-  sceneRef.value?.triggerPlayAnimation?.(activeGame.value);
+  if(gameCode === 'BACCARAT')baccarat.get()?.prepare();
+  else sceneRef.value?.triggerPlayAnimation?.(activeGame.value);
 
   try {
     const [res] = await Promise.all([
@@ -82,8 +131,13 @@ async function handlePlay({ betOption, betAmount }) {
       new Promise((resolve) => setTimeout(resolve, 1300)),
     ]);
 
+    if (playEpoch !== sessionEpoch) return;
     const resData = res.data.data || {};
     const formatted = formatResult(activeGame.value, resData);
+    if (gameCode === 'BACCARAT' && formatted.parsed) {
+      await baccarat.get()?.present(formatted.parsed);
+      if (playEpoch !== sessionEpoch) return;
+    }
     lastResult.value = formatted;
 
     if (formatted.isWin) sound.win();
@@ -94,15 +148,19 @@ async function handlePlay({ betOption, betAmount }) {
       refreshRoomState(activeRoom.value.roomId),
     ]);
 
+    if (playEpoch !== sessionEpoch) return;
+
     // 게임 결과 직후 모달을 닫기 전에도 우측 상단 HUD와 상단 바를 즉시 동기화
     const latestBalance =
       auth.user?.chipBalance ?? resData.chipBalance ?? resData.afterBalance;
     dispatchHudSync(latestBalance);
   } catch (err) {
+    if (playEpoch !== sessionEpoch) return;
+    if (gameCode === 'BACCARAT') baccarat.get()?.cancel();
     notify(err.response?.data?.message || '베팅 처리에 실패했습니다.');
   } finally {
-    playing.value = false;
+    if (playEpoch === sessionEpoch) playing.value = false;
   }
 }
-return {activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay};
+return {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay};
 }

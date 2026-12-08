@@ -26,6 +26,8 @@ public interface GameMapper {
 
     GameRoundDto findRoundById(@Param("roundId") Long roundId);
 
+    GameRoundDto lockRoundById(@Param("roundId") Long roundId);
+
     int settleRound(@Param("roundId") Long roundId,
                     @Param("status") String status,
                     @Param("resultData") String resultData);

@@ -1,0 +1,121 @@
+package com.project.casino.service.game.baccarat;
+
+import java.util.*;
+import java.util.concurrent.*;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.project.casino.dto.*;
+import com.project.casino.mapper.RoomMapper;
+
+/** One authoritative table per room in this application server. */
+@Service
+public class BaccaratTableService implements InitializingBean,DisposableBean {
+    @Autowired private BaccaratRoundStore store;
+    @Autowired private RoomMapper rooms;
+    @Autowired private com.project.casino.service.RoomService roomService;
+    private final Object provisionLock=new Object();
+    private static final Logger LOG=LoggerFactory.getLogger(BaccaratTableService.class);
+    private final Map<Long,Table> tables=new ConcurrentHashMap<>();
+    private ScheduledExecutorService timer;
+    private java.util.function.LongSupplier clock=System::currentTimeMillis;
+    public BaccaratTableService() {}
+    BaccaratTableService(BaccaratRoundStore store,RoomMapper rooms,java.util.function.LongSupplier clock){this.store=store;this.rooms=rooms;this.clock=clock;}
+    private static final class Table {
+        final Long roomId;
+        final BaccaratShoe shoe=new BaccaratShoe();
+        final Map<Long,Long> seen=new HashMap<>();
+        final Set<Long> eligible=new HashSet<>();
+        final Map<Long,BetDto> bets=new HashMap<>();
+        final List<String> player=new ArrayList<>(),banker=new ArrayList<>();
+        String phase="WAITING";
+        long started,deadline,lastError;
+        GameRoundDto round;
+        Map<String,Object> result;
+        Table(Long roomId){this.roomId=roomId;}
+    }
+    @Override public void afterPropertiesSet(){
+        timer=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"baccarat-round-clock");t.setDaemon(true);return t;});
+        timer.scheduleWithFixedDelay(()->{for(Table table:tables.values())synchronized(table){
+            try{advance(table,clock.getAsLong());}catch(Exception e){if(clock.getAsLong()-table.lastError>5000){table.lastError=clock.getAsLong();LOG.error("Baccarat round temporarily blocked for room {}",table.roomId,e);}}
+        }},250,250,TimeUnit.MILLISECONDS);
+    }
+    @Override public void destroy(){if(timer!=null)timer.shutdownNow();}
+    private Table table(Long roomId,Long userId){
+        RoomDto room=rooms.findRoomById(roomId);
+        if(room==null||!"BACCARAT".equals(room.getGameCode())||"CLOSED".equals(room.getStatus()))throw new IllegalArgumentException("Baccarat room unavailable");
+        if(rooms.findActiveParticipant(roomId,userId)==null)throw new SecurityException("Join the room first");
+        return tables.computeIfAbsent(roomId,id->{store.recover(id);return new Table(id);});
+    }
+    public RoomDto join(Long userId){
+        synchronized(provisionLock){
+            RoomDto target=null;
+            for(RoomDto candidate:rooms.findRooms("BACCARAT","OPEN")){
+                if("Aureum BACCARAT Shared Table".equals(candidate.getRoomName())&&Integer.valueOf(0).equals(candidate.getIsPrivate())&&Integer.valueOf(10).equals(candidate.getMaxPlayers())
+                    &&(rooms.findActiveParticipant(candidate.getRoomId(),userId)!=null||rooms.countActiveParticipants(candidate.getRoomId())<10)){target=candidate;break;}
+            }
+            if(target==null){RoomDto request=new RoomDto();request.setGameCode("BACCARAT");request.setHostUserId(userId);request.setMaxPlayers(10);request.setRoomName("Aureum BACCARAT Shared Table");target=roomService.createRoom(request);}
+            if(rooms.findActiveParticipant(target.getRoomId(),userId)==null)roomService.joinRoom(target.getRoomId(),userId,null,null);
+            return target;
+        }
+    }
+    public Map<String,Object> state(Long roomId,Long userId){
+        Table t=table(roomId,userId);synchronized(t){
+            long now=clock.getAsLong();t.seen.entrySet().removeIf(e->now-e.getValue()>10000);
+            if(!t.seen.containsKey(userId)&&t.seen.size()>=10)throw new IllegalStateException("Table is full");
+            t.seen.put(userId,now);advance(t,now);return snapshot(t,userId,now);
+        }
+    }
+    public Map<String,Object> bet(Long roomId,Long userId,Long roundId,String option,long amount){
+        Table t=table(roomId,userId);synchronized(t){
+            long now=clock.getAsLong();advance(t,now);
+            if(t.round==null||!t.round.getRoundId().equals(roundId))throw new IllegalArgumentException("Round has changed");
+            if(t.bets.containsKey(userId)) {
+                BetDto prior=t.bets.get(userId);
+                if(prior.getBetAmount()!=amount||!prior.getBetOption().equals(option))throw new IllegalArgumentException("Bet already confirmed");
+                return snapshot(t,userId,now);
+            }
+            if(!"BETTING".equals(t.phase)||now>=t.deadline||!t.eligible.contains(userId))throw new IllegalArgumentException("Betting is closed for this player");
+            if(!Arrays.asList("PLAYER","BANKER","TIE").contains(option)||amount<100||amount>100000||amount%100!=0)throw new IllegalArgumentException("Invalid bet");
+            t.bets.put(userId,store.bet(roundId,userId,option,amount));advance(t,now);return snapshot(t,userId,now);
+        }
+    }
+    public void leave(Long roomId,Long userId){Table t=tables.get(roomId);if(t!=null)synchronized(t){t.seen.remove(userId);t.eligible.remove(userId);advance(t,clock.getAsLong());}}
+    private void phase(Table t,String phase,long now,long duration){t.phase=phase;t.started=now;t.deadline=now+duration;}
+    private void advance(Table t,long now){
+        t.seen.entrySet().removeIf(e->now-e.getValue()>10000);
+        switch(t.phase){
+            case "WAITING":
+                if(t.seen.isEmpty())return;
+                t.round=store.start(t.roomId);t.shoe.prepareRound();t.player.clear();t.banker.clear();t.bets.clear();t.eligible.clear();t.result=null;
+                phase(t,"SHUFFLING",now,3500);break;
+            case "SHUFFLING":
+                if(now<t.deadline)return;
+                t.player.add(t.shoe.draw());t.banker.add(t.shoe.draw());t.player.add(t.shoe.draw());t.banker.add(t.shoe.draw());
+                phase(t,"DEALING",now,2600);break;
+            case "DEALING":if(now>=t.deadline)phase(t,"FIRST_OPEN",now,1400);break;
+            case "FIRST_OPEN":
+                if(now>=t.deadline){t.eligible.addAll(t.seen.keySet());phase(t,"BETTING",now,30000);}break;
+            case "BETTING":
+                if(now>=t.deadline||!t.eligible.isEmpty()&&t.bets.keySet().containsAll(t.eligible)){
+                    t.result=t.shoe.finish(t.player,t.banker);phase(t,"REVEAL",now,4500);
+                }break;
+            case "REVEAL":
+                if(now>=t.deadline){for(BetDto bet:store.settle(t.round.getRoundId(),t.result))t.bets.put(bet.getUserId(),bet);phase(t,"RESULT",now,6500);}break;
+            case "RESULT":if(now>=t.deadline)phase(t,"WAITING",now,0);break;
+            default:throw new IllegalStateException("Unknown phase");
+        }
+    }
+    private Map<String,Object> snapshot(Table t,Long userId,long now){
+        Map<String,Object> s=new LinkedHashMap<>();s.put("serverTime",now);s.put("phase",t.phase);s.put("phaseStartedAt",t.started);s.put("deadline",t.deadline);
+        s.put("roundId",t.round==null?null:t.round.getRoundId());s.put("roundNo",t.round==null?0:t.round.getRoundNo());s.put("shoeSerial",t.shoe.serial());s.put("remainingCards",t.shoe.remaining());
+        s.put("players",t.seen.size());s.put("eligibleCount",t.eligible.size());s.put("confirmedCount",t.bets.size());s.put("eligible",t.eligible.contains(userId));s.put("myBet",t.bets.get(userId));
+        List<String> p=new ArrayList<>(),b=new ArrayList<>();
+        for(int i=0;i<t.player.size();i++){boolean open=Arrays.asList("REVEAL","RESULT").contains(t.phase)||i==0&&Arrays.asList("FIRST_OPEN","BETTING").contains(t.phase);p.add(open?t.player.get(i):null);}
+        for(int i=0;i<t.banker.size();i++){boolean open=Arrays.asList("REVEAL","RESULT").contains(t.phase)||i==0&&Arrays.asList("FIRST_OPEN","BETTING").contains(t.phase);b.add(open?t.banker.get(i):null);}
+        s.put("playerCards",p);s.put("bankerCards",b);s.put("result","RESULT".equals(t.phase)?t.result:null);s.put("recentRounds",store.history(t.roomId));return s;
+    }
+}

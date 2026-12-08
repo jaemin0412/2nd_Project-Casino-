@@ -1,0 +1,30 @@
+import { lobbyModels } from './models.js';
+import { lobbyMovement } from './movement.js';
+import { lobbySeats } from './seats.js';
+import { lobbyInteractables } from './interactions.js';
+import { buildLobbyInterior } from './interior.js';
+
+export const lobbyRoom = {
+  id: 'lobby-room',
+  bannerName: 'AUREUM CASINO · MAIN LOBBY',
+  size: { width: 26, height: 8.2, depth: 26 },
+  theme: {
+    floorColor: 0x2a090d,
+    wallColor: 0x171316,
+    ceilingColor: 0x100d10,
+    accentColor: 0xd4af37,
+  },
+  ...lobbyMovement,
+  models: lobbyModels,
+  interactables: lobbyInteractables,
+  seats: lobbySeats,
+  lights: [
+    { type: 'point', color: 0xffddaa, intensity: 95, distance: 32, pos: [0, 5.4, 3.2], castShadow: true },
+    { type: 'point', color: 0xffddaa, intensity: 95, distance: 32, pos: [0, 5.4, -5.2] },
+    { type: 'point', color: 0xc084fc, intensity: 45, distance: 18, pos: [-10.0, 3.8, -1.0] },
+    { type: 'point', color: 0x34d399, intensity: 40, distance: 16, pos: [0, 3.8, -10.0] },
+    { type: 'point', color: 0x60a5fa, intensity: 45, distance: 18, pos: [10.0, 3.8, -1.0] },
+    { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [10.4, 4.6, 7.2] },
+  ],
+  buildInterior: buildLobbyInterior,
+};

@@ -176,9 +176,12 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { ROOMS, DEFAULT_ROOM_ID } from '../three/rooms';
 import { buildRoomShell, disposeRoomGroup } from '../three/common/roomHelpers';
-import { loadRoomModels } from '../three/common/modelLoader';
+import { loadRoomModels, clearRoomModelCache } from '../three/common/modelLoader';
 
+const props = defineProps({ restoreView: Object });
 const emit = defineEmits(['open-game', 'hud-updated']);
+let sceneDisposed = false;
+let clearCacheOnExit = false;
 
 const stairFadeOpacity = ref(0);
 const containerRef = ref(null);
@@ -572,6 +575,7 @@ const handleDailyBonus = async () => {
 let scene, camera, renderer, controls, animationId;
 let currentRoom = null;
 let currentRoomGroup = null;
+let currentRoomRuntime = null;
 let roomLoadSeq = 0;
 
 let playerAvatar = null;
@@ -703,6 +707,9 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
     await wait(220);
   }
 
+  currentRoomRuntime?.dispose();
+  currentRoomRuntime = null;
+
   if (currentRoomGroup) {
     scene.remove(currentRoomGroup);
     disposeRoomGroup(currentRoomGroup);
@@ -745,6 +752,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   scene.add(roomGroup);
   currentRoomGroup = roomGroup;
   currentRoom = nextRoom;
+  currentRoomRuntime = nextRoom.createRuntime?.({ group: roomGroup, camera }) || null;
   currentZoneBanner.value = nextRoom.bannerName;
 
   const returnOverride = fromRoomId ? nextRoom.returnSpawns?.[fromRoomId] : null;
@@ -781,10 +789,14 @@ const pauseWalk = () => {
 };
 
 const goToRoom = (roomId) => {
-  loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
+  return loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
 };
 
-defineExpose({ resumeWalk, pauseWalk, refreshHud, goToRoom });
+function captureView() {
+  return currentRoom && camera ? {roomId:currentRoom.id,position:camera.position.toArray(),quaternion:camera.quaternion.toArray(),seatId:seatedZone.value?.id} : null;
+}
+function prepareForGameExit() { clearCacheOnExit = true; pauseWalk(); }
+defineExpose({ resumeWalk, pauseWalk, refreshHud, goToRoom, captureView, prepareForGameExit });
 
 const sitOnSeat = (zone) => {
   if (!zone || !camera) return;
@@ -920,8 +932,13 @@ onMounted(() => {
   scene.add(playerAvatar);
 
   const params = new URLSearchParams(window.location.search);
-  const startRoomId = ROOMS[params.get('room')] ? params.get('room') : DEFAULT_ROOM_ID;
-  loadRoom(startRoomId, { useFade: false });
+  const startRoomId = ROOMS[props.restoreView?.roomId] ? props.restoreView.roomId : ROOMS[params.get('room')] ? params.get('room') : DEFAULT_ROOM_ID;
+  loadRoom(startRoomId, { useFade: false }).then(() => {
+    if(sceneDisposed || !props.restoreView || currentRoom?.id !== props.restoreView.roomId)return;
+    camera.position.fromArray(props.restoreView.position);
+    camera.quaternion.fromArray(props.restoreView.quaternion);
+    if(props.restoreView.seatId){seatedZone.value=currentRoom.seats?.find(s=>s.id===props.restoreView.seatId)||null;seatTargetPos.copy(camera.position);}
+  });
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -985,6 +1002,7 @@ onMounted(() => {
     // NPC 호흡 & 접근 시 시선 반응
     const elapsed = clock.elapsedTime;
     updateRoomNpcs(roomNpcs,camera,delta,elapsed);
+    currentRoomRuntime?.update(delta);
 
     // 현재 방의 포탈 / 게임 테이블 / 착석 구역 감지
     let closest = null;
@@ -1045,6 +1063,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  sceneDisposed = true;
+  roomLoadSeq++;
+  currentRoomRuntime?.dispose();
+  currentRoomRuntime = null;
   cancelAnimationFrame(animationId);
   clearTimeout(deltaTimer);
   clearTimeout(noticeTimer);
@@ -1062,6 +1084,12 @@ onUnmounted(() => {
   }
   controls?.dispose();
   renderer?.dispose();
+  if(clearCacheOnExit){
+    disposeRoomGroup(scene);
+    if(playerAvatar)disposeRoomGroup(playerAvatar);
+    clearRoomModelCache();
+    renderer?.forceContextLoss();
+  }
 });
 </script>
 

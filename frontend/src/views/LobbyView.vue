@@ -1,7 +1,9 @@
 <script setup>
 import {useGameSession} from '../composables/common/useGameSession.js';
 
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, shallowRef, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import BaccaratGameView from '../components/games/baccarat/BaccaratGameView.vue';
+import BaccaratGameHud from '../components/games/baccarat/BaccaratGameHud.vue';
 import api from '../api';
 import { useAuthStore } from '../stores/auth';
 import { sound } from '../utils/sound';
@@ -16,7 +18,28 @@ import RankingModal from '../components/RankingModal.vue';
 
 const auth = useAuthStore();
 const sceneRef = ref(null);
-const {activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound});
+const roomRestore = ref(null);
+const baccaratController = shallowRef(null);
+const baccaratHud = ref(null);
+const baccaratBet = ref({unit:500,amount:0,option:null});
+function onChipPlaced(bet){baccaratHud.value?.placeChip(bet);}
+let baccaratBoot, bootTimer;
+const baccarat = {
+  capture() {
+    roomRestore.value = sceneRef.value?.captureView() || roomRestore.value;
+    sceneRef.value?.prepareForGameExit();
+    baccaratController.value = null;
+    baccaratBoot = {};
+    baccaratBoot.promise = new Promise((resolve,reject)=>{baccaratBoot.resolve=resolve;baccaratBoot.reject=reject;});
+    bootTimer=setTimeout(()=>baccaratBoot?.reject(new Error('바카라 로딩 시간이 초과되었습니다.')),90000);
+  },
+  async enter(){await nextTick();return baccaratBoot.promise;},
+  get(){return baccaratController.value;},
+  leave(){clearTimeout(bootTimer);baccaratBoot?.reject(new Error('바카라 입장이 취소되었습니다.'));baccaratController.value?.cancel();baccaratController.value=null;},
+};
+function onBaccaratReady(game){clearTimeout(bootTimer);baccaratController.value=game;baccaratBoot?.resolve(game);}
+function onBaccaratError(error){clearTimeout(bootTimer);baccaratBoot?.reject(error);}
+const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound,baccarat});
 
 const activeCardGame = ref(null); // 'BLACKJACK' | 'POKER' | null
 
@@ -92,7 +115,7 @@ function onGlobalKeyDown(e) {
 }
 
 onMounted(() => window.addEventListener('keydown', onGlobalKeyDown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeyDown));
+onBeforeUnmount(() => { clearTimeout(bootTimer);baccarat.leave();window.removeEventListener('keydown', onGlobalKeyDown); });
 
 function notify(msg) {
   statusToast.value = msg;
@@ -185,6 +208,8 @@ async function handleOpenZone(zoneId) {
     </div>
 
     <CasinoScene
+      v-if="activeGame !== 'BACCARAT'"
+      :restore-view="roomRestore"
       ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
@@ -208,15 +233,18 @@ async function handleOpenZone(zoneId) {
       <button class="tablet-btn" @click="openTablet('SHOP')">📱 VIP 태블릿</button>
     </div>
 
+    <BaccaratGameView v-if="activeGame === 'BACCARAT'" :playing="playing" :room-id="activeRoom?.roomId" :betting="baccaratBet" @table-state="handleBaccaratState" @place-chip="onChipPlaced" @ready="onBaccaratReady" @error="onBaccaratError" @exit="handleStandUp" />
+    <BaccaratGameHud :table-state="baccaratTable" ref="baccaratHud" v-if="activeGame === 'BACCARAT'" @change="baccaratBet = $event" :room="activeRoom" :playing="playing" :last-result="lastResult" :recent-rounds="recentRounds" @play="handlePlay" @stand-up="handleStandUp" />
+
     <GameStageOverlay
-      v-if="activeGame"
+      v-if="activeGame && activeGame !== 'BACCARAT'"
       :gameCode="activeGame"
       :playing="playing"
       :lastResult="lastResult"
       :recentRounds="recentRounds"
     />
 
-    <div v-if="activeGame" class="hud-play-layer">
+    <div v-if="activeGame && activeGame !== 'BACCARAT'" class="hud-play-layer">
       <TablePlayHud
         :gameCode="activeGame"
         :room="activeRoom"

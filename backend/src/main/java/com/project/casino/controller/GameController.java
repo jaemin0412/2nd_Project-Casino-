@@ -26,6 +26,10 @@ public class GameController {
 
     @Autowired
     private GameService gameService;
+    @Autowired private com.project.casino.service.RoomService baccaratRoomLookup;
+    private void requireLegacyGame(String code) {
+        if("BACCARAT".equalsIgnoreCase(code))throw new IllegalArgumentException("Use the shared baccarat table API");
+    }
 
     @GetMapping
     public ResponseEntity<ApiResponse<Object>> getActiveGames() {
@@ -34,6 +38,7 @@ public class GameController {
 
     @PostMapping("/rounds/start")
     public ResponseEntity<ApiResponse<GameRoundDto>> startRound(@RequestBody GameRoundDto req) {
+        requireLegacyGame(baccaratRoomLookup.getRoom(req.getRoomId()).getGameCode());
         GameRoundDto created = gameService.startRound(req.getGameCode(), req.getRoomId());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, "게임 라운드가 시작되었습니다."));
@@ -46,6 +51,7 @@ public class GameController {
 
     @PostMapping("/rounds/{roundId}/resolve")
     public ResponseEntity<ApiResponse<Object>> resolveRound(@PathVariable("roundId") Long roundId) {
+        requireLegacyGame(gameService.getRound(roundId).getGameCode());
         Object resolved = gameService.resolveRound(roundId);
         return ResponseEntity.ok(ApiResponse.ok(resolved, "라운드 추첨 및 정산이 완료되었습니다."));
     }
@@ -53,6 +59,7 @@ public class GameController {
     @PostMapping("/bets")
     public ResponseEntity<ApiResponse<BetDto>> placeBet(@RequestBody BetDto req, HttpSession session) {
         Long userId = AuthHelper.resolveSelfOrAdminUserId(session, req.getUserId());
+        requireLegacyGame(gameService.getRound(req.getRoundId()).getGameCode());
         req.setUserId(userId);
         BetDto created = gameService.placeBet(req);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -93,6 +100,8 @@ public class GameController {
         Long betAmount = req.get("betAmount") != null ? ((Number) req.get("betAmount")).longValue() : null;
         String betMeta = req.get("betMeta") != null ? String.valueOf(req.get("betMeta")) : null;
 
+        requireLegacyGame(gameCode);
+        if(roomId!=null)requireLegacyGame(baccaratRoomLookup.getRoom(roomId).getGameCode());
         Object played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(played, "게임 플레이 및 정산이 완료되었습니다."));

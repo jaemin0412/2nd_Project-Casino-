@@ -9,10 +9,10 @@ export const baccaratRoom = {
   bannerName: 'BACCARAT ROOM · 바카라 전용실',
   size: { width: 16, height: 6.5, depth: 16 },
   theme: {
-    floorColor: 0x1d0f18,
-    wallColor: 0x151017,
-    ceilingColor: 0x0d090f,
-    accentColor: 0xf43f5e,
+    floorColor: 0x14241e,
+    wallColor: 0x18231f,
+    ceilingColor: 0x101714,
+    accentColor: 0xc4ae7c,
   },
   ...baccaratMovement,
   models: baccaratModels,
@@ -20,7 +20,7 @@ export const baccaratRoom = {
   seats: baccaratSeats,
   lights: [
     { type: 'point', color: 0xffd1b3, intensity: 80, distance: 22, pos: [0, 4.6, -1.0], castShadow: true },
-    { type: 'point', color: 0xfb7185, intensity: 38, distance: 16, pos: [0, 4.2, 4.0] },
+    { type: 'point', color: 0xb8cbbc, intensity: 38, distance: 16, pos: [0, 4.2, 4.0] },
   ],
   buildInterior: buildBaccaratInterior,
 };

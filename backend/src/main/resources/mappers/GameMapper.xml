@@ -42,6 +42,11 @@
         WHERE round_id = #{roundId}
     </select>
 
+    <select id="lockRoundById" parameterType="long" resultType="com.project.casino.dto.GameRoundDto">
+        SELECT round_id, room_id, game_code, round_no, status, result_data, started_at, settled_at
+        FROM game_rounds WHERE round_id = #{roundId} FOR UPDATE
+    </select>
+
     <update id="settleRound">
         UPDATE game_rounds
         SET status = #{status},

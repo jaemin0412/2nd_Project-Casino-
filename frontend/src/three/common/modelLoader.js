@@ -1,0 +1,101 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+
+const gltfLoader = new GLTFLoader();
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+gltfLoader.setDRACOLoader(dracoLoader);
+
+// 방 전환 시 중복 다운로드를 방지하는 전역 GLB 캐시
+const modelCache = new Map();
+
+const loadSingleModel = (file) => {
+  if (modelCache.has(file)) {
+    return Promise.resolve(modelCache.get(file));
+  }
+
+  return new Promise((resolve) => {
+    const safeUrl = `/models/${encodeURIComponent(file)}`;
+    gltfLoader.load(
+      safeUrl,
+      (gltf) => {
+        modelCache.set(file, gltf.scene);
+        resolve(gltf.scene);
+      },
+      undefined,
+      (err) => {
+        console.warn(`[modelLoader] 모델 로드 실패: ${file} (${safeUrl})`, err);
+        resolve(null);
+      }
+    );
+  });
+};
+
+/**
+ * 방 설정의 models 배열을 로드해 targetGroup에 정규화 배치
+ */
+export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress) => {
+  if (!modelConfigs.length) {
+    onProgress?.(100);
+    return;
+  }
+
+  const uniqueFiles = [...new Set(modelConfigs.map((c) => c.file))];
+  let completed = 0;
+
+  await Promise.all(
+    uniqueFiles.map(async (file) => {
+      await loadSingleModel(file);
+      completed++;
+      onProgress?.(Math.round((completed / uniqueFiles.length) * 100));
+    })
+  );
+
+  for (const cfg of modelConfigs) {
+    const baseModel = modelCache.get(cfg.file);
+    if (!baseModel) continue;
+
+    const instance = baseModel.clone();
+    // 방 해제 시 캐시된 공유 지오메트리/재질이 dispose되지 않도록 표시
+    instance.userData.isCachedModel = true;
+    instance.rotation.y = cfg.rotY || 0;
+
+    instance.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(instance);
+    const rawSize = rawBox.getSize(new THREE.Vector3());
+
+    if (cfg.targetMaxDim) {
+      const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z);
+      if (maxDim > 0) instance.scale.setScalar(cfg.targetMaxDim / maxDim);
+    } else if (cfg.targetHeight && rawSize.y > 0) {
+      instance.scale.setScalar(cfg.targetHeight / rawSize.y);
+    } else if (cfg.scale) {
+      instance.scale.setScalar(cfg.scale);
+    }
+
+    instance.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(instance);
+    const center = box.getCenter(new THREE.Vector3());
+
+    instance.position.x += cfg.pos[0] - center.x;
+    instance.position.z += cfg.pos[2] - center.z;
+
+    if (cfg.snapBottomY !== undefined) {
+      instance.position.y += cfg.snapBottomY - box.min.y;
+    } else if (cfg.snapTopY !== undefined) {
+      instance.position.y += cfg.snapTopY - box.max.y;
+    } else {
+      instance.position.y += cfg.pos[1] - center.y;
+    }
+
+    instance.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = !cfg.noCastShadow;
+        child.receiveShadow = true;
+      }
+    });
+
+    targetGroup.add(instance);
+  }
+};

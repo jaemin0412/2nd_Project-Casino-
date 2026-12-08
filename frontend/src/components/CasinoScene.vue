@@ -540,31 +540,34 @@ const handleDailyBonus = async () => {
 // 확장된 40m x 42m 카지노 홀 & 게임별 전용 구역 배치
 // =========================================================
 const MODEL_CONFIGS = [
-  // [ZONE 1: 우측 BLACKJACK ZONE (x: +12.0)] - 테이블 2대 + 칩 + 플레이어 의자
+  // [ZONE 1: 우측 BLACKJACK ZONE (x: +12.0)] - 테이블 2대 + 칩 + 의자 + 딜러
   { file: 'blackjack_table.glb', pos: [12.0, 0, 2.0], rotY: -Math.PI / 2, targetHeight: 0.95, snapBottomY: 0 },
   { file: 'casino_chips_free_model.glb', pos: [12.0, 0.95, 2.0], rotY: 1.5, targetHeight: 0.14, snapBottomY: 0.95 },
+  { file: '딜러누나.glb', pos: [13.2, 0, 2.0], rotY: -Math.PI / 2, targetHeight: 1.72, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [10.4, 0, 0.8], rotY: Math.PI / 2 - 0.35, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [10.1, 0, 2.0], rotY: Math.PI / 2, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [10.4, 0, 3.2], rotY: Math.PI / 2 + 0.35, targetHeight: 0.9, snapBottomY: 0 },
 
   { file: 'blackjack_table.glb', pos: [12.0, 0, -6.5], rotY: -Math.PI / 2, targetHeight: 0.95, snapBottomY: 0 },
   { file: 'casino_chips_free_model.glb', pos: [12.0, 0.95, -6.5], rotY: 2.3, targetHeight: 0.14, snapBottomY: 0.95 },
+  { file: '딜러누나앉아있음.glb', pos: [13.2, 0, -6.5], rotY: -Math.PI / 2, targetHeight: 1.35, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [10.4, 0, -7.7], rotY: Math.PI / 2 - 0.35, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [10.1, 0, -6.5], rotY: Math.PI / 2, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [10.4, 0, -5.3], rotY: Math.PI / 2 + 0.35, targetHeight: 0.9, snapBottomY: 0 },
 
   // [ZONE 2: 중앙 POKER & BACCARAT 하이롤러 존 (x: 0)]
-  // 앞쪽: 포커 테이블 (z: -2.0)
+  // 앞쪽: 포커 테이블 (z: -2.0) + 딜러
   { file: 'poker_table.glb', pos: [0, 0, -2.0], rotY: 0, targetHeight: 0.85, snapBottomY: 0 },
   { file: 'casino_chips_free_model.glb', pos: [0, 0.85, -2.0], rotY: 1.2, targetHeight: 0.14, snapBottomY: 0.85 },
+  { file: '딜러누나.glb', pos: [0, 0, -3.55], rotY: 0, targetHeight: 1.72, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [-1.9, 0, -2.0], rotY: Math.PI / 2, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [1.9, 0, -2.0], rotY: -Math.PI / 2, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [0, 0, -0.3], rotY: Math.PI, targetHeight: 0.9, snapBottomY: 0 },
-  { file: 'chair__futuristic_chair.glb', pos: [0, 0, -3.7], rotY: 0, targetHeight: 0.9, snapBottomY: 0 },
 
-  // 안쪽: 바카라 테이블 (z: -10.0)
-  { file: 'blackjack_table.glb', pos: [0, 0, -10.0], rotY: 0, targetHeight: 0.95, snapBottomY: 0 },
-  { file: 'casino_chips_free_model.glb', pos: [0, 0.95, -10.0], rotY: 0.7, targetHeight: 0.14, snapBottomY: 0.95 },
+  // 안쪽: 바카라 전용 테이블 (z: -10.0) + 칩 + 딜러
+  { file: '바카라테이블.glb', pos: [0, 0, -10.0], rotY: Math.PI / 2, targetHeight: 0.92, snapBottomY: 0 },
+  { file: 'casino_chips_free_model.glb', pos: [0, 0.92, -10.0], rotY: 0.7, targetHeight: 0.14, snapBottomY: 0.92 },
+  { file: '딜러누나.glb', pos: [0, 0, -11.45], rotY: 0, targetHeight: 1.72, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [-1.3, 0, -8.5], rotY: Math.PI - 0.3, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [0, 0, -8.2], rotY: Math.PI, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [1.3, 0, -8.5], rotY: Math.PI + 0.3, targetHeight: 0.9, snapBottomY: 0 },
@@ -576,7 +579,7 @@ const MODEL_CONFIGS = [
   { file: 'chair__futuristic_chair.glb', pos: [-9.4, 0, -5.5], rotY: -Math.PI / 2, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [-9.6, 0, -4.3], rotY: -Math.PI / 2 - 0.3, targetHeight: 0.9, snapBottomY: 0 },
 
-  // [ZONE 4: 좌측 앞 SLOT ZONE (x: -17.8, z: +2.0 ~ +11.6)] - 슬롯머신 4대 일렬 아케이드
+  // [ZONE 4: 좌측 앞 SLOT ZONE (x: -17.8, z: +2.0 ~ +11.6)]
   { file: 'slot-machine.glb', pos: [-17.8, 0, 2.0], rotY: Math.PI / 2, targetHeight: 2.1, snapBottomY: 0 },
   { file: 'slot-machine.glb', pos: [-17.8, 0, 5.2], rotY: Math.PI / 2, targetHeight: 2.1, snapBottomY: 0 },
   { file: 'slot-machine.glb', pos: [-17.8, 0, 8.4], rotY: Math.PI / 2, targetHeight: 2.1, snapBottomY: 0 },
@@ -587,8 +590,13 @@ const MODEL_CONFIGS = [
   { file: 'chair__futuristic_chair.glb', pos: [-16.1, 0, 8.4], rotY: -Math.PI / 2, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'chair__futuristic_chair.glb', pos: [-16.1, 0, 11.6], rotY: -Math.PI / 2, targetHeight: 0.9, snapBottomY: 0 },
 
-  // [ZONE 5: 우측 앞 LOUNGE & REST ZONE (x: +15.5, z: +10.5)] + 메인 입구 대기석
-  { file: 'leather_couch.glb', pos: [16.5, 0, 10.5], rotY: -Math.PI / 2, targetHeight: 0.95, snapBottomY: 0 },
+  // [ZONE 5: 우측 앞 BILLIARD & REST LOUNGE] + 자판기 + 쓰레기통 + 입구 대기석
+  { file: '당구대.glb', pos: [13.5, 0, 10.5], rotY: 0, targetHeight: 0.85, snapBottomY: 0 },
+  { file: 'leather_couch.glb', pos: [17.4, 0, 10.5], rotY: -Math.PI / 2, targetHeight: 0.95, snapBottomY: 0 },
+  { file: '자판기.glb', pos: [18.4, 0, 6.8], rotY: -Math.PI / 2, targetHeight: 2.05, snapBottomY: 0 },
+  { file: '자판기.glb', pos: [18.4, 0, 14.0], rotY: -Math.PI / 2, targetHeight: 2.05, snapBottomY: 0 },
+  { file: '쓰레기통.glb', pos: [18.2, 0, 8.3], rotY: -Math.PI / 2, targetHeight: 0.85, snapBottomY: 0 },
+  { file: '쓰레기통.glb', pos: [-17.5, 0, 13.8], rotY: Math.PI / 2, targetHeight: 0.85, snapBottomY: 0 },
   { file: 'waiting_chair.glb', pos: [-6.5, 0, 14.5], rotY: Math.PI, targetHeight: 0.9, snapBottomY: 0 },
   { file: 'waiting_chair.glb', pos: [6.5, 0, 14.5], rotY: Math.PI, targetHeight: 0.9, snapBottomY: 0 },
 

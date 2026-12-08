@@ -44,6 +44,14 @@ export const vipLoungeRoom = {
     // 천장 샹들리에 2기
     { file: '천장 샹들리에.glb', pos: [0, 7.0, -2.0], rotY: 0, targetHeight: 2.5, snapTopY: 7.0, noCastShadow: true },
     { file: '천장 샹들리에.glb', pos: [6.4, 7.0, -3.2], rotY: Math.PI / 4, targetHeight: 2.2, snapTopY: 7.0, noCastShadow: true },
+
+    // 뒷벽 중앙 와인바 캐비넷 (추후 앞쪽 z: -6.0 부근에 바 카운터 배치 가능)
+    {file: '와인바캐비넷.glb',
+      pos: [0, 0, -8.5],
+      rotY: 0,
+      targetHeight: 2.6,
+      snapBottomY: 0,
+      noCastShadow: true,},
   ],
 
   interactables: [

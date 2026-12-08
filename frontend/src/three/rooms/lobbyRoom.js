@@ -31,9 +31,13 @@ export const lobbyRoom = {
 
   models: [
     // 중앙 환영 라운지 (당구대 + 휴식 소파 + 스태프)
-    { file: '당구대.glb', pos: [0, 0, -0.5], rotY: 0, targetHeight: 0.85, snapBottomY: 0 },
-    { file: '당구 큐대.glb', pos: [-11.8, 0, -0.5], rotY: Math.PI / 2, targetHeight: 1.55, snapBottomY: 0 },
-    { file: '당구 큐대.glb', pos: [11.8, 0, 2.4], rotY: -Math.PI / 2, targetHeight: 1.55, snapBottomY: 0 },
+    // 중앙 메인 분수대
+    { file: '분수대.glb', pos: [0, 0, -0.5], rotY: 0, targetHeight: 2.6, snapBottomY: 0 },
+
+    // 좌측 하단 당구 존 (우측 하단 소파 존과 대칭)
+    { file: '당구대.glb', pos: [-8.0, 0, 8.8], rotY: 0, targetHeight: 0.85, snapBottomY: 0 },
+    { file: '당구 큐대.glb', pos: [-11.8, 0, 10.6], rotY: Math.PI / 2, targetHeight: 1.55, snapBottomY: 0 },
+    { file: '당구 큐대.glb', pos: [-8.0, 0, 12.2], rotY: Math.PI, targetHeight: 1.55, snapBottomY: 0 },
     { file: '벤치의자.glb', pos: [-5.2, 0, 5.8], rotY: Math.PI - 0.35, targetHeight: 0.9, snapBottomY: 0 },
     { file: '벤치의자.glb', pos: [5.2, 0, 5.8], rotY: Math.PI + 0.35, targetHeight: 0.9, snapBottomY: 0 },
     { file: '1인용 소파.glb', pos: [8.8, 0, 6.2], rotY: -Math.PI / 2 - 0.2, targetHeight: 0.92, snapBottomY: 0 },

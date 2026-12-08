@@ -7,12 +7,12 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/casino/api': {
-        target: 'http://localhost:8081',
+        target: 'http://127.0.0.1:8989',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/casino/, ''),
+        // rewrite: (path) => path.replace(/^\/casino/, ''),
       },
       '/api': {
-        target: 'http://localhost:8081',
+        target: 'http://127.0.0.1:8989',
         changeOrigin: true,
       },
     },

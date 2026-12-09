@@ -3,17 +3,24 @@ import { buildVipLoungeBar } from './bar.js';
 import { buildVipLoungePortals } from './portals.js';
 
 export function buildVipLoungeInterior(group) {
-    addFloorZoneCarpet(group, { x: 0, z: -2.0, w: 8.0, d: 6.4, color: 0x33202a, borderColor: 0xfde047 });
-    addFloorZoneCarpet(group, { x: 6.4, z: -3.2, w: 4.8, d: 5.8, color: 0x261d17, borderColor: 0xd4af37 });
-    addZoneDivider(group, -4.3, 1.6, -2.5, 1.6);
-    addZoneDivider(group, 2.5, 1.6, 4.3, 1.6);
+  // 1. 중앙 대형 라운지 소파 카펫
+  addFloorZoneCarpet(group, { x: 0.6, z: -1.2, w: 7.2, d: 6.8, color: 0x33202a, borderColor: 0xfde047 });
+  // 2. 좌측 소공연장 카펫
+  addFloorZoneCarpet(group, { x: -8.6, z: -1.2, w: 5.2, d: 7.4, color: 0x3a101d, borderColor: 0xfde047 });
+  // 3. 우측 프라이빗 당구대 카펫
+  addFloorZoneCarpet(group, { x: 7.8, z: -2.8, w: 5.2, d: 6.2, color: 0x261d17, borderColor: 0xd4af37 });
 
-    // === VIP 와인바 카운터 & 바 스툴 ===
-    buildVipLoungeBar(group);
+  // 입구 동선 벨벳 차단봉
+  addZoneDivider(group, -4.8, 3.0, -2.6, 3.0);
+  addZoneDivider(group, 2.6, 3.0, 4.8, 3.0);
 
-    const sign = createZoneSign('AUREUM VIP LOUNGE', 'PRIVATE CONCIERGE & RELAX', '#fde047', 4.8, 1.2);
-    sign.position.set(0, 4.3, -8.75);
-    group.add(sign);
+  // VIP 와인바 카운터 & 바 스툴
+  buildVipLoungeBar(group);
 
-    buildVipLoungePortals(group);
-  }
+  // 뒷벽 상단 메인 간판 (z: -10.75 벽면 밀착)
+  const sign = createZoneSign('AUREUM VIP LOUNGE', 'PRIVATE CONCIERGE & LIVE STAGE', '#fde047', 5.2, 1.25);
+  sign.position.set(0, 4.7, -10.75);
+  group.add(sign);
+
+  buildVipLoungePortals(group);
+}

@@ -1,24 +1,41 @@
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
 const gltfLoader = new GLTFLoader();
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
 gltfLoader.setDRACOLoader(dracoLoader);
+gltfLoader.setMeshoptDecoder(MeshoptDecoder); // gltfLoader에 직접 연결
 
 // 방 전환 시 중복 다운로드를 방지하는 전역 GLB 캐시
 const modelCache = new Map();
 let cacheGeneration = 0;
+
 function disposeModel(root) {
-  const geometries=new Set(),materials=new Set(),textures=new Set();
-  root.traverse(node=>{if(node.geometry)geometries.add(node.geometry);for(const material of node.material?(Array.isArray(node.material)?node.material:[node.material]):[]){materials.add(material);for(const value of Object.values(material))if(value?.isTexture)textures.add(value);}});
-  geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>{t.dispose();t.source?.data?.close?.();});
+  const geometries = new Set(), materials = new Set(), textures = new Set();
+  root.traverse((node) => {
+    if (node.geometry) geometries.add(node.geometry);
+    for (const material of node.material ? (Array.isArray(node.material) ? node.material : [node.material]) : []) {
+      materials.add(material);
+      for (const value of Object.values(material)) {
+        if (value?.isTexture) textures.add(value);
+      }
+    }
+  });
+  geometries.forEach((g) => g.dispose());
+  materials.forEach((m) => m.dispose());
+  textures.forEach((t) => {
+    t.dispose();
+    t.source?.data?.close?.();
+  });
 }
+
 export function clearRoomModelCache() {
   cacheGeneration++;
-  for(const model of modelCache.values())disposeModel(model);
+  for (const model of modelCache.values()) disposeModel(model);
   modelCache.clear();
 }
 
@@ -33,7 +50,11 @@ const loadSingleModel = (file) => {
     gltfLoader.load(
       safeUrl,
       (gltf) => {
-        if (generation !== cacheGeneration) { disposeModel(gltf.scene); resolve(null); return; }
+        if (generation !== cacheGeneration) {
+          disposeModel(gltf.scene);
+          resolve(null);
+          return;
+        }
         modelCache.set(file, gltf.scene);
         resolve(gltf.scene);
       },
@@ -70,8 +91,10 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
     const baseModel = modelCache.get(cfg.file);
     if (!baseModel) continue;
 
-    let skinned=false;
-    baseModel.traverse(node=>{if(node.isSkinnedMesh)skinned=true;});
+    let skinned = false;
+    baseModel.traverse((node) => {
+      if (node.isSkinnedMesh) skinned = true;
+    });
     const instance = skinned ? cloneSkeleton(baseModel) : baseModel.clone();
     // 방 해제 시 캐시된 공유 지오메트리/재질이 dispose되지 않도록 표시
     instance.userData.isCachedModel = true;

@@ -4,7 +4,7 @@ export const vipLoungeStaffModels = {
   staff2: { file: '노트든 서있는 여직원.glb', pos: [-4.6, 0, 5.2], rotY: 0.6, targetHeight: 2.0, snapBottomY: 0 },
 
   // 4. 무대 위 가수 (공연장 -0.25 하향에 맞춰 1.12 -> 0.87 적용)
-  singer: { file: '공연장가수.glb', pos: [-11.5, 0, -1.5], rotY: Math.PI / 2, targetHeight: 2.05, snapBottomY: 0.52 },
+  singer: { file: '공연장가수.glb', pos: [-11.5, 0, -1.5], rotY: Math.PI / 2, targetHeight: 2.05, snapBottomY: 0.80 },
   // 공연장 옆 피아노 연주자
   pianist: { file: '피아노연주자.glb', pos: [-10.4, 0, -7.2], rotY: Math.PI / 3, targetHeight: 1.85, snapBottomY: 0 },
 

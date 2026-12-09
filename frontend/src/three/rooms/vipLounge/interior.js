@@ -1,6 +1,8 @@
 import { addFloorZoneCarpet, addZoneDivider, createZoneSign } from '../../common/roomHelpers';
 import { buildVipLoungeBar } from './bar.js';
 import { buildVipLoungePortals } from './portals.js';
+import { buildVipLoungeStage } from './stage.js'; 
+import { buildVipRankingScreen } from './rankingScreen.js'; 
 
 export function buildVipLoungeInterior(group) {
   // 1. 중앙 대형 라운지 소파 카펫
@@ -23,4 +25,6 @@ export function buildVipLoungeInterior(group) {
   group.add(sign);
 
   buildVipLoungePortals(group);
+  buildVipLoungeStage(group); 
+  buildVipRankingScreen(group);
 }

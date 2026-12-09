@@ -177,6 +177,7 @@ import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockCont
 import { ROOMS, DEFAULT_ROOM_ID } from '../three/rooms';
 import { buildRoomShell, disposeRoomGroup } from '../three/common/roomHelpers';
 import { loadRoomModels, clearRoomModelCache } from '../three/common/modelLoader';
+import { updateVipRankingBoard } from '../three/rooms/vipLounge/rankingScreen.js';
 
 const props = defineProps({ restoreView: Object });
 const emit = defineEmits(['open-game', 'hud-updated']);
@@ -199,6 +200,13 @@ const isThirdPersonView = ref(false);
 const isOverlayOpen = computed(
   () => isGameModalOpen.value || isLoginModalOpen.value || isTransitioning.value
 );
+
+// 예시: VIP 라운지 입장 시 또는 주기적으로 백엔드 API 호출
+const refreshVipRanking = async () => {
+  const res = await fetch('/api/vip/rankings'); // 실제 랭킹 API 엔드포인트로 변경
+  const data = await res.json();
+  updateVipRankingBoard(data);
+};
 
 // =========================================================
 // 백엔드 실연동 HUD 상태 & 실시간 동기화
@@ -845,6 +853,23 @@ const handleInteract = (zone) => {
   } else if (zone.type === 'billiards') {
     const shots = ['나이스 브레이크 샷! 🎱', '3쿠션 성공! 🎱', '깔끔한 포켓 인! 🎱'];
     const picked = shots[Math.floor(Math.random() * shots.length)];
+    showHudNotice(picked);
+  } else if (zone.type === 'bartender') {
+    const cocktails = [
+      '돔 페리뇽 빈티지 샴페인 🥂',
+      '아우레움 골드 마티니 🍸',
+      '맥캘란 30년산 싱글몰트 🥃',
+      '시그니처 로즈 칵테일 🍷',
+    ];
+    const picked = cocktails[Math.floor(Math.random() * cocktails.length)];
+    showHudNotice(`VIP 바텐더가 ${picked}을(를) 서빙했습니다!`);
+  } else if (zone.type === 'display-car') {
+    const specs = [
+      'AUREUM EDITION HYPERCAR — V12 6.5L 자연흡기 / 780마력 🏎️',
+      'VIP 시즌 랭킹 1위 특별 전시 차량 (로즈 골드 메탈릭 한정판) ✨',
+      '제로백 2.8초 · 최고 속도 355km/h 하이퍼카 🏁',
+    ];
+    const picked = specs[Math.floor(Math.random() * specs.length)];
     showHudNotice(picked);
   } else {
     triggerOpenGame(zone);

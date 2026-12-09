@@ -11,14 +11,15 @@
            http://mybatis.org/schema/mybatis-spring http://mybatis.org/schema/mybatis-spring-1.2.xsd">
 
     <!-- 1. HikariCP DB 연결 설정 -->
-    <context:property-placeholder location="classpath:db.properties"/>
-    <bean id="hikariConfig" class="com.zaxxer.hikari.HikariConfig">
-        <property name="driverClassName" value="com.mysql.cj.jdbc.Driver"/>
-        <property name="jdbcUrl" value="jdbc:mysql://localhost:3306/casino?serverTimezone=Asia/Seoul&amp;characterEncoding=UTF-8"/>
-        <property name="username" value="root"/>
-        <property name="password" value="${casino.db.password}"/>
-        <property name="maximumPoolSize" value="20"/>
-    </bean>
+		<context:property-placeholder location="classpath:db.properties"/>
+
+		<bean id="hikariConfig" class="com.zaxxer.hikari.HikariConfig">
+		    <property name="driverClassName" value="com.mysql.cj.jdbc.Driver"/>
+		    <property name="jdbcUrl" value="jdbc:mysql://localhost:3306/casino?serverTimezone=Asia/Seoul&amp;characterEncoding=UTF-8"/>
+		    <property name="username" value="${db.username}"/>
+		    <property name="password" value="${db.password}"/>
+		    <property name="maximumPoolSize" value="20"/>
+		</bean>
 
     <bean id="dataSource" class="com.zaxxer.hikari.HikariDataSource" destroy-method="close">
         <constructor-arg ref="hikariConfig"/>

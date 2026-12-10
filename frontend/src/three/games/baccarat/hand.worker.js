@@ -4,7 +4,7 @@ self.onmessage=async({data})=>{
   try{
     if(data.type==='init'){
       const files=await FilesetResolver.forVisionTasks(data.wasmUrl,true);
-      hand=await HandLandmarker.createFromOptions(files,{runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,minTrackingConfidence:.45,baseOptions:{modelAssetPath:data.modelUrl,delegate:'CPU'}});
+      hand=await HandLandmarker.createFromOptions(files,{runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,minTrackingConfidence:.45,baseOptions:{modelAssetPath:data.modelUrl,delegate:'CPU'}});
       self.postMessage({type:'ready',delegate:'CPU'});
     }else if(data.type==='frame'){
       try{

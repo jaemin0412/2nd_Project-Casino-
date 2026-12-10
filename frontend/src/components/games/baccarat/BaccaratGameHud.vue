@@ -18,7 +18,7 @@ const props=defineProps({gameCode:{type:String,default:'BACCARAT'},playing:Boole
 const emit=defineEmits(['play','stand-up','change']);
 const state=useBaccaratBetting(props,emit);
 const {activeChip,betAmount,selectedOption,CHIP_DENOMS,setChip,placeChip,submitPlay,toggleMute,isMuted,canPlay}=state;
-defineExpose({placeChip});
+defineExpose({placeChip,setChip});
 </script>
 <style scoped>
 .baccarat-result{position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:39;display:grid;gap:5px;text-align:center;padding:12px 22px;border:1px solid #bfa36a88;border-radius:10px;background:#14231de8;color:#ead7a8;pointer-events:none;max-width:55vw;box-shadow:0 8px 22px #0005}.baccarat-result strong{font-size:14px}.baccarat-result span{font-size:12px;color:#c3cec2}

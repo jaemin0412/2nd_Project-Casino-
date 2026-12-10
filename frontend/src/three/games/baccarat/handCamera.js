@@ -15,18 +15,18 @@ export class HandCamera {
     this.worker.onerror=e=>reject(new Error(e.message||'손 인식 모델을 불러오지 못했습니다.'));
     this.worker.postMessage({type:'init',wasmUrl:new URL('/baccarat/mediapipe/wasm/',location.href).href,modelUrl:new URL('/baccarat/mediapipe/hand_landmarker.task',location.href).href,faceModelUrl:new URL('/baccarat/mediapipe/face_landmarker.task',location.href).href,preferGPU:false});
    });
-   if(id!==this.serial)return;await this.startHeadWorker(id);if(id!==this.serial)return;this.onState('on');this.lastVideo=-1;this.lastTime=0;this.resultTimes=[];
-   this.worker.onmessage=({data})=>{if(id!==this.serial)return;this.busy=false;if(data.type==='error'){this.fail(new Error(data.message));return;}this.hasHand=!!data.points;this.inferenceMs=data.latency||0;this.resultTimes.push(performance.now());this.resultTimes=this.resultTimes.filter(t=>performance.now()-t<1500);const n=this.resultTimes.length;this.onResult({...data,inputFps:n>1?(n-1)*1000/(this.resultTimes[n-1]-this.resultTimes[0]):0});};
+   if(id!==this.serial)return;await this.startHeadWorker(id);if(id!==this.serial)return;this.onState('on');this.handsSinceHead=0;this.lastHeadTime=0;this.lastVideo=-1;this.lastTime=0;this.resultTimes=[];
+   this.worker.onmessage=({data})=>{if(id!==this.serial)return;this.busy=false;if(data.type==='error'){this.fail(new Error(data.message));return;}this.handsSinceHead=(this.handsSinceHead||0)+1;this.hasHand=!!data.points;this.inferenceMs=data.latency||0;this.resultTimes.push(performance.now());this.resultTimes=this.resultTimes.filter(t=>performance.now()-t<1500);const n=this.resultTimes.length;this.onResult({...data,inputFps:n>1?(n-1)*1000/(this.resultTimes[n-1]-this.resultTimes[0]):0});};
    this.worker.onerror=e=>{if(id===this.serial)this.fail(new Error(e.message||'손 인식 오류'));};
    const tick=()=>{
     if(id!==this.serial)return;this.raf=requestAnimationFrame(tick);const now=performance.now();
-    if(!document.hidden&&this.video.readyState>=2&&this.headWorker&&this.faceReady&&!this.headBusy&&now-(this.lastHeadTime||0)>160&&this.trackHead!==false){
-      this.headBusy=true;this.lastHeadTime=now;
+    if(!document.hidden&&this.video.readyState>=2&&this.headWorker&&this.faceReady&&!this.headBusy&&!this.busy&&(this.paused||this.handsSinceHead>=2)&&now-(this.lastHeadTime||0)>(this.paused?130:Math.max(220,(this.inferenceMs||35)*4))&&this.trackHead!==false){
+      this.headBusy=true;this.handsSinceHead=0;this.lastHeadTime=now;
       createImageBitmap(this.video,{resizeWidth:320,resizeHeight:Math.round(320*this.video.videoHeight/this.video.videoWidth),resizeQuality:'low'}).then(bitmap=>{if(id!==this.serial){bitmap.close();return;}this.headWorker.postMessage({type:'frame',bitmap,timestamp:now},[bitmap]);}).catch(()=>{this.headBusy=false;});
     }
-    if(this.paused||document.hidden||this.busy||now-this.lastTime<Math.max(28,Math.min(65,(this.inferenceMs||20)*1.02))||this.video.readyState<2||this.video.currentTime===this.lastVideo)return;
+    if(this.paused||document.hidden||this.busy||this.headBusy||now-this.lastTime<Math.max(50,Math.min(100,(this.inferenceMs||30)*1.05))||this.video.readyState<2||this.video.currentTime===this.lastVideo)return;
     this.busy=true;this.lastTime=now;this.lastVideo=this.video.currentTime;
-    const width=this.inferenceMs>65?320:this.hasHand?384:480,height=Math.round(width*this.video.videoHeight/this.video.videoWidth);
+    const width=this.inferenceMs>65?288:352,height=Math.round(width*this.video.videoHeight/this.video.videoWidth);
     createImageBitmap(this.video,{resizeWidth:width,resizeHeight:height,resizeQuality:'low'}).then(bitmap=>{if(id!==this.serial){bitmap.close();return;}this.worker.postMessage({type:'frame',bitmap,timestamp:now,trackHands:!this.paused,trackHead:this.trackHead!==false,swapHand:!!this.swapHand},[bitmap]);}).catch(e=>{if(id===this.serial)this.fail(e);});
    };tick();
   }catch(e){if(id===this.serial)this.fail(e);}

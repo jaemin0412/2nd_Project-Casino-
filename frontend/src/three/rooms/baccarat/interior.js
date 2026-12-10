@@ -1,5 +1,7 @@
 import { addFloorZoneCarpet, createZoneSign } from '../../common/roomHelpers';
 import { buildBaccaratPortals } from './portals.js';
+import { buildDealerPod } from './dealerPod.js';
+import { buildBaccaratReception } from './reception.js';
 import { buildBaccaratTable } from './table.js';
 
 export function buildBaccaratInterior(group) {
@@ -8,5 +10,7 @@ export function buildBaccaratInterior(group) {
   sign.position.set(0, 3.9, -7.75);
   group.add(sign);
   buildBaccaratTable(group);
+  buildDealerPod(group);
+  buildBaccaratReception(group);
   buildBaccaratPortals(group);
 }

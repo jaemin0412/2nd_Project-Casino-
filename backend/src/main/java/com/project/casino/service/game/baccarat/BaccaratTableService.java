@@ -28,6 +28,8 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
         final Long roomId;
         final BaccaratShoe shoe=new BaccaratShoe();
         final Map<Long,Long> seen=new HashMap<>();
+        final Map<Long,Integer> seats=new HashMap<>();
+        final Map<Long,String> names=new HashMap<>();
         final Set<Long> eligible=new HashSet<>();
         final Map<Long,BetDto> bets=new HashMap<>();
         final List<String> player=new ArrayList<>(),banker=new ArrayList<>();
@@ -47,8 +49,10 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
     private Table table(Long roomId,Long userId){
         RoomDto room=rooms.findRoomById(roomId);
         if(room==null||!"BACCARAT".equals(room.getGameCode())||"CLOSED".equals(room.getStatus()))throw new IllegalArgumentException("Baccarat room unavailable");
-        if(rooms.findActiveParticipant(roomId,userId)==null)throw new SecurityException("Join the room first");
-        return tables.computeIfAbsent(roomId,id->{store.recover(id);return new Table(id);});
+        RoomParticipantDto profile=rooms.findActiveParticipant(roomId,userId);
+        if(profile==null)throw new SecurityException("Join the room first");
+        Table t=tables.computeIfAbsent(roomId,id->{store.recover(id);return new Table(id);});
+        synchronized(t){t.names.put(userId,profile.getNickname());}return t;
     }
     public RoomDto join(Long userId){
         synchronized(provisionLock){
@@ -64,9 +68,9 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
     }
     public Map<String,Object> state(Long roomId,Long userId){
         Table t=table(roomId,userId);synchronized(t){
-            long now=clock.getAsLong();t.seen.entrySet().removeIf(e->now-e.getValue()>10000);
+            long now=clock.getAsLong();t.seen.entrySet().removeIf(e->now-e.getValue()>10000);t.seats.keySet().retainAll(t.seen.keySet());
             if(!t.seen.containsKey(userId)&&t.seen.size()>=10)throw new IllegalStateException("Table is full");
-            t.seen.put(userId,now);advance(t,now);return snapshot(t,userId,now);
+            t.seen.put(userId,now);if(!t.seats.containsKey(userId)){for(int seat=1;seat<=10;seat++)if(!t.seats.containsValue(seat)){t.seats.put(userId,seat);break;}}advance(t,now);return snapshot(t,userId,now);
         }
     }
     public Map<String,Object> bet(Long roomId,Long userId,Long roundId,String option,long amount){
@@ -83,10 +87,10 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
             t.bets.put(userId,store.bet(roundId,userId,option,amount));advance(t,now);return snapshot(t,userId,now);
         }
     }
-    public void leave(Long roomId,Long userId){Table t=tables.get(roomId);if(t!=null)synchronized(t){t.seen.remove(userId);t.eligible.remove(userId);advance(t,clock.getAsLong());}}
+    public void leave(Long roomId,Long userId){Table t=tables.get(roomId);if(t!=null)synchronized(t){t.seen.remove(userId);t.seats.remove(userId);t.names.remove(userId);t.eligible.remove(userId);advance(t,clock.getAsLong());}}
     private void phase(Table t,String phase,long now,long duration){t.phase=phase;t.started=now;t.deadline=now+duration;}
     private void advance(Table t,long now){
-        t.seen.entrySet().removeIf(e->now-e.getValue()>10000);
+        t.seen.entrySet().removeIf(e->now-e.getValue()>10000);t.seats.keySet().retainAll(t.seen.keySet());t.names.keySet().retainAll(t.seen.keySet());
         switch(t.phase){
             case "WAITING":
                 if(t.seen.isEmpty())return;
@@ -104,7 +108,7 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
                     t.result=t.shoe.finish(t.player,t.banker);phase(t,"REVEAL",now,4500);
                 }break;
             case "REVEAL":
-                if(now>=t.deadline){for(BetDto bet:store.settle(t.round.getRoundId(),t.result))t.bets.put(bet.getUserId(),bet);phase(t,"RESULT",now,6500);}break;
+                if(now>=t.deadline){for(BetDto bet:store.settle(t.round.getRoundId(),t.result))t.bets.put(bet.getUserId(),bet);phase(t,"RESULT",now,10000);}break;
             case "RESULT":if(now>=t.deadline)phase(t,"WAITING",now,0);break;
             default:throw new IllegalStateException("Unknown phase");
         }
@@ -113,6 +117,15 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
         Map<String,Object> s=new LinkedHashMap<>();s.put("serverTime",now);s.put("phase",t.phase);s.put("phaseStartedAt",t.started);s.put("deadline",t.deadline);
         s.put("roundId",t.round==null?null:t.round.getRoundId());s.put("roundNo",t.round==null?0:t.round.getRoundNo());s.put("shoeSerial",t.shoe.serial());s.put("remainingCards",t.shoe.remaining());
         s.put("players",t.seen.size());s.put("eligibleCount",t.eligible.size());s.put("confirmedCount",t.bets.size());s.put("eligible",t.eligible.contains(userId));s.put("myBet",t.bets.get(userId));
+        List<Map<String,Object>> participants=new ArrayList<>();
+        List<Long> users=new ArrayList<>(t.seen.keySet());users.sort(Comparator.comparingInt(u->t.seats.getOrDefault(u,99)));
+        for(Long user:users){
+            Map<String,Object> person=new LinkedHashMap<>();int seat=t.seats.getOrDefault(user,1);
+            String name=t.names.get(user);person.put("seatNo",seat);person.put("nickname",name==null||name.isEmpty()?"Player "+seat:name);person.put("self",user.equals(userId));
+            person.put("eligible",t.eligible.contains(user));BetDto bet=t.bets.get(user);person.put("confirmed",bet!=null);
+            if(bet!=null){person.put("betOption",bet.getBetOption());person.put("betAmount",bet.getBetAmount());}participants.add(person);
+        }
+        s.put("participants",participants);
         List<String> p=new ArrayList<>(),b=new ArrayList<>();
         for(int i=0;i<t.player.size();i++){boolean open=Arrays.asList("REVEAL","RESULT").contains(t.phase)||i==0&&Arrays.asList("FIRST_OPEN","BETTING").contains(t.phase);p.add(open?t.player.get(i):null);}
         for(int i=0;i<t.banker.size();i++){boolean open=Arrays.asList("REVEAL","RESULT").contains(t.phase)||i==0&&Arrays.asList("FIRST_OPEN","BETTING").contains(t.phase);b.add(open?t.banker.get(i):null);}

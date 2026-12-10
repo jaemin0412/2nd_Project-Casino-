@@ -8,12 +8,11 @@
     </div>
     <div class="exit-panel"><button @click="toggleMute">{{isMuted?'사운드 켜기':'음소거'}}</button><button @click="$emit('stand-up')">방으로 돌아가기</button></div>
   </section>
-  <aside v-if="lastResult && tableState?.phase === 'RESULT'" class="baccarat-result result-overlay" aria-live="polite">
-    <strong>{{lastResult.headline}}</strong><span>PLAYER {{lastResult.parsed?.playerScore}} · BANKER {{lastResult.parsed?.bankerScore}}</span>
-  </aside>
+  <BaccaratRoundResult v-if="tableState?.phase==='RESULT' && tableState.result" :key="tableState.roundId" :state="tableState" :personal="lastResult"/>
 </template>
 <script setup>
 import { useBaccaratBetting } from '../../../composables/games/baccarat/useBaccaratBetting.js';
+import BaccaratRoundResult from './BaccaratRoundResult.vue';
 import BaccaratRoadmap from './BaccaratRoadmap.vue';
 const props=defineProps({gameCode:{type:String,default:'BACCARAT'},playing:Boolean,tableState:Object,lastResult:Object,recentRounds:{type:Array,default:()=>[]},room:Object});
 const emit=defineEmits(['play','stand-up','change']);

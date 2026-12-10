@@ -1,3 +1,4 @@
+import { createBaccaratIdle } from './idle.js';
 import { baccaratModels } from './models.js';
 import { baccaratMovement } from './movement.js';
 import { baccaratSeats } from './seats.js';
@@ -23,4 +24,5 @@ export const baccaratRoom = {
     { type: 'point', color: 0xb8cbbc, intensity: 38, distance: 16, pos: [0, 4.2, 4.0] },
   ],
   buildInterior: buildBaccaratInterior,
+  createRuntime: createBaccaratIdle,
 };

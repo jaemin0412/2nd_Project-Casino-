@@ -107,5 +107,6 @@ const props = defineProps({
 const emit = defineEmits(['play', 'stand-up']);
 const state=useTableBetting(props,emit);
 const {betAmount,activeChip,selectedOption,isMuted,showResultPopup,CHIP_DENOMS,RED_NUMBERS,ROULETTE_GRID_NUMBERS,DOZEN_BETS,OUTSIDE_BETS,popupPayout,winningRouletteNumber,baccaratRoadmap,formatChipText,getPlacedChipStyle,selectOption,placeRouletteChip,selectChip,adjustBet,resetBet,toggleMute,submitPlay,onKeyDown}=state;
+defineExpose({ submitPlay });
 </script>
 <style scoped src="./games/common/tableHud.css"></style>

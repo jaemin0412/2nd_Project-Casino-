@@ -1,6 +1,6 @@
 import {ref} from 'vue';
 import {formatResult} from '../../games/common/formatGameResult.js';
-export function useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound,baccarat}) {
+export function useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound,baccarat,presentSlotResult}) {
 let sessionEpoch = 0;
 const activeGame = ref(null);
 
@@ -134,6 +134,10 @@ async function handlePlay({ betOption, betAmount }) {
     if (playEpoch !== sessionEpoch) return;
     const resData = res.data.data || {};
     const formatted = formatResult(activeGame.value, resData);
+    if (gameCode === 'SLOT') {
+      await presentSlotResult?.(formatted.parsed?.reels);
+      if (playEpoch !== sessionEpoch) return;
+    }
     if (gameCode === 'BACCARAT' && formatted.parsed) {
       await baccarat.get()?.present(formatted.parsed);
       if (playEpoch !== sessionEpoch) return;

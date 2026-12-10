@@ -1,7 +1,8 @@
-// Existing slot machine model settings. Coordinates and values are unchanged.
+const cabinet = { file: '슬롯 머신.glb', targetHeight: 2.4, snapBottomY: 0 };
+
 export const slotMachineModels = {
-  machine1: { file: '슬롯 머신.glb', pos: [-6.0, 0, -2.6], rotY: Math.PI / 2, targetHeight: 2.0, snapBottomY: 0 },
-  machine2: { file: '슬롯 머신.glb', pos: [-6.0, 0, 1.6], rotY: Math.PI / 2, targetHeight: 2.0, snapBottomY: 0 },
-  machine3: { file: '슬롯 머신.glb', pos: [6.0, 0, -2.6], rotY: -Math.PI / 2, targetHeight: 2.0, snapBottomY: 0 },
-  machine4: { file: '슬롯 머신.glb', pos: [6.0, 0, 1.6], rotY: -Math.PI / 2, targetHeight: 2.0, snapBottomY: 0 },
+  machine1: { ...cabinet, pos: [-6.0, 0, -2.6], rotY: Math.PI / 2 },
+  machine2: { ...cabinet, pos: [-6.0, 0, 1.6], rotY: Math.PI / 2 },
+  machine3: { ...cabinet, pos: [6.0, 0, -2.6], rotY: -Math.PI / 2 },
+  machine4: { ...cabinet, pos: [6.0, 0, 1.6], rotY: -Math.PI / 2 },
 };

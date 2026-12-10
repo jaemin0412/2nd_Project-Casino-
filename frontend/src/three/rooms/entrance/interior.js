@@ -1,9 +1,13 @@
 import { addFloorZoneCarpet, addWallPillar, addZoneDivider, createZoneSign } from '../../common/roomHelpers';
 import { buildEntrancePortals } from './portals.js';
+import { buildEntranceClassicalDecor } from './classicalDecor.js';
 
 export function buildEntranceInterior(group) {
     // 입구부터 로비 문까지 이어지는 롱 레드카펫
     addFloorZoneCarpet(group, { x: 0, z: 0, w: 4.2, d: 20.4, color: 0x6b111b, borderColor: 0xd4af37 });
+
+    // 클래식 야간 외관 & 열주 통로 적용
+    buildEntranceClassicalDecor(group, { width: 16, height: 8.2, depth: 22 });
 
     // 양옆 레드카펫 벨벳 차단봉
     addZoneDivider(group, -2.4, 5.5, -2.4, -2.5);

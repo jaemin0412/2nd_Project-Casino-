@@ -64,4 +64,7 @@ export const vipLoungeModels = [
   // 10. 천장 샹들리에 2기
   vipLoungeLightingModels.fixture1,
   vipLoungeLightingModels.fixture2,
+
+  vipLoungeStaffModels.waiterLeft,
+  vipLoungeStaffModels.waiterRight,
 ];

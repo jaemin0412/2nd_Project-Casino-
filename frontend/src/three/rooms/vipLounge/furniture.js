@@ -52,8 +52,8 @@ export const vipLoungeFurnitureModels = {
   sofaSingle6: { file: '1인용 소파.glb', pos: [6.4, 0, 0.9], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
 
   // 우측 리프레시먼트 & 전방 전시용차
-  item4: { file: '자판기.glb', pos: [14.6, 0, 3.6], rotY: -Math.PI / 2, targetHeight: 2.1, snapBottomY: 0, noCastShadow: true },
-  item5: { file: '쓰레기통.glb', pos: [14.4, 0, 5.6], rotY: -Math.PI / 2, targetHeight: 0.9, snapBottomY: 0 },
+  item4: { file: '자판기.glb', pos: [8.8, 0, -13.2], rotY: 0, targetHeight: 2.1, snapBottomY: 0, noCastShadow: true },
+  item5: { file: '쓰레기통.glb', pos: [10.4, 0, -13.2], rotY: 0, targetHeight: 0.9, snapBottomY: 0 },
   item17: { file: '전시용차.glb', pos: [10.4, 0, 8.8], rotY: -Math.PI / 4, targetHeight: 1.45, snapBottomY: 0 },
 
   // 출구 포탈 양옆 대형 조각상 2개

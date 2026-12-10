@@ -6,6 +6,7 @@ import { blackjackRoom } from './blackjackRoom';
 import { pokerRoom } from './pockerRoom';
 import { rouletteRoom } from './rouletteRoom';
 import { slotRoom } from './slotRoom';
+import { vipPoolRoom } from './vipPool/room.js';
 
 export const DEFAULT_ROOM_ID = 'entrance-room';
 
@@ -18,4 +19,5 @@ export const ROOMS = {
   [pokerRoom.id]: pokerRoom,
   [rouletteRoom.id]: rouletteRoom,
   [slotRoom.id]: slotRoom,
+  [vipPoolRoom.id]: vipPoolRoom,
 };

@@ -861,6 +861,9 @@ const handleInteract = (zone) => {
       '맥캘란 30년산 싱글몰트 🥃',
       '시그니처 로즈 칵테일 🍷',
     ];
+
+    } else if (zone.type === 'photo-zone') {
+    showHudNotice('📸 AUREUM VIP 스카이 야경 포토존에서 기념 촬영을 완료했습니다!');
     const picked = cocktails[Math.floor(Math.random() * cocktails.length)];
     showHudNotice(`VIP 바텐더가 ${picked}을(를) 서빙했습니다!`);
   } else if (zone.type === 'display-car') {

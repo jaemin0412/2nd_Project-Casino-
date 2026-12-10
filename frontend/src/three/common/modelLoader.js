@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { attachNpcMotion } from './npcMotion.js';
 
 const gltfLoader = new GLTFLoader();
 const dracoLoader = new DRACOLoader();
@@ -134,6 +135,11 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
         child.receiveShadow = true;
       }
     });
+
+    // NPC 자동 움직임(idle / patrol) 연결 (위치·회전 보정 완료 후 실행)
+    if (cfg.anim) {
+      attachNpcMotion(instance, cfg.anim);
+    }
 
     targetGroup.add(instance);
   }

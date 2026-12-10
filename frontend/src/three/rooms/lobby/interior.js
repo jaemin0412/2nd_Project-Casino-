@@ -1,6 +1,7 @@
 import { addFloorZoneCarpet, addWallPillar, addZoneDivider, createZoneSign } from '../../common/roomHelpers';
 import { buildLobbyStairs } from './stairs.js';
 import { buildLobbyPortals } from './portals.js';
+import { buildLobbyLuxuryDecor } from './luxuryDecor.js';
 
 export function buildLobbyInterior(group, walkableMeshes) {
     // 중앙 레드 카펫 & 분수대 카펫
@@ -32,5 +33,5 @@ export function buildLobbyInterior(group, walkableMeshes) {
     
 
     // === 남쪽 벽 (입구 통로 복귀 문) ===
-    
+    buildLobbyLuxuryDecor(group, { width: 32, height: 8.5, depth: 28 });
   }

@@ -13,11 +13,44 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
   const roomW = roomConfig.size?.width ?? 32;
   const roomD = roomConfig.size?.depth ?? 28;
   const portals = (roomConfig.interactables || []).filter((z) => z.type === 'portal');
+  const stairPortals = roomConfig.stairPortals || [];
 
   roomGroup.updateMatrixWorld(true);
 
+  // 계단 등 바닥보다 높은 walkableMeshes의 2D 영역 수집 (계단 카펫·테두리 충돌 제외용)
+  const elevatedWalkableBoxes = [];
+  for (const wm of walkableMeshes) {
+    const wBox = new THREE.Box3().setFromObject(wm);
+    if (wBox.max.y > 0.15) {
+      elevatedWalkableBoxes.push({
+        minX: wBox.min.x - 0.25,
+        maxX: wBox.max.x + 0.25,
+        minZ: wBox.min.z - 0.35,
+        maxZ: wBox.max.z + 0.35,
+      });
+    }
+  }
+
   const isNearPortal = (cx, cz) =>
     portals.some((p) => Math.hypot(cx - p.pos[0], cz - p.pos[2]) < 1.8);
+
+  const isInStairZone = (cx, cz) => {
+    // 1. 높은 walkable 영역(계단 발판)과 겹치는 장식 메쉬 제외
+    for (const eb of elevatedWalkableBoxes) {
+      if (cx >= eb.minX && cx <= eb.maxX && cz >= eb.minZ && cz <= eb.maxZ) {
+        return true;
+      }
+    }
+    // 2. stairPortals 구간 제외
+    for (const sp of stairPortals) {
+      const minZ = Math.min(sp.startZ, sp.triggerZ) - 2.0;
+      const maxZ = Math.max(sp.startZ, sp.triggerZ) + 2.0;
+      if (cx >= sp.minX - 0.3 && cx <= sp.maxX + 0.3 && cz >= minZ && cz <= maxZ) {
+        return true;
+      }
+    }
+    return false;
+  };
 
   const visit = (obj) => {
     if (!obj.visible) return;
@@ -31,13 +64,10 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
 
       const box = new THREE.Box3().setFromObject(obj);
       const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
 
-      // 바닥 장식(낮음)이나 천장 샹들리에(높음)는 충돌 제외
       if (box.max.y < 0.28 || box.min.y > 1.85) return;
       if (size.x < 0.15 && size.z < 0.15) return;
 
-      // 살짝 안쪽으로 줄여 자연스럽게 가까이 다가갈 수 있게 보정
       const pad = 0.08;
       staticBoxes.push({
         minX: box.min.x + pad,
@@ -54,11 +84,13 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
 
-      // 바닥/카펫/천장/간판/외벽 제외
+      // 바닥/카펫/천장/간판/외벽/낮은 계단 단차 제외
       if (box.max.y < 0.28 || box.min.y > 1.85) return;
+      if (size.y < 0.35) return;
       if (size.x > roomW * 0.72 || size.z > roomD * 0.72) return;
       if (size.x < 0.14 || size.z < 0.14) return;
       if (isNearPortal(center.x, center.z)) return;
+      if (isInStairZone(center.x, center.z)) return;
 
       staticBoxes.push({
         minX: box.min.x,
@@ -102,7 +134,6 @@ export function resolvePlayerCollision(position, colliders) {
         position.x += (dx / dist) * overlap;
         position.z += (dz / dist) * overlap;
       } else {
-        // 박스 내부에 완전히 들어갔을 때 가장 가까운 면으로 탈출
         const leftPen = position.x - b.minX;
         const rightPen = b.maxX - position.x;
         const topPen = position.z - b.minZ;

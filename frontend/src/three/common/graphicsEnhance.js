@@ -51,9 +51,9 @@ export function createPostProcessing(renderer, scene, camera, width, height) {
   // strength: 빛 번짐 강도, radius: 번짐 반경, threshold: 빛나기 시작하는 밝기 기준
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    0.32, // 은은하고 고급스러운 글로우 (과하면 0.22로 낮추세요)
-    0.45,
-    0.82
+    0.16, // 은은하고 고급스러운 글로우 (과하면 0.22로 낮추세요)
+    0.28,
+    0.98
   );
   composer.addPass(bloomPass);
 

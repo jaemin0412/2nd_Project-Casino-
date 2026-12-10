@@ -53,6 +53,7 @@ import { collectRoomColliders, resolvePlayerCollision } from '../three/common/co
 import { createPostProcessing, enhanceRoomGraphics } from '../three/common/graphicsEnhance.js';
 import { useCasinoHud } from '../composables/useCasinoHud.js';
 import CasinoHudOverlay from './CasinoHudOverlay.vue';
+import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
 
 const props = defineProps({ restoreView: Object });
 const emit = defineEmits(['open-game', 'hud-updated']);
@@ -100,7 +101,6 @@ const isOverlayOpen = computed(
   () => isGameModalOpen.value || isLoginModalOpen.value || isTransitioning.value
 );
 
-// Three.js 엔진 상태
 let scene, camera, renderer, controls, animationId;
 let postFx = null;
 let currentRoom = null;
@@ -118,7 +118,8 @@ const EYE_HEIGHT = 1.7;
 const GRAVITY = 38.0;
 const JUMP_FORCE = 9.5;
 const MOVE_SPEED = 7.2;
-const THIRD_PERSON_DIST = 3.0;
+const THIRD_PERSON_DIST = 3.2;
+const THIRD_PERSON_HEIGHT_OFFSET = 0.65;
 
 let velocityY = 0;
 let isGrounded = true;
@@ -129,13 +130,46 @@ const camDir = new THREE.Vector3();
 const clock = new THREE.Clock();
 const savedStandPos = new THREE.Vector3();
 const seatTargetPos = new THREE.Vector3();
-const savedFirstPersonPos = new THREE.Vector3();
+const playerEyePos = new THREE.Vector3();
+const feetPosVec = new THREE.Vector3();
+const desiredCamPos = new THREE.Vector3();
 
 const resetMoveState = () => {
   moveState.forward = false;
   moveState.backward = false;
   moveState.left = false;
   moveState.right = false;
+};
+
+const getCameraYaw = () => {
+  if (!camera) return 0;
+  camera.getWorldDirection(camDir);
+  camDir.y = 0;
+  if (camDir.lengthSq() < 0.0001) return 0;
+  camDir.normalize();
+  return Math.atan2(-camDir.x, -camDir.z);
+};
+
+const enterThirdPerson = () => {
+  if (isThirdPerson || !camera) return;
+  if (!seatedZone.value) {
+    playerEyePos.copy(camera.position);
+  } else {
+    playerEyePos.copy(seatTargetPos);
+  }
+  isThirdPerson = true;
+  isThirdPersonView.value = true;
+  playerAvatar?.setMode('third');
+};
+
+const exitThirdPerson = () => {
+  if (!isThirdPerson) return;
+  isThirdPerson = false;
+  isThirdPersonView.value = false;
+  playerAvatar?.setMode('first');
+  if (camera && !seatedZone.value) {
+    camera.position.copy(playerEyePos);
+  }
 };
 
 const openLoginModal = () => {
@@ -150,79 +184,6 @@ const closeLoginModal = () => {
   isLoginModalOpen.value = false;
 };
 
-const createPlayerAvatar = () => {
-  const group = new THREE.Group();
-  const suitMat = new THREE.MeshStandardMaterial({ color: 0x1a1c26, roughness: 0.6 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.5 });
-  const tieMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.4 });
-
-  const bodyRoot = new THREE.Group();
-  group.add(bodyRoot);
-
-  const legGeo = new THREE.CylinderGeometry(0.11, 0.09, 0.85, 12);
-  legGeo.translate(0, -0.425, 0);
-
-  const leftLeg = new THREE.Mesh(legGeo, suitMat);
-  leftLeg.position.set(-0.14, 0.85, 0);
-  const rightLeg = new THREE.Mesh(legGeo, suitMat);
-  rightLeg.position.set(0.14, 0.85, 0);
-
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.62, 0.24), suitMat);
-  torso.position.set(0, 1.15, 0);
-  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.25), shirtMat);
-  shirt.position.set(0, 1.2, 0.01);
-  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.26), tieMat);
-  tie.position.set(0, 1.18, 0.02);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), skinMat);
-  head.position.set(0, 1.64, 0);
-
-  bodyRoot.add(leftLeg, rightLeg, torso, shirt, tie, head);
-  group.userData = { bodyRoot, leftLeg, rightLeg };
-  group.visible = false;
-  return group;
-};
-
-const setAvatarPose = (isSeated) => {
-  if (!playerAvatar?.userData) return;
-  const { bodyRoot, leftLeg, rightLeg } = playerAvatar.userData;
-  leftLeg.rotation.x = isSeated ? -Math.PI / 2 : 0;
-  rightLeg.rotation.x = isSeated ? -Math.PI / 2 : 0;
-  bodyRoot.position.y = isSeated ? -0.35 : 0;
-};
-
-const enterThirdPerson = () => {
-  if (isThirdPerson || !camera) return;
-  isThirdPerson = true;
-  isThirdPersonView.value = true;
-  savedFirstPersonPos.copy(seatedZone.value ? seatTargetPos : camera.position);
-
-  if (playerAvatar) {
-    if (seatedZone.value) {
-      setAvatarPose(true);
-      playerAvatar.position.set(seatTargetPos.x, 0, seatTargetPos.z);
-      const dx = seatedZone.value.lookAt[0] - seatTargetPos.x;
-      const dz = seatedZone.value.lookAt[2] - seatTargetPos.z;
-      playerAvatar.rotation.y = Math.atan2(dx, dz);
-    } else {
-      setAvatarPose(false);
-      const feetY = Math.max(0, savedFirstPersonPos.y - EYE_HEIGHT);
-      playerAvatar.position.set(savedFirstPersonPos.x, feetY, savedFirstPersonPos.z);
-      camera.getWorldDirection(camDir);
-      playerAvatar.rotation.y = Math.atan2(camDir.x, camDir.z);
-    }
-    playerAvatar.visible = true;
-  }
-};
-
-const exitThirdPerson = () => {
-  if (!isThirdPerson) return;
-  isThirdPerson = false;
-  isThirdPersonView.value = false;
-  if (camera) camera.position.copy(savedFirstPersonPos);
-  if (playerAvatar) playerAvatar.visible = false;
-};
-
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
@@ -230,7 +191,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   if (!nextRoom || !scene || !camera) return;
 
   const mySeq = ++roomLoadSeq;
-  exitThirdPerson();
+  const keepThirdPerson = isThirdPerson; // 방 이동 전 3인칭 상태 기억
   resetMoveState();
   seatedZone.value = null;
   nearbyZone.value = null;
@@ -291,7 +252,6 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   currentRoomRuntime = nextRoom.createRuntime?.({ group: roomGroup, camera }) || null;
   currentZoneBanner.value = nextRoom.bannerName;
 
-  // VIP 라운지 입장 시 실시간 랭킹 보드 API 연동 & 30초 자동 갱신
   if (nextRoom.id.toLowerCase().includes('vip')) {
     startVipRankingSync();
   } else {
@@ -304,6 +264,19 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
 
   camera.position.set(...spawnPos);
   camera.lookAt(...spawnLookAt);
+  playerEyePos.copy(camera.position);
+  feetPosVec.set(playerEyePos.x, Math.max(0, playerEyePos.y - EYE_HEIGHT), playerEyePos.z);
+  playerAvatar?.syncTransform(feetPosVec, getCameraYaw());
+
+  // 3인칭 상태를 새 방에서도 유지
+  if (keepThirdPerson) {
+    isThirdPerson = true;
+    isThirdPersonView.value = true;
+    playerAvatar?.setMode('third');
+  } else {
+    exitThirdPerson();
+  }
+
   velocityY = 0;
   isGrounded = true;
   loadingProgress.value = 100;
@@ -348,26 +321,45 @@ function prepareForGameExit() {
 
 defineExpose({ resumeWalk, pauseWalk, refreshHud, goToRoom, captureView, prepareForGameExit });
 
+const SEAT_THIRD_PERSON_DIST = 4.2;
+const seatYaw = ref(0);
+
 const sitOnSeat = (zone) => {
   if (!zone || !camera) return;
-  exitThirdPerson();
   savedStandPos.copy(camera.position);
   seatTargetPos.set(...zone.sitPos);
   seatedZone.value = zone;
+
+  // 좌석 lookAt 방향 기준으로 앉는 방향 계산
+  if (Array.isArray(zone.lookAt)) {
+    const dx = zone.lookAt[0] - zone.sitPos[0];
+    const dz = zone.lookAt[2] - zone.sitPos[2];
+    if (Math.hypot(dx, dz) > 0.001) {
+      seatYaw.value = Math.atan2(-dx, -dz) + Math.PI;
+    } else {
+      seatYaw.value = getCameraYaw();
+    }
+  }
+
   resetMoveState();
   velocityY = 0;
-  camera.position.copy(seatTargetPos);
-  camera.lookAt(...zone.lookAt);
+  playerEyePos.copy(seatTargetPos);
+  if (!isThirdPerson) {
+    camera.position.copy(seatTargetPos);
+    camera.lookAt(...zone.lookAt);
+  }
   try { controls?.lock(); } catch {}
 };
 
 const standUpFromSeat = () => {
   if (!seatedZone.value || !camera) return;
-  exitThirdPerson();
-  camera.position.copy(savedStandPos);
-  velocityY = 0;
-  isGrounded = true;
+  playerEyePos.copy(savedStandPos);
+  velocityY = -2;
+  isGrounded = false;
   seatedZone.value = null;
+  if (!isThirdPerson) {
+    camera.position.copy(savedStandPos);
+  }
 };
 
 const triggerOpenGame = (zone) => {
@@ -419,7 +411,17 @@ const handleInteract = (zone) => {
 
 const onKeyDown = (e) => {
   if (isOverlayOpen.value) return;
-  if (e.code === 'KeyV' && !e.repeat) return enterThirdPerson();
+
+  if (e.code === 'KeyV' && !e.repeat) {
+    if (isThirdPerson) {
+      exitThirdPerson();
+      showHudNotice('🎥 1인칭 시점으로 전환했습니다.');
+    } else {
+      enterThirdPerson();
+      showHudNotice('🧍 3인칭 시점으로 전환했습니다.');
+    }
+    return;
+  }
 
   if (seatedZone.value) {
     if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat) {
@@ -443,7 +445,6 @@ const onKeyDown = (e) => {
 };
 
 const onKeyUp = (e) => {
-  if (e.code === 'KeyV') return exitThirdPerson();
   if (e.code === 'KeyW') moveState.forward = false;
   if (e.code === 'KeyS') moveState.backward = false;
   if (e.code === 'KeyA') moveState.left = false;
@@ -478,25 +479,25 @@ onMounted(() => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 0.72;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = 0.14;
   pmremGenerator.dispose();
 
   postFx = createPostProcessing(renderer, scene, camera, width, height);
   containerRef.value.appendChild(renderer.domElement);
 
   controls = new PointerLockControls(camera, renderer.domElement);
+  playerAvatar = createPlayerAvatarController({ scene });
+
   renderer.domElement.addEventListener('click', () => {
     if (!isOverlayOpen.value) controls.lock();
   });
 
-  scene.add(new THREE.HemisphereLight(0xffeeb1, 0x241616, 1.15));
-  playerAvatar = createPlayerAvatar();
-  scene.add(playerAvatar);
+  scene.add(new THREE.HemisphereLight(0xffd79a, 0x0c090a, 0.22));
 
   const params = new URLSearchParams(window.location.search);
   const startRoomId = ROOMS[props.restoreView?.roomId]
@@ -513,6 +514,9 @@ onMounted(() => {
       seatedZone.value = currentRoom.seats?.find((s) => s.id === props.restoreView.seatId) || null;
       seatTargetPos.copy(camera.position);
     }
+    playerEyePos.copy(camera.position);
+    feetPosVec.set(playerEyePos.x, Math.max(0, playerEyePos.y - EYE_HEIGHT), playerEyePos.z);
+    playerAvatar?.syncTransform(feetPosVec, getCameraYaw());
   });
 
   window.addEventListener('keydown', onKeyDown);
@@ -523,55 +527,112 @@ onMounted(() => {
   const animate = () => {
     animationId = requestAnimationFrame(animate);
     const delta = Math.min(clock.getDelta(), 0.05);
+    let isMoving = false;
 
-    if (isThirdPerson) {
-      camera.getWorldDirection(camDir);
-      const focusY = seatedZone.value ? seatTargetPos.y : savedFirstPersonPos.y - 0.15;
-      let camX = savedFirstPersonPos.x - camDir.x * THIRD_PERSON_DIST;
-      let camY = Math.max(0.4, focusY - camDir.y * THIRD_PERSON_DIST);
-      let camZ = savedFirstPersonPos.z - camDir.z * THIRD_PERSON_DIST;
+    const isSeatedNow = Boolean(seatedZone.value);
 
-      if (currentRoom) {
-        const halfW = currentRoom.size.width / 2 - 0.5;
-        const halfD = currentRoom.size.depth / 2 - 0.5;
-        camX = THREE.MathUtils.clamp(camX, -halfW, halfW);
-        camZ = THREE.MathUtils.clamp(camZ, -halfD, halfD);
+    if (isSeatedNow) {
+      playerEyePos.lerp(seatTargetPos, Math.min(1, delta * 12));
+      if (!isThirdPerson) {
+        camera.position.copy(playerEyePos);
       }
-      camera.position.set(camX, camY, camZ);
-    } else if (seatedZone.value) {
-      camera.position.lerp(seatTargetPos, Math.min(1, delta * 10));
     } else if (controls.isLocked && !isOverlayOpen.value && currentRoom) {
       const moveZ = Number(moveState.forward) - Number(moveState.backward);
       const moveX = Number(moveState.right) - Number(moveState.left);
-      controls.moveForward(moveZ * MOVE_SPEED * delta);
-      controls.moveRight(moveX * MOVE_SPEED * delta);
+      isMoving = moveZ !== 0 || moveX !== 0;
 
-      const halfW = currentRoom.size.width / 2 - 0.85;
-      const halfD = currentRoom.size.depth / 2 - 0.85;
-      camera.position.x = THREE.MathUtils.clamp(camera.position.x, -halfW, halfW);
-      camera.position.z = THREE.MathUtils.clamp(camera.position.z, -halfD, halfD);
-
-      currentRoom.clampPosition?.(camera.position, EYE_HEIGHT);
-      resolvePlayerCollision(camera.position, roomColliders);
-
-      raycaster.set(camera.position, downDir);
-      const hits = raycaster.intersectObjects(walkableMeshes, false);
-      const groundY = hits.length > 0 ? hits[0].point.y : 0;
-
-      velocityY -= GRAVITY * delta;
-      camera.position.y += velocityY * delta;
-
-      const feetY = camera.position.y - EYE_HEIGHT;
-      if (velocityY <= 0 && feetY <= groundY + 0.05) {
-        camera.position.y = groundY + EYE_HEIGHT;
-        velocityY = 0;
-        isGrounded = true;
-      } else if (isGrounded && velocityY <= 0 && feetY - groundY > 0 && feetY - groundY <= 0.45) {
-        camera.position.y = groundY + EYE_HEIGHT;
-        velocityY = 0;
-      } else if (feetY > groundY + 0.05) {
-        isGrounded = false;
+      if (!isThirdPerson) {
+        controls.moveForward(moveZ * MOVE_SPEED * delta);
+        controls.moveRight(moveX * MOVE_SPEED * delta);
+        playerEyePos.copy(camera.position);
+      } else {
+        if (isMoving) {
+          camera.getWorldDirection(camDir);
+          camDir.y = 0;
+          if (camDir.lengthSq() > 0.0001) {
+            camDir.normalize();
+            const rightX = -camDir.z;
+            const rightZ = camDir.x;
+            playerEyePos.x += (camDir.x * moveZ + rightX * moveX) * MOVE_SPEED * delta;
+            playerEyePos.z += (camDir.z * moveZ + rightZ * moveX) * MOVE_SPEED * delta;
+          }
+        }
       }
+
+      const yaw = isSeatedNow ? seatYaw.value : getCameraYaw();
+    const seatBaseY = seatedZone.value?.pos?.[1] ?? 0;
+    // 소파 시트 위에 엉덩이가 닿도록 높이 보정 (기존 0.42 -> 0.20으로 낮춤)
+    const feetYPos = isSeatedNow
+      ? seatBaseY + 0.20
+      : Math.max(0, playerEyePos.y - EYE_HEIGHT);
+
+    feetPosVec.set(playerEyePos.x, feetYPos, playerEyePos.z);
+    playerAvatar?.syncTransform(feetPosVec, yaw);
+    playerAvatar?.update(delta, {
+      isMoving,
+      isSeated: isSeatedNow,
+    });
+
+    if (isThirdPerson && currentRoom) {
+      camera.getWorldDirection(camDir);
+      const dist = isSeatedNow ? 3.0 : THIRD_PERSON_DIST;
+      const heightOff = isSeatedNow ? 0.9 : THIRD_PERSON_HEIGHT_OFFSET;
+      const clampHalfW = currentRoom.size.width / 2 - 0.5;
+      const clampHalfD = currentRoom.size.depth / 2 - 0.5;
+
+      const targetX = THREE.MathUtils.clamp(
+        playerEyePos.x - camDir.x * dist,
+        -clampHalfW,
+        clampHalfW
+      );
+      const targetY = Math.max(0.5, playerEyePos.y + heightOff - camDir.y * dist);
+      const targetZ = THREE.MathUtils.clamp(
+        playerEyePos.z - camDir.z * dist,
+        -clampHalfD,
+        clampHalfD
+      );
+
+      desiredCamPos.set(targetX, targetY, targetZ);
+      camera.position.lerp(desiredCamPos, Math.min(1, delta * 18));
+      }
+    }
+    
+    const yaw = isSeatedNow ? seatYaw.value : getCameraYaw();
+    const seatBaseY = seatedZone.value?.pos?.[1] ?? 0;
+    const feetYPos = isSeatedNow
+      ? seatBaseY + 0.42
+      : Math.max(0, playerEyePos.y - EYE_HEIGHT);
+
+    feetPosVec.set(playerEyePos.x, feetYPos, playerEyePos.z);
+    playerAvatar?.syncTransform(feetPosVec, yaw);
+    playerAvatar?.update(delta, {
+      isMoving,
+      isSeated: isSeatedNow,
+    });
+
+    if (isThirdPerson && currentRoom) {
+      camera.getWorldDirection(camDir);
+      const dist = isSeatedNow ? SEAT_THIRD_PERSON_DIST : THIRD_PERSON_DIST;
+      const heightOff = isSeatedNow
+        ? THIRD_PERSON_HEIGHT_OFFSET + 0.35
+        : THIRD_PERSON_HEIGHT_OFFSET;
+      const clampHalfW = currentRoom.size.width / 2 - 0.5;
+      const clampHalfD = currentRoom.size.depth / 2 - 0.5;
+
+      const targetX = THREE.MathUtils.clamp(
+        playerEyePos.x - camDir.x * dist,
+        -clampHalfW,
+        clampHalfW
+      );
+      const targetY = Math.max(0.5, playerEyePos.y + heightOff - camDir.y * dist);
+      const targetZ = THREE.MathUtils.clamp(
+        playerEyePos.z - camDir.z * dist,
+        -clampHalfD,
+        clampHalfD
+      );
+
+      desiredCamPos.set(targetX, targetY, targetZ);
+      camera.position.lerp(desiredCamPos, Math.min(1, delta * 18));
     }
 
     updateRoomNpcs(roomNpcs, camera, delta, clock.elapsedTime);
@@ -579,12 +640,16 @@ onMounted(() => {
 
     let closest = null;
     let minDist = Infinity;
-    if (!seatedZone.value && !isThirdPerson && currentRoom && !isTransitioning.value) {
+    if (!seatedZone.value && currentRoom && !isTransitioning.value) {
+      const refX = isThirdPerson ? playerEyePos.x : camera.position.x;
+      const refY = isThirdPerson ? playerEyePos.y : camera.position.y;
+      const refZ = isThirdPerson ? playerEyePos.z : camera.position.z;
+
       const allZones = [...(currentRoom.interactables || []), ...(currentRoom.seats || [])];
       for (const zone of allZones) {
-        const dx = camera.position.x - zone.pos[0];
-        const dy = camera.position.y - EYE_HEIGHT - (zone.pos[1] || 0);
-        const dz = camera.position.z - zone.pos[2];
+        const dx = refX - zone.pos[0];
+        const dy = refY - EYE_HEIGHT - (zone.pos[1] || 0);
+        const dz = refZ - zone.pos[2];
         if (Math.abs(dy) > 1.8) continue;
         const dist = Math.hypot(dx, dy, dz);
         if (dist <= zone.radius && dist < minDist) {
@@ -595,14 +660,17 @@ onMounted(() => {
     }
     nearbyZone.value = closest;
 
-    if (currentRoom?.stairPortals?.length && !isTransitioning.value && !seatedZone.value && !isThirdPerson) {
+    if (currentRoom?.stairPortals?.length && !isTransitioning.value && !seatedZone.value) {
       let maxFade = 0;
-      const feetY = camera.position.y - EYE_HEIGHT;
+      const refX = isThirdPerson ? playerEyePos.x : camera.position.x;
+      const refZ = isThirdPerson ? playerEyePos.z : camera.position.z;
+      const feetY = (isThirdPerson ? playerEyePos.y : camera.position.y) - EYE_HEIGHT;
+
       for (const sp of currentRoom.stairPortals) {
-        const inX = camera.position.x >= sp.minX && camera.position.x <= sp.maxX;
+        const inX = refX >= sp.minX && refX <= sp.maxX;
         const inY = feetY >= (sp.minY ?? 0);
         if (inX && inY) {
-          const t = THREE.MathUtils.clamp((camera.position.z - sp.startZ) / (sp.triggerZ - sp.startZ), 0, 1);
+          const t = THREE.MathUtils.clamp((refZ - sp.startZ) / (sp.triggerZ - sp.startZ), 0, 1);
           if (t > maxFade) maxFade = t;
           if (t >= 1) {
             stairFadeOpacity.value = 1;
@@ -641,13 +709,13 @@ onUnmounted(() => {
     scene?.remove(currentRoomGroup);
     disposeRoomGroup(currentRoomGroup);
   }
-  if (playerAvatar) scene?.remove(playerAvatar);
+  playerAvatar?.dispose();
+  playerAvatar = null;
   controls?.dispose();
   postFx?.dispose();
   renderer?.dispose();
   if (clearCacheOnExit) {
     disposeRoomGroup(scene);
-    if (playerAvatar) disposeRoomGroup(playerAvatar);
     clearRoomModelCache();
     renderer?.forceContextLoss();
   }

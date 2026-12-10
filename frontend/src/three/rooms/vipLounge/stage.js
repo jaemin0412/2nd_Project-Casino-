@@ -24,33 +24,7 @@ export function buildVipLoungeStage(group) {
 
   stageGroup.add(spotLeft, spotRight);
 
-  // 2. 볼류메트릭 빛줄기 (반투명 콘)
-  const createLightBeam = (color, originPos) => {
-    const beamGeo = new THREE.ConeGeometry(1.9, 6.2, 24, 1, true);
-    // 콘의 꼭짓점이 원점(0,0,0)에 오도록 이동
-    beamGeo.translate(0, -3.1, 0);
-    beamGeo.rotateX(-Math.PI / 2);
-
-    const beamMat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.08,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.copy(originPos);
-    beam.lookAt(stageCenter);
-    return beam;
-  };
-
-  const beamLeft = createLightBeam(0xffd27d, spotLeft.position);
-  const beamRight = createLightBeam(0xff9eb5, spotRight.position);
-  stageGroup.add(beamLeft, beamRight);
-
-  // 3. 무대 주변 부유하는 금빛 파티클 (60개)
+  // 2. 무대 주변 부유하는 금빛 파티클 (60개)
   const particleCount = 60;
   const positions = new Float32Array(particleCount * 3);
   const speeds = new Float32Array(particleCount);
@@ -77,7 +51,7 @@ export function buildVipLoungeStage(group) {
   const particles = new THREE.Points(particleGeo, particleMat);
   particles.frustumCulled = false;
 
-  // 4. 프레임마다 자동 업데이트 (CasinoScene.vue 수정 불필요)
+  // 3. 프레임마다 자동 업데이트 (CasinoScene.vue 수정 불필요)
   let lastTime = performance.now() * 0.001;
   particles.onBeforeRender = () => {
     const now = performance.now() * 0.001;
@@ -95,9 +69,6 @@ export function buildVipLoungeStage(group) {
       stageCenter.y,
       stageCenter.z - Math.sin(now * 0.55) * 1.1
     );
-
-    beamLeft.lookAt(targetLeft.position);
-    beamRight.lookAt(targetRight.position);
 
     // 조명 밝기 은은한 호흡 효과
     spotLeft.intensity = 42 + Math.sin(now * 1.4) * 8;

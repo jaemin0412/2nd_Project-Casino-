@@ -1,3 +1,5 @@
+import {PlayerMonitor} from './playerMonitor.js';
+import {seatView,TABLE_FOCUS} from './seatView.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { prepareDealerTextures } from './dealerTextures.js';
 import { HeadLook } from './headLook.js';
@@ -10,7 +12,7 @@ import { buildGameTable } from './table.js';
 import { createParticipantMarkers } from './participants.js';
 import { createBaccaratCard, disposeCard, bendCard } from '../../rooms/baccarat/cards.js';
 import { RightRig } from './rightHandRig.js';
-import { CommandGesture } from './commandGesture.js';
+import { CommandGesture,HAND_LOSS_GRACE_MS } from './commandGesture.js';
 import { buildBaccaratSalon } from './salon.js';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
 
@@ -18,8 +20,8 @@ const clamp=T.MathUtils.clamp;
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 
 export class BaccaratGame {
-  constructor(host,{onStatus,onProgress,onBet,onCommandState,onSelectChip}) {
-    Object.assign(this,{host,onStatus,onProgress,onBet,onCommandState,onSelectChip});
+  constructor(host,{onStatus,onProgress,onBet,onCommandState,onSelectChip,onHeadState}) {
+    Object.assign(this,{host,onStatus,onProgress,onBet,onCommandState,onSelectChip,onHeadState});
     this.dead=false; this.cards=[]; this.gesture=new CommandGesture();this.commandStage='CHIP';this.chipIndex=1;this.zoneIndex=0;this.visualPointer=new T.Vector3(-.16,0,.10);this.locked=true;this.carrying=false;this.unit=500; this.pointer={x:-.16,z:.1};
     this.headLook=new HeadLook();this.inputBlocked=false;
     this.abortController=new AbortController(); this.scene=new T.Scene();
@@ -43,13 +45,8 @@ export class BaccaratGame {
       this.scene.add(pack);return pack;
     });
     this.betZones=[{option:'PLAYER',x:-0.72,z:-0.62,color:'#ffb2b6'},{option:'TIE',x:0,z:-0.62,color:'#b9ffb5'},{option:'BANKER',x:0.72,z:-0.62,color:'#b9dcff'}];
-    for(const zone of this.betZones){
-      const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;const ctx=canvas.getContext('2d');
-      ctx.fillStyle=zone.option==='PLAYER'?'rgba(96,26,47,.84)':zone.option==='BANKER'?'rgba(15,58,102,.84)':'rgba(17,64,39,.84)';ctx.fillRect(12,12,488,232);
-      ctx.strokeStyle=zone.color;ctx.lineWidth=5;ctx.strokeRect(12,12,488,232);ctx.fillStyle=zone.color;ctx.textAlign='center';ctx.font='bold 45px Georgia';ctx.fillText(zone.option,256,140);
-      const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
-      const mesh=new T.Mesh(new T.PlaneGeometry(0.58,0.30),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));mesh.rotation.x=-Math.PI/2;mesh.position.set(zone.x,0.943,zone.z);this.scene.add(mesh);zone.mesh=mesh;
-    }
+    this.monitor=new PlayerMonitor(this.scene);
+    this.tray=new T.Mesh(new T.BoxGeometry(1.12,.025,.25),new T.MeshStandardMaterial({color:0x171a24,roughness:.55,metalness:.25}));this.scene.add(this.tray);
     this.chipHome=new T.Vector3(-.16,.965,.10);
     this.sources=CHIP_DENOMS.map((denom,i)=>{const chip=this.makeChip(denom.value);chip.position.set((i-1.5)*.32,.965,.10);chip.name='chip-source-'+denom.value;chip.userData.unit=denom.value;this.scene.add(chip);return chip;});
     this.chip=this.makeChip(500);this.chip.name='carried-chip';this.chip.visible=false;this.scene.add(this.chip);
@@ -59,6 +56,7 @@ export class BaccaratGame {
     this.marker.rotation.x=-Math.PI/2;this.marker.renderOrder=20;this.scene.add(this.marker);
     this.resize=()=>{if(this.dead)return;const w=host.clientWidth,h=host.clientHeight;this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h);};
     this.observer=new ResizeObserver(this.resize);this.observer.observe(host);this.resize();
+    this.setSeat(5,true);
     this.bindMouse(); this.last=performance.now();this.tick(this.last);
   }
 
@@ -82,7 +80,7 @@ export class BaccaratGame {
       dealer.position.set(-center.x,0.94-box.min.y,-1.50-center.z);
       dealer.name='Baccarat_UpperBody_Dealer';this.scene.add(dealer);this.dealerMotion=new DealerMotion(dealer);
     })();
-    const handPromise=this.rig.load(this.scene).then(()=>{if(this.dead){this.rig.dispose();throw Error('입장이 취소되었습니다.');}this.rig.pose('relaxed',1);this.rig.root.quaternion.setFromEuler(new T.Euler(-Math.PI/2,0,-.06));this.rig.root.position.set(0,0,0);this.rig.root.updateMatrixWorld(true);this.handOffset=this.rig.contact(false);this.rig.root.visible=false;});
+    const handPromise=this.rig.load(this.scene).then(()=>{if(this.dead){this.rig.dispose();throw Error('입장이 취소되었습니다.');}this.rig.pose('relaxed',1);this.setSeat(this.seatNo||5,true);this.rig.root.visible=false;});
     await Promise.all([dealerPromise,handPromise]);
     if(this.dead)throw Error('입장이 취소되었습니다.');
     this.onProgress(85);await this.renderer.compileAsync(this.scene,this.camera);
@@ -99,7 +97,7 @@ export class BaccaratGame {
   syncTable(state){
     if(this.dead)return;
     if(state.roundId!==this.tableState?.roundId){this.cancel();this.clearCards();this.tableRoundId=state.roundId;}
-    this.tableState=state;this.tableReceived=performance.now();this.participantMarkers.sync(state.participants);
+    this.tableState=state;this.tableReceived=performance.now();const mine=state.participants?.find(p=>p.self);if(mine?.seatNo)this.setSeat(mine.seatNo);this.participantMarkers.sync(state.participants);
     const phase=state.phase;
     const hands={player:state.playerCards||[],banker:state.bankerCards||[]};
     for(let i=0;i<Math.max(hands.player.length,hands.banker.length);i++)for(const side of ['player','banker']){
@@ -161,18 +159,19 @@ export class BaccaratGame {
     if(state?.unit){this.unit=state.unit;if(!this.carrying)this.chipIndex=Math.max(0,CHIP_DENOMS.findIndex(c=>c.value===state.unit));}
     const zone=this.betZones.find(z=>z.option===state?.option);
     const signature=state?.option+':'+state?.amount;
-    if(signature!==this.betSignature&&zone&&state.amount>0){this.labelChip(this.placed,state.amount,state.unit);this.placed.position.set(zone.x,0.96,zone.z+0.08);}
-    this.betSignature=signature;this.placed.visible=!!zone&&state.amount>0;
+    if(signature!==this.betSignature&&zone&&state.amount>0){this.labelChip(this.placed,state.amount,state.unit);this.placed.position.copy(zone.point);}
+    this.betSignature=signature;this.placed.visible=false;this.betState=state||{};
     this.sources.forEach(c=>{c.material[0].emissive.setHex(!locked&&c.userData.unit===this.unit?0x20200a:0);});if(locked)this.cancelChip();else if(this.cameraEnabled){this.syncCommandPointer();this.publishCommand();}
   }
   cancelChip(){this.carrying=false;this.chip.visible=false;this.commandStage='CHIP';this.gesture.reset();if(this.cameraEnabled)this.syncCommandPointer();this.publishCommand();}
   sourceAt(){return this.sources.find(c=>Math.hypot(this.pointer.x-c.position.x,this.pointer.z-c.position.z)<.135);}
   grabChip(){const source=this.sourceAt();if(!source)return;this.carriedUnit=source.userData.unit;this.carrying=true;this.labelChip(this.chip,this.carriedUnit);this.chip.visible=true;}
   setInputBlocked(blocked){this.inputBlocked=blocked;this.cancelChip();}
-  calibrateHead(){return this.headLook.calibrate();}
+  calibrateHead(){this.lookOverride=null;const ok=this.headLook.calibrate();this.onHeadState?.({calibrated:false});return ok;}
+  lookSide(side){this.lookOverride=side?-Math.sign(side)*1.2:null;}
   setHeadSettings({enabled,gain,reverse}){this.headLook.enabled=enabled;this.headLook.gain=gain;this.headLook.reverse=reverse;}
   overChip(){return !!this.sourceAt();}
-  targetZone(){return this.betZones.find(z=>Math.abs(this.pointer.x-z.x)<0.29&&Math.abs(this.pointer.z-z.z)<0.19);}
+  targetZone(){return this.betZones.find(z=>Math.hypot(this.pointer.x-z.x,this.pointer.z-z.z)<.15);}
   dropChip(){
     if(!this.carrying)return;
     const zone=this.targetZone(),amount=this.carriedUnit;this.cancelChip();
@@ -180,9 +179,19 @@ export class BaccaratGame {
     else this.status('베팅 구역 밖입니다. 칩을 다시 집어 놓으세요.');
   }
   setCameraEnabled(enabled){this.cameraEnabled=enabled;if(!enabled){this.headLook.reset();this.dealerMotion?.presence(false);}this.cancelChip();this.hadHand=false;this.seen=0;this.syncCommandPointer();this.publishCommand();}
+  setSeat(number,force=false){
+    if(this.seatNo===number&&!force)return;
+    if(this.ready)this.cancelChip();this.seatNo=number;this.seat=seatView(number);
+    this.camera.position.copy(this.seat.position);this.camera.lookAt(TABLE_FOCUS);this.baseCamera=this.camera.quaternion.clone();this.lookOverride=null;
+    this.monitor.setSeat(this.seat);this.tray.position.copy(this.seat.point(0,.64,.962));this.tray.quaternion.copy(this.seat.orientation);
+    this.sources.forEach((source,i)=>source.position.copy(this.seat.point((i-1.5)*.25,.64,.985)));
+    this.betZones.forEach((zone,i)=>{zone.point=this.monitor.actionPoint('ZONE',i);zone.x=zone.point.x;zone.y=zone.point.y;zone.z=zone.point.z;});
+    if(this.rig?.root){const yaw=Math.atan2(-this.seat.forward.x,-this.seat.forward.z);this.rig.root.position.set(0,0,0);this.rig.root.quaternion.setFromAxisAngle(new T.Vector3(0,1,0),yaw).multiply(new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,0,-.06)));this.rig.root.updateMatrixWorld(true);this.handOffset=this.rig.contact(false);}
+    this.syncCommandPointer();this.visualPointer.set(this.pointer.x,this.pointer.y||1.025,this.pointer.z);
+  }
   syncCommandPointer(){
     const target=this.commandStage==='ZONE'?this.betZones[this.zoneIndex]:this.sources[this.chipIndex]?.position;
-    if(target){this.pointer.x=target.x;this.pointer.z=target.z;}
+    if(target){this.pointer.x=target.x;this.pointer.z=target.z;this.pointer.y=(target.y||.985)+.04;}
   }
   publishCommand(extra={}){
     const state={stage:this.commandStage,chip:CHIP_DENOMS[this.chipIndex]?.value||500,zone:this.betZones?.[this.zoneIndex]?.option||'PLAYER',...extra};
@@ -204,7 +213,7 @@ export class BaccaratGame {
   handFrame(data){
     const now=performance.now();if(!this.cameraEnabled)return;
     const age=now-data.timestamp;
-    if(data.faceSampled&&age<1000){this.headLook.frame(data.face,now,data.headPose);this.dealerMotion?.presence(!!data.face);}
+    if(data.faceSampled&&age<1000){this.headLook.frame(data.face,now,data.headPose);this.dealerMotion?.presence(!!data.face);this.onHeadState?.({calibrated:this.headLook.calibrated});}
     if(this.locked||this.inputBlocked||data.points===undefined||age>450)return;
     const g=this.gesture.update({points:data.points,confidence:data.confidence,aspect:data.aspect,now});
     if(g.present){this.seen=now;this.hadHand=true;}
@@ -215,10 +224,25 @@ export class BaccaratGame {
 
   bindMouse(){
     const canvas=this.renderer.domElement;
-    this.mouseMove=e=>{if(this.cameraEnabled||this.locked||this.inputBlocked)return;const b=canvas.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1),this.camera);const p=new T.Vector3();if(ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-0.965),p)){this.pointer.x=clamp(p.x,-1,1);this.pointer.z=clamp(p.z,-1,0.4);}};
-    this.mouseDown=e=>{if(this.cameraEnabled||this.locked||this.inputBlocked||e.button!==0)return;this.mouseMove(e);if(this.overChip()){this.grabChip();canvas.setPointerCapture(e.pointerId);}};
-    this.mouseUp=e=>{if(this.cameraEnabled||this.locked||this.inputBlocked)return;this.mouseMove(e);this.dropChip();};
-    this.mouseCancel=()=>this.cancelChip();
+    const rayFor=e=>{const b=canvas.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1),this.camera);return ray;};
+    this.mouseMove=e=>{
+      if(this.cameraEnabled||this.locked||this.inputBlocked)return;
+      const ray=rayFor(e),hit=this.monitor.pick(ray);
+      if(this.carrying&&hit?.type==='bet'){this.zoneIndex=hit.index;const p=this.betZones[hit.index].point;this.pointer={x:p.x,y:p.y+.04,z:p.z};return;}
+      const p=new T.Vector3();if(ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-.985),p))this.pointer={x:clamp(p.x,-4,4),y:1.025,z:clamp(p.z,-3,3)};
+    };
+    this.mouseDown=e=>{
+      if(this.locked||this.inputBlocked||e.button!==0)return;
+      const hit=this.monitor.pick(rayFor(e));
+      if(hit){this.monitorPointerId=e.pointerId;
+        if(hit.type==='unit'){this.chipIndex=hit.index;this.onSelectChip?.(hit.value);if(!this.carrying)this.syncCommandPointer();this.publishCommand();}
+        if(hit.type==='bet'){this.zoneIndex=hit.index;if(this.carrying){this.syncCommandPointer();this.dropChip();}else this.onBet?.({option:hit.option,amount:CHIP_DENOMS[this.chipIndex].value});this.publishCommand();}
+        return;
+      }
+      if(this.cameraEnabled)return;this.mouseMove(e);if(this.overChip()){this.grabChip();canvas.setPointerCapture(e.pointerId);}
+    };
+    this.mouseUp=e=>{if(this.monitorPointerId===e.pointerId){this.monitorPointerId=null;return;}if(this.cameraEnabled||this.locked||this.inputBlocked)return;this.mouseMove(e);this.dropChip();};
+    this.mouseCancel=()=>{this.monitorPointerId=null;this.cancelChip();};
     canvas.addEventListener('pointermove',this.mouseMove);canvas.addEventListener('pointerdown',this.mouseDown);canvas.addEventListener('pointerup',this.mouseUp);canvas.addEventListener('pointercancel',this.mouseCancel);
   }
 
@@ -227,20 +251,23 @@ export class BaccaratGame {
     if(document.hidden||now-this.last<16)return;
     const wallDt=Math.min((now-this.last)/1000,.25),dt=Math.min(wallDt,.06);this.last=now;
     if(this.ready){
-      if(this.cameraEnabled&&this.hadHand&&now-this.seen>550){this.hadHand=false;this.cancelChip();this.publishCommand({present:false});}
-      const view=this.headLook.update(wallDt);this.camera.quaternion.copy(this.baseCamera).multiply(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,view.yaw,0,'YXZ')));
+      if(this.cameraEnabled&&this.hadHand&&now-this.seen>HAND_LOSS_GRACE_MS){this.hadHand=false;this.cancelChip();this.publishCommand({present:false});}
+      const view=this.headLook.update(wallDt);this.camera.quaternion.copy(this.baseCamera).multiply(new T.Quaternion().setFromEuler(new T.Euler(view.pitch,this.lookOverride??view.yaw,0,'YXZ')));
+      const looking=Math.abs(this.lookOverride??view.yaw),fov=48+Math.min(1,looking/.9)*14;
+      if(Math.abs(this.camera.fov-fov)>.1){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
+      this.participantMarkers.update?.(this.camera);
       const root=this.rig.root;root.visible=!this.locked&&!this.inputBlocked;
       if(root.visible){
-        const alpha=1-Math.exp(-wallDt*13);this.visualPointer.x+=(this.pointer.x-this.visualPointer.x)*alpha;this.visualPointer.z+=(this.pointer.z-this.visualPointer.z)*alpha;
-        root.position.set(this.visualPointer.x-this.handOffset.x,1.025-this.handOffset.y,this.visualPointer.z-this.handOffset.z);
-        if(this.carrying)this.chip.position.set(this.visualPointer.x,.99,this.visualPointer.z);
+        const alpha=1-Math.exp(-wallDt*13);this.visualPointer.x+=(this.pointer.x-this.visualPointer.x)*alpha;this.visualPointer.z+=(this.pointer.z-this.visualPointer.z)*alpha;this.visualPointer.y+=((this.pointer.y||1.025)-this.visualPointer.y)*alpha;
+        root.position.set(this.visualPointer.x-this.handOffset.x,this.visualPointer.y-this.handOffset.y,this.visualPointer.z-this.handOffset.z);
+        if(this.carrying)this.chip.position.set(this.visualPointer.x,this.visualPointer.y-.035,this.visualPointer.z);
         this.chip.visible=this.carrying;
         this.marker.visible=this.cameraEnabled||this.carrying||this.overChip();
-        this.marker.position.set(this.visualPointer.x,.957,this.visualPointer.z);
+        this.marker.position.set(this.visualPointer.x,this.visualPointer.y-.02,this.visualPointer.z);
         this.marker.material.color.setHex(this.commandStage==='ZONE'?0x8ee3b1:0xe5c680);
       }else this.marker.visible=false;
       this.sources.forEach((source,i)=>source.scale.setScalar(this.cameraEnabled&&this.commandStage==='CHIP'&&i===this.chipIndex&&!this.locked?1.08:1));
-      this.betZones.forEach((zone,i)=>{zone.mesh.material.opacity=this.cameraEnabled&&this.commandStage==='ZONE'&&i!==this.zoneIndex ? .55 : 1;});
+      this.monitor.sync({...this.tableState,receivedAt:this.tableReceived},{stage:this.commandStage,chip:CHIP_DENOMS[this.chipIndex].value,zone:this.betZones[this.zoneIndex].option},this.betState,this.locked,now);
     }
 
     this.updateTable(now,dt);

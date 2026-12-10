@@ -1,3 +1,4 @@
+export const HAND_LOSS_GRACE_MS=1500;
 const length=(a,b,aspect=1)=>Math.hypot((a.x-b.x)*aspect,a.y-b.y,((a.z??0)-(b.z??0))*.35);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
@@ -21,7 +22,7 @@ export class CommandGesture {
   reset(){this.center=null;this.lastSeen=-Infinity;this.pose='none';this.poseSince=0;this.openSince=null;this.openReady=false;this.fistLatch=false;this.awaitCenter=false;this.cooldown=-Infinity;this.filtered=null;this.lastTime=0;}
   update({points,confidence=1,aspect=4/3,now}){
     const pose=confidence>=.4?handShape(points,aspect):'none';
-    if(pose==='none'){const lost=now-this.lastSeen>550;if(lost)this.reset();return {present:false,lost};}
+    if(pose==='none'){const lost=now-this.lastSeen>HAND_LOSS_GRACE_MS;if(lost)this.reset();return {present:false,lost};}
     const center=[0,5,9,13,17].reduce((a,i)=>({x:a.x+(1-points[i].x)/5,y:a.y+points[i].y/5}),{x:0,y:0});
     const dt=Math.min(.12,Math.max(.016,(now-(this.lastTime||now-50))/1000)),a=1-Math.exp(-dt*22);
     this.filtered??={...center};this.filtered.x+=(center.x-this.filtered.x)*a;this.filtered.y+=(center.y-this.filtered.y)*a;

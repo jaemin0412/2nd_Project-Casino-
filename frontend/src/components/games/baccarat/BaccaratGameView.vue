@@ -17,10 +17,10 @@
         <span :class="['tracking', { live: handPresent }]">● {{ handPresent ? '오른손 인식 중' : playing ? '딜러 진행 중 · 손 입력 대기' : cameraState === 'on' ? '오른손을 보여주세요' : '오른손 칩 베팅' }}</span>
         <button :disabled="cameraState === 'permission' || cameraState === 'loading'" @click="toggleCamera">{{ cameraState === 'on' ? '카메라 끄기' : cameraState === 'loading' ? '손 인식 준비 중…' : '카메라 연결' }}</button>
         <template v-if="cameraState==='on'">
-          <span class="tracking">{{facePresent?'● 얼굴 인식 · 고개로 시야 이동':'○ 얼굴을 정면으로 보여주세요'}} · {{fps}}fps</span>
-          <button @click="calibrate">정면 보정</button>
+          <span class="tracking">{{facePresent?(headCalibrated?'● 얼굴 인식 · 고개로 시야 이동':'● 정면 보정 중 · 잠깐 정면을 유지하세요'):'○ 얼굴을 정면으로 보여주세요'}} · {{fps}}fps</span>
+          <button @click="calibrate">정면 보정</button><div class="look-buttons"><button @click="game?.lookSide(-1)">왼쪽 좌석</button><button @click="game?.lookSide(0)">정면</button><button @click="game?.lookSide(1)">오른쪽 좌석</button></div>
           <label><input type="checkbox" v-model="headEnabled">고개로 둘러보기</label>
-          <label>시선 감도 <input aria-label="시선 감도" type="range" min="0.5" max="2" step="0.25" v-model.number="headGain">{{headGain}}×</label>
+          <label>시선 감도 <input aria-label="시선 감도" type="range" min="1" max="4" step="0.2" v-model.number="headGain">{{headGain}}×</label>
           <details><summary>인식 설정</summary><label><input type="checkbox" v-model="showPreview">카메라 미리보기</label><label><input type="checkbox" v-model="headReverse">고개 좌우 반전</label><label><input type="checkbox" v-model="swapHand">오른손 판별이 반대일 때 보정</label><small>조명을 정면에 두고 손 전체가 화면 안에 들어오게 해주세요.</small></details>
         </template>
         <small v-if="cameraError">{{ cameraError }}</small>
@@ -49,9 +49,10 @@ import { HandCamera } from '../../../three/games/baccarat/handCamera.js';
 const props=defineProps({ playing: Boolean, betting: Object, roomId: Number });
 const emit=defineEmits(['ready','error','exit','place-chip','select-chip','table-state']);
 const host=ref(null),video=ref(null),loaded=ref(false),progress=ref(0),error=ref('');
-const showHelp=ref(false),showPreview=ref(false),headEnabled=ref(true),headGain=ref(1.25),headReverse=ref(false),swapHand=ref(false),facePresent=ref(false),handPoints=ref([]),fps=ref(0);
+const showHelp=ref(false),showPreview=ref(false),headEnabled=ref(true),headGain=ref(2.6),headReverse=ref(false),swapHand=ref(false),facePresent=ref(false),handPoints=ref([]),fps=ref(0);
 const commandState=ref({stage:'CHIP',chip:500,zone:'PLAYER',pose:'none'});
 const commandHint=computed(()=>commandState.value.returnToCenter?'손을 처음 위치로 돌려주세요':commandState.value.stage==='ZONE'?'좌우로 구역 선택 · 펼쳤다 주먹으로 놓기 · 아래로 취소':'손을 펴 좌우로 칩 선택 · 주먹으로 집기');
+const headCalibrated=ref(false);
 const status=ref(''),cameraState=ref('off'),cameraError=ref(''),handPresent=ref(false);
 let game,handCamera,dead=false,lastSeen=0,presenceTimer,pollTimer,table;
 const liveTable=ref(null);
@@ -70,7 +71,7 @@ async function confirmBet(payload){
 }
 onMounted(async()=>{
   try {
-    game=new BaccaratGame(host.value,{onProgress:p=>{if(!dead)progress.value=Math.round(p);},onStatus:s=>{if(!dead)status.value=s;},onBet:bet=>emit('place-chip',bet),onSelectChip:unit=>emit('select-chip',unit),onCommandState:s=>{if(!dead)commandState.value=s;}});
+    game=new BaccaratGame(host.value,{onProgress:p=>{if(!dead)progress.value=Math.round(p);},onStatus:s=>{if(!dead)status.value=s;},onBet:bet=>emit('place-chip',bet),onSelectChip:unit=>emit('select-chip',unit),onHeadState:s=>{if(!dead)headCalibrated.value=s.calibrated;},onCommandState:s=>{if(!dead)commandState.value=s;}});
     await game.start();if(dead)return;
     loaded.value=true;game.setBetting(props.betting,props.playing);game.bet=confirmBet;
     game.leave=()=>{clearTimeout(pollTimer);tableAbort.abort();return api.post('/baccarat/rooms/'+props.roomId+'/leave',{}).catch(()=>{});};
@@ -104,15 +105,16 @@ onBeforeUnmount(()=>{dead=true;clearTimeout(pollTimer);tableAbort.abort();clearI
 .game-brand { position:fixed;top:92px;left:28px;display:grid;gap:5px;color:#cabb96;pointer-events:none; }
 .game-brand span { font:22px Georgia;letter-spacing:7px; }.game-brand strong { font:10px sans-serif;letter-spacing:3px; }
 .command-step{display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:#f0d79d}.command-step b{font-size:12px}.command-step em{font:10px sans-serif;color:#a9d6b9}.command-step span{font-size:12px!important;color:#f1e1ba!important}
+.look-buttons{display:flex;gap:4px}.look-buttons button{padding:6px 4px;font-size:10px;flex:1}
 .hand-panel { position:fixed;right:24px;top:104px;z-index:38;display:grid;gap:8px;width:218px;padding:12px 16px;background:#17151aeb;border:1px solid #c5b48244;border-radius:12px;color:#d8d3be; }
 .tracking { font-size:12px;color:#c5baa1; }.tracking.live { color:#8fe0ad; }
 button { border:1px solid #bfaa734f;background:#302a25;color:#ecdfbe;border-radius:7px;padding:8px 12px;cursor:pointer; }button:disabled{opacity:.5;cursor:wait;}
 .hand-panel small { color:#e7b5a9;font-size:11px; }
-.game-instructions { position:fixed;left:28px;bottom:208px;max-width:min(570px,65vw);display:grid;gap:5px;padding:10px 14px;color:#ece2c8;background:#141218e6;border-left:2px solid #bfa877;border-radius:5px;pointer-events:none; }
+.game-instructions { position:fixed;left:28px;top:395px;bottom:auto;width:202px;box-sizing:border-box;max-width:18vw;display:grid;gap:5px;padding:10px 14px;color:#ece2c8;background:#141218e6;border-left:2px solid #bfa877;border-radius:5px;pointer-events:none; }
 .game-instructions strong { font-size:13px; }.game-instructions span,.game-instructions small{font-size:11px;color:#b9c7bd;}.game-instructions button{pointer-events:auto;justify-self:start;margin-top:4px;}
 .game-loading { position:fixed;inset:0;z-index:39;background:radial-gradient(ellipse at center,#19372b,#0d1411 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#e7d5a6; }
 .eyebrow{font-size:11px;letter-spacing:4px;}.game-loading h1{font-size:24px;font-weight:500;margin:0}.game-loading p{font-size:13px;color:#bccbbb;margin:0}.gauge{width:min(360px,70vw);height:6px;background:#33473b;border-radius:4px;overflow:hidden}.gauge i{display:block;height:100%;background:linear-gradient(90deg,#3eaa6d,#a1e0aa);transition:width .15s}.game-loading b{font-size:12px;color:#a1e0aa}
 .help-button{border-color:#bfa777!important;color:#ead9b6!important}.hand-panel label{display:flex;gap:5px;align-items:center;font-size:11px}.hand-panel input[type=range]{width:80px;accent-color:#d7be81}.hand-panel details{font-size:11px}.hand-panel summary{cursor:pointer}.tracking-video.shown,.tracking-overlay{position:fixed;right:24px;top:480px;width:218px;height:164px;border:1px solid #bba27466;border-radius:8px;z-index:38;object-fit:contain;opacity:1;background:#09130f}.tracking-video.shown{transform:scaleX(-1)}.tracking-overlay{z-index:39;background:transparent;pointer-events:none}
 .tracking-video { position:fixed;width:1px;height:1px;opacity:0;pointer-events:none; }
-@media(max-width:800px){.hand-panel{right:12px;width:175px}.game-brand{left:12px}.game-instructions{left:12px;bottom:225px;max-width:55vw}.game-instructions span{display:none}}
+@media(max-width:800px){.hand-panel{right:12px;width:175px}.game-brand{left:12px}.game-instructions{left:12px;top:auto;bottom:225px;max-width:30vw}.game-instructions span{display:none}}
 </style>

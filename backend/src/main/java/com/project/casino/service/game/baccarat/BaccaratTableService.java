@@ -29,6 +29,7 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
         final BaccaratShoe shoe=new BaccaratShoe();
         final Map<Long,Long> seen=new HashMap<>();
         final Map<Long,Integer> seats=new HashMap<>();
+        final Map<Long,Integer> preferredSeats=new HashMap<>();
         final Map<Long,String> names=new HashMap<>();
         final Set<Long> eligible=new HashSet<>();
         final Map<Long,BetDto> bets=new HashMap<>();
@@ -66,11 +67,34 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
             return target;
         }
     }
+    public RoomDto join(Long userId,Integer preferredSeat){
+        if(preferredSeat!=null&&(preferredSeat<1||preferredSeat>10))throw new IllegalArgumentException("Seat out of range");
+        RoomDto room=join(userId);
+        if(preferredSeat!=null){Table t=table(room.getRoomId(),userId);synchronized(t){t.preferredSeats.put(userId,preferredSeat);}}
+        return room;
+    }
+    /** Read-only feed: never joins a spectator, advances a round, or exposes a hidden card. */
+    public Map<String,Object> spectate(){
+        Table chosen=null;int largest=0;
+        for(Table t:tables.values())synchronized(t){
+            if(t.seen.size()<=largest||t.round==null)continue;
+            RoomDto room=rooms.findRoomById(t.roomId);
+            if(room!=null&&Integer.valueOf(0).equals(room.getIsPrivate())&&!"CLOSED".equals(room.getStatus())){chosen=t;largest=t.seen.size();}
+        }
+        if(chosen!=null)synchronized(chosen){if(!chosen.seen.isEmpty()){
+            Map<String,Object> data=snapshot(chosen,null,clock.getAsLong());data.put("live",true);data.put("roomId",chosen.roomId);return data;
+        }}
+        Map<String,Object> idle=new LinkedHashMap<>();idle.put("live",false);idle.put("phase","SHOWTIME");idle.put("players",0);idle.put("playerCards",Collections.emptyList());idle.put("bankerCards",Collections.emptyList());idle.put("participants",Collections.emptyList());idle.put("recentRounds",Collections.emptyList());return idle;
+    }
     public Map<String,Object> state(Long roomId,Long userId){
         Table t=table(roomId,userId);synchronized(t){
             long now=clock.getAsLong();t.seen.entrySet().removeIf(e->now-e.getValue()>10000);t.seats.keySet().retainAll(t.seen.keySet());
             if(!t.seen.containsKey(userId)&&t.seen.size()>=10)throw new IllegalStateException("Table is full");
-            t.seen.put(userId,now);if(!t.seats.containsKey(userId)){for(int seat=1;seat<=10;seat++)if(!t.seats.containsValue(seat)){t.seats.put(userId,seat);break;}}advance(t,now);return snapshot(t,userId,now);
+            t.seen.put(userId,now);if(!t.seats.containsKey(userId)){
+                Integer preferred=t.preferredSeats.remove(userId);
+                if(preferred!=null&&!t.seats.containsValue(preferred))t.seats.put(userId,preferred);
+                else for(int seat:new int[]{5,6,4,7,3,8,2,9,1,10})if(!t.seats.containsValue(seat)){t.seats.put(userId,seat);break;}
+            }advance(t,now);return snapshot(t,userId,now);
         }
     }
     public Map<String,Object> bet(Long roomId,Long userId,Long roundId,String option,long amount){
@@ -87,7 +111,7 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
             t.bets.put(userId,store.bet(roundId,userId,option,amount));advance(t,now);return snapshot(t,userId,now);
         }
     }
-    public void leave(Long roomId,Long userId){Table t=tables.get(roomId);if(t!=null)synchronized(t){t.seen.remove(userId);t.seats.remove(userId);t.names.remove(userId);t.eligible.remove(userId);advance(t,clock.getAsLong());}}
+    public void leave(Long roomId,Long userId){Table t=tables.get(roomId);if(t!=null)synchronized(t){t.seen.remove(userId);t.preferredSeats.remove(userId);t.seats.remove(userId);t.names.remove(userId);t.eligible.remove(userId);advance(t,clock.getAsLong());}}
     private void phase(Table t,String phase,long now,long duration){t.phase=phase;t.started=now;t.deadline=now+duration;}
     private void advance(Table t,long now){
         t.seen.entrySet().removeIf(e->now-e.getValue()>10000);t.seats.keySet().retainAll(t.seen.keySet());t.names.keySet().retainAll(t.seen.keySet());

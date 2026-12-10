@@ -19,6 +19,24 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
   const isNearPortal = (cx, cz) =>
     portals.some((p) => Math.hypot(cx - p.pos[0], cz - p.pos[2]) < 1.8);
 
+  const addMeshBox = (box) => {
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+
+    // 바닥/카펫/천장/간판/외벽 제외
+    if (box.max.y < 0.28 || box.min.y > 1.85) return;
+    if (size.x > roomW * 0.72 || size.z > roomD * 0.72) return;
+    if (size.x < 0.14 || size.z < 0.14) return;
+    if (isNearPortal(center.x, center.z)) return;
+
+    staticBoxes.push({
+      minX: box.min.x,
+      maxX: box.max.x,
+      minZ: box.min.z,
+      maxZ: box.max.z,
+    });
+  };
+
   const visit = (obj) => {
     if (!obj.visible) return;
 
@@ -50,22 +68,20 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
 
     // 2. 절차적 메쉬 처리 (기둥, 바 카운터, 화단, 선베드 등)
     if (obj.isMesh && !walkableSet.has(obj)) {
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-
-      // 바닥/카펫/천장/간판/외벽 제외
-      if (box.max.y < 0.28 || box.min.y > 1.85) return;
-      if (size.x > roomW * 0.72 || size.z > roomD * 0.72) return;
-      if (size.x < 0.14 || size.z < 0.14) return;
-      if (isNearPortal(center.x, center.z)) return;
-
-      staticBoxes.push({
-        minX: box.min.x,
-        maxX: box.max.x,
-        minZ: box.min.z,
-        maxZ: box.max.z,
-      });
+      if (obj.isInstancedMesh) {
+        // 같은 메쉬를 공유해도 각 인스턴스의 충돌 범위는 따로 계산합니다.
+        if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+        const matrix = new THREE.Matrix4();
+        const box = new THREE.Box3();
+        for (let index = 0; index < obj.count; index++) {
+          obj.getMatrixAt(index, matrix);
+          matrix.premultiply(obj.matrixWorld);
+          box.copy(obj.geometry.boundingBox).applyMatrix4(matrix);
+          addMeshBox(box);
+        }
+      } else {
+        addMeshBox(new THREE.Box3().setFromObject(obj));
+      }
       return;
     }
 

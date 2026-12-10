@@ -6,8 +6,8 @@ import { buildEntranceInterior } from './interior.js';
 
 export const entranceRoom = {
   id: 'entrance-room',
-  bannerName: 'AUREUM GRAND CASINO · ENTRANCE',
-  size: { width: 10, height: 6.5, depth: 22 },
+  bannerName: 'AUREUM GRAND CASINO · GRAND ENTRANCE',
+  size: { width: 16, height: 7.5, depth: 30 },
   theme: {
     floorColor: 0x161114,
     wallColor: 0x120e11,
@@ -19,9 +19,10 @@ export const entranceRoom = {
   interactables: entranceInteractables,
   seats: entranceSeats,
   lights: [
-    { type: 'point', color: 0xffddaa, intensity: 70, distance: 20, pos: [0, 4.6, 4.0], castShadow: true },
-    { type: 'point', color: 0xffd58a, intensity: 75, distance: 20, pos: [0, 4.6, -4.5] },
-    { type: 'point', color: 0xfde047, intensity: 45, distance: 14, pos: [0, 3.8, -9.2] },
+    { type: 'point', color: 0xffddaa, intensity: 95, distance: 26, pos: [0, 5.8, 9.0], castShadow: true },
+    { type: 'point', color: 0xffd58a, intensity: 95, distance: 26, pos: [0, 5.8, 0.0] },
+    { type: 'point', color: 0xffd58a, intensity: 90, distance: 24, pos: [0, 5.8, -9.0] },
+    { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [0, 4.5, -13.2] },
   ],
   buildInterior: buildEntranceInterior,
 };

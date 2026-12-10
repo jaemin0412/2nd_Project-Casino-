@@ -1,8 +1,5 @@
 import * as THREE from 'three';
 
-/**
- * 1. 석조 광장 바닥 타일 텍스처
- */
 function createStonePlazaTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -30,13 +27,10 @@ function createStonePlazaTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 9);
+  tex.repeat.set(6, 11);
   return tex;
 }
 
-/**
- * 2. 기둥 사이 대형 세로 현수막 텍스처
- */
 function createVerticalBannerTexture(title, subtitle) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -81,9 +75,39 @@ function createVerticalBannerTexture(title, subtitle) {
   return tex;
 }
 
-/**
- * 3. 밤하늘 천장 텍스처
- */
+function createPhotoWallTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#140c10';
+  ctx.fillRect(0, 0, 1024, 512);
+
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(16, 16, 992, 480);
+
+  // 반복되는 프레스 포토월 로고 패턴
+  ctx.textAlign = 'center';
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = 135 + col * 250 + (row % 2) * 35;
+      const y = 105 + row * 110;
+      ctx.fillStyle = 'rgba(212, 175, 55, 0.85)';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('◆ AUREUM', x, y);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.font = '14px sans-serif';
+      ctx.fillText('GRAND CASINO', x, y + 22);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createNightSkyCeilingTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -97,11 +121,10 @@ function createNightSkyCeilingTexture() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 1024);
 
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 180; i++) {
     ctx.fillStyle = `rgba(255, 250, 230, ${0.25 + Math.random() * 0.65})`;
-    const r = Math.random() * 1.8;
     ctx.beginPath();
-    ctx.arc(Math.random() * 1024, Math.random() * 1024, r, 0, Math.PI * 2);
+    ctx.arc(Math.random() * 1024, Math.random() * 1024, Math.random() * 1.8, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -110,59 +133,122 @@ function createNightSkyCeilingTexture() {
   return tex;
 }
 
-/**
- * 클래식 석조 기둥 + 하단 골드 업라이트 생성 (폭 10m 규격 슬림형)
- */
 function createClassicalColumn(x, z, height, stoneMat, trimMat, glowMat) {
   const col = new THREE.Group();
   col.position.set(x, 0, z);
 
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.45, 0.86), trimMat);
-  plinth.position.y = 0.225;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.5, 1.05), trimMat);
+  plinth.position.y = 0.25;
   col.add(plinth);
 
-  const shaftH = height - 0.85;
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, shaftH, 20), stoneMat);
-  shaft.position.y = 0.45 + shaftH / 2;
+  const shaftH = height - 1.0;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.43, shaftH, 20), stoneMat);
+  shaft.position.y = 0.5 + shaftH / 2;
   shaft.castShadow = true;
   col.add(shaft);
 
-  const capital = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.9), trimMat);
-  capital.position.y = height - 0.22;
+  const capital = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.4, 1.08), trimMat);
+  capital.position.y = height - 0.25;
   col.add(capital);
 
-  const uplight = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.07, 20), glowMat);
-  uplight.position.y = 0.48;
+  const uplight = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.08, 20), glowMat);
+  uplight.position.y = 0.53;
   col.add(uplight);
 
   return col;
 }
 
 /**
- * 입구 벽면 밀착 석재 화단
+ * 야간 파이어 볼(화로) 석조 기둥 (Bloom 후처리와 결합해 따뜻하게 빛남)
  */
-function createStonePlanter(x, z, trimMat) {
-  const planter = new THREE.Group();
-  planter.position.set(x, 0, z);
+function createFireBowlPillar(x, z, stoneMat, trimMat) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
 
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.46, 1.7), trimMat);
-  box.position.y = 0.23;
-  planter.add(box);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.15, 0.75), stoneMat);
+  base.position.y = 0.575;
+  group.add(base);
 
-  const bushMat = new THREE.MeshStandardMaterial({ color: 0x1e462a, roughness: 0.85 });
-  [-0.45, 0, 0.45].forEach((bz) => {
-    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.34, 1), bushMat);
-    bush.position.set(0, 0.58, bz);
-    planter.add(bush);
-  });
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.26, 0.24, 16), trimMat);
+  bowl.position.y = 1.26;
+  group.add(bowl);
 
-  return planter;
+  // 발광 불꽃 코어
+  const flameOuter = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24, 0.46, 12),
+    new THREE.MeshBasicMaterial({ color: 0xff7b29 })
+  );
+  flameOuter.position.y = 1.56;
+  group.add(flameOuter);
+
+  const flameInner = new THREE.Mesh(
+    new THREE.ConeGeometry(0.14, 0.3, 10),
+    new THREE.MeshBasicMaterial({ color: 0xfff3b0 })
+  );
+  flameInner.position.y = 1.52;
+  group.add(flameInner);
+
+  return group;
 }
 
 /**
- * 카지노 입구 통로 / 클래식 외관 리뉴얼 빌드 (10 x 6.5 x 22 기준)
+ * 좌측 레드카펫 프레스 포토월
  */
-export function buildEntranceClassicalDecor(group, size = { width: 10, height: 6.5, depth: 22 }) {
+function createPhotoWall(x, z) {
+  const wall = new THREE.Group();
+  wall.position.set(x, 0, z);
+  wall.rotation.y = Math.PI / 2;
+
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(5.2, 2.8, 0.16),
+    new THREE.MeshStandardMaterial({ map: createPhotoWallTexture(), roughness: 0.45 })
+  );
+  board.position.y = 1.55;
+  wall.add(board);
+
+  // 상단 골드 조명 바
+  const lightBar = new THREE.Mesh(
+    new THREE.BoxGeometry(4.8, 0.08, 0.12),
+    new THREE.MeshBasicMaterial({ color: 0xfff0c2 })
+  );
+  lightBar.position.set(0, 3.05, 0.22);
+  wall.add(lightBar);
+
+  return wall;
+}
+
+/**
+ * 우측 웰컴 체크인 리셉션 데스크
+ */
+function createWelcomeDesk(x, z) {
+  const desk = new THREE.Group();
+  desk.position.set(x, 0, z);
+
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 1.08, 3.4),
+    new THREE.MeshStandardMaterial({ color: 0x1a1518, roughness: 0.35, metalness: 0.25 })
+  );
+  body.position.y = 0.54;
+  desk.add(body);
+
+  const top = new THREE.Mesh(
+    new THREE.BoxGeometry(1.25, 0.09, 3.55),
+    new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.7 })
+  );
+  top.position.y = 1.12;
+  desk.add(top);
+
+  const frontLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.06, 3.2),
+    new THREE.MeshBasicMaterial({ color: 0xffdf9e })
+  );
+  frontLed.position.set(-0.56, 0.16, 0);
+  desk.add(frontLed);
+
+  return desk;
+}
+
+export function buildEntranceClassicalDecor(group, size = { width: 16, height: 7.5, depth: 30 }) {
   const decor = new THREE.Group();
   decor.name = 'entrance-classical-decor';
 
@@ -174,7 +260,7 @@ export function buildEntranceClassicalDecor(group, size = { width: 10, height: 6
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x8f826d, roughness: 0.72, metalness: 0.1 });
   const warmGlowMat = new THREE.MeshBasicMaterial({ color: 0xffdf9e });
 
-  // 1. 석조 광장 바닥 + 중앙 레드카펫 러너
+  // 1. 석조 광장 바닥
   const plazaFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
     new THREE.MeshStandardMaterial({ map: createStonePlazaTexture(), roughness: 0.78 })
@@ -183,24 +269,6 @@ export function buildEntranceClassicalDecor(group, size = { width: 10, height: 6
   plazaFloor.position.y = 0.008;
   plazaFloor.receiveShadow = true;
   decor.add(plazaFloor);
-
-  const runner = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.2, depth - 1.2),
-    new THREE.MeshStandardMaterial({ color: 0x6b111b, roughness: 0.85 })
-  );
-  runner.rotation.x = -Math.PI / 2;
-  runner.position.y = 0.015;
-  decor.add(runner);
-
-  [-1.65, 1.65].forEach((lx) => {
-    const line = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.09, depth - 1.2),
-      new THREE.MeshBasicMaterial({ color: 0xd4af37 })
-    );
-    line.rotation.x = -Math.PI / 2;
-    line.position.set(lx, 0.018, 0);
-    decor.add(line);
-  });
 
   // 2. 밤하늘 천장
   const nightSky = new THREE.Mesh(
@@ -211,59 +279,73 @@ export function buildEntranceClassicalDecor(group, size = { width: 10, height: 6
   nightSky.position.y = height - 0.05;
   decor.add(nightSky);
 
-  // 3. 정면(-Z) 클래식 파사드 (포탈 문 폭 2.7m를 피해서 4대 기둥 배치)
-  const facadeZ = -halfD + 0.75;
-  const colHeight = height - 1.45; // 5.05m
+  // 3. 정면(-Z) 클래식 파사드 (간판과 포탈 문이 가려지지 않게 ±2.9 / ±6.2 배치)
+  const facadeZ = -halfD + 0.85;
+  const colHeight = height - 1.55;
 
-  [-4.35, -2.55, 2.55, 4.35].forEach((cx) => {
+  [-6.2, -2.9, 2.9, 6.2].forEach((cx) => {
     decor.add(createClassicalColumn(cx, facadeZ, colHeight, stoneMat, trimMat, warmGlowMat));
   });
 
-  // 상단 수평 처마(엔타블러처) + 골드 간접조명 띠
-  const entablature = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.4, 0.95), stoneMat);
-  entablature.position.set(0, colHeight + 0.2, facadeZ);
+  const entablature = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.45, 1.1), stoneMat);
+  entablature.position.set(0, colHeight + 0.22, facadeZ);
   decor.add(entablature);
 
-  const facadeLed = new THREE.Mesh(new THREE.BoxGeometry(9.1, 0.07, 0.08), warmGlowMat);
-  facadeLed.position.set(0, colHeight - 0.03, facadeZ + 0.48);
+  const facadeLed = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.08, 0.08), warmGlowMat);
+  facadeLed.position.set(0, colHeight - 0.03, facadeZ + 0.56);
   decor.add(facadeLed);
 
-  // 삼각 박공 지붕(페디먼트) - 천장(6.5m) 아래에 딱 맞게 설계
   const pedShape = new THREE.Shape();
-  pedShape.moveTo(-4.7, 0);
-  pedShape.lineTo(4.7, 0);
-  pedShape.lineTo(0, 0.98);
+  pedShape.moveTo(-7.0, 0);
+  pedShape.lineTo(7.0, 0);
+  pedShape.lineTo(0, 1.05);
   pedShape.closePath();
 
-  const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 0.72, bevelEnabled: false });
-  const pediment = new THREE.Mesh(pedGeo, stoneMat);
-  pediment.position.set(0, colHeight + 0.4, facadeZ - 0.36);
+  const pediment = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(pedShape, { depth: 0.8, bevelEnabled: false }),
+    stoneMat
+  );
+  pediment.position.set(0, colHeight + 0.44, facadeZ - 0.4);
   decor.add(pediment);
 
-  // 좌·우 기둥 사이 세로 현수막 2개 (중앙 포탈 문은 가리지 않음)
-  const banners = [
-    { x: -3.45, title: 'GRAND HALL', sub: '24H OPEN' },
-    { x: 3.45, title: 'VIP LOUNGE', sub: 'PRIVATE' },
-  ];
-  banners.forEach(({ x, title, sub }) => {
+  // 좌·우 세로 현수막
+  [
+    { x: -4.55, title: 'GRAND HALL', sub: '24H OPEN' },
+    { x: 4.55, title: 'VIP LOUNGE', sub: 'PRIVATE' },
+  ].forEach(({ x, title, sub }) => {
     const banner = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.05, 2.45),
+      new THREE.PlaneGeometry(1.55, 2.9),
       new THREE.MeshBasicMaterial({ map: createVerticalBannerTexture(title, sub), side: THREE.DoubleSide })
     );
-    banner.position.set(x, 3.05, facadeZ + 0.1);
+    banner.position.set(x, 3.4, facadeZ + 0.12);
     decor.add(banner);
   });
 
-  // 4. 좌·우 통로 열주 기둥 (벽면 밀착 x: ±4.35)
-  [-6.5, 0, 6.5].forEach((z) => {
-    decor.add(createClassicalColumn(-halfW + 0.65, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
-    decor.add(createClassicalColumn(halfW - 0.65, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
+  // 4. 좌·우 통로 열주 기둥
+  [-9.0, -3.0, 3.0, 9.0].forEach((z) => {
+    decor.add(createClassicalColumn(-halfW + 0.75, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
+    decor.add(createClassicalColumn(halfW - 0.75, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
   });
 
-  // 기둥 사이 석재 화단 (통로 중앙을 방해하지 않게 벽면 배치)
-  [-3.25, 3.25].forEach((z) => {
-    decor.add(createStonePlanter(-halfW + 0.72, z, trimMat));
-    decor.add(createStonePlanter(halfW - 0.72, z, trimMat));
+  // 5. 화로(파이어 볼) 석조 기둥 6기 (레드카펫 양옆 야간 연출)
+  [10.5, 2.5, -5.5].forEach((z) => {
+    decor.add(createFireBowlPillar(-3.2, z, stoneMat, trimMat));
+    decor.add(createFireBowlPillar(3.2, z, stoneMat, trimMat));
+  });
+
+  // 6. 좌측 레드카펫 포토월 & 우측 웰컴 체크인 데스크
+  decor.add(createPhotoWall(-halfW + 0.35, -1.5));
+  decor.add(createWelcomeDesk(5.4, -1.5));
+
+  // 7. 발렛파킹 존 골드 바닥 테두리 (초입 좌·우 차량 구역)
+  [-5.5, 5.5].forEach((vx) => {
+    const valetPad = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.6, 5.2),
+      new THREE.MeshStandardMaterial({ color: 0x18161a, roughness: 0.4, metalness: 0.3 })
+    );
+    valetPad.rotation.x = -Math.PI / 2;
+    valetPad.position.set(vx, 0.014, 7.6);
+    decor.add(valetPad);
   });
 
   group.add(decor);

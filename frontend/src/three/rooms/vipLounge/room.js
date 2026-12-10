@@ -3,6 +3,7 @@ import { vipLoungeMovement } from './movement.js';
 import { vipLoungeSeats } from './seats.js';
 import { vipLoungeInteractables } from './interactions.js';
 import { buildVipLoungeInterior } from './interior.js';
+import { createVipStageRuntime } from './stageEffects.js';
 
 export const vipLoungeRoom = {
   id: 'vip-lounge-room',
@@ -35,4 +36,5 @@ export const vipLoungeRoom = {
     { type: 'point', color: 0xfff3d6, intensity: 70, distance: 20, pos: [8.8, 5.8, 8.8] },
   ],
   buildInterior: buildVipLoungeInterior,
+  createRuntime: createVipStageRuntime,
 };

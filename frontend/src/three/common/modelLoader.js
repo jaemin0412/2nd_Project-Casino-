@@ -99,6 +99,12 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
     const instance = skinned ? cloneSkeleton(baseModel) : baseModel.clone();
     // 방 해제 시 캐시된 공유 지오메트리/재질이 dispose되지 않도록 표시
     instance.userData.isCachedModel = true;
+
+    // NPC 모델 표시 (동적 원형 충돌 판정용)
+    if (cfg.anim || /웨이터|여직원|바텐더|레이싱모델|가수|피아노/.test(cfg.file)) {
+      instance.userData.isNpc = true;
+    }
+    
     instance.rotation.y = cfg.rotY || 0;
 
     instance.updateMatrixWorld(true);

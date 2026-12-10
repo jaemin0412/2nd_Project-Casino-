@@ -5,6 +5,7 @@ import { buildVipLoungePortals } from './portals.js';
 import { buildVipLoungeStage } from './stage.js';
 import { buildVipRankingScreen } from './rankingScreen.js';
 import { buildVipWindowView } from './windowView.js';
+import { buildCarShowcase } from './carShowcase.js';
 
 // 다크 대리석 타일 바닥 생성
 function buildDarkMarbleFloor(group) {
@@ -78,4 +79,5 @@ export function buildVipLoungeInterior(group) {
   buildVipLoungeStage(group);
   buildVipRankingScreen(group);
   buildVipWindowView(group);
+  buildCarShowcase(group, [10.4, 0, 8.8]);
 }

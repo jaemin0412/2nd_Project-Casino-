@@ -58,7 +58,13 @@ export function attachNpcMotion(modelGroup, animConfig) {
         // 걸을 때 자연스러운 상하 바운스
         modelGroup.position.y = baseY + Math.abs(Math.sin(now * 6.5 + phase)) * 0.045;
       }
+    } else if (animConfig.type === 'spin') {
+      // 전시용 차량 등 턴테이블 천천히 회전
+      const speed = animConfig.speed ?? 0.28;
+      modelGroup.rotation.y += speed * dt;
     }
+
+    
   };
 }
 

@@ -50,8 +50,9 @@ export const vipLoungeModels = [
   vipLoungeFurnitureModels.swing4,
 
   // 7. 우측 전방 전시용차 & 레이싱 모델
-  vipLoungeFurnitureModels.item17,
-  vipLoungeStaffModels.racingModel,
+  { ...vipLoungeFurnitureModels.item17, snapBottomY: 0.16, anim: { type: 'spin', speed: 0.25 } },
+  vipLoungeStaffModels.racingModel, 
+  
 
   // 8. 출구 포탈 양옆 대형 조각상 2개
   vipLoungeFurnitureModels.statueLeft,

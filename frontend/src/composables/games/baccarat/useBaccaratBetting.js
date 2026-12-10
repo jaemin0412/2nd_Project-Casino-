@@ -22,7 +22,7 @@ export function useBaccaratBetting(props,emit){
   function toggleMute(){isMuted.value=sound.toggleMute();}
   watch(()=>props.playing,(now,was)=>{if(was&&!now)nextPlacementStartsRound=true;});
   watch([activeChip,betAmount,selectedOption],()=>emit('change',{unit:activeChip.value,amount:betAmount.value,option:selectedOption.value}),{immediate:true});
-  function key(e){if(['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)||e.target?.isContentEditable)return;if(e.code==='Escape')emit('stand-up');if(e.code==='Space'){e.preventDefault();submitPlay();}if(e.code==='KeyR')resetBet();}
+  function key(e){if(document.querySelector('dialog[open]')||e.defaultPrevented)return;if(['INPUT','TEXTAREA','SELECT'].includes(e.target?.tagName)||e.target?.isContentEditable)return;if(e.code==='Escape')emit('stand-up');if(e.code==='Space'){e.preventDefault();submitPlay();}if(e.code==='KeyR')resetBet();}
   onMounted(()=>window.addEventListener('keydown',key));onBeforeUnmount(()=>window.removeEventListener('keydown',key));
   return {activeChip,betAmount,selectedOption,isMuted,baccaratRoadmap,CHIP_DENOMS,canPlay,setChip,placeChip,submitPlay,resetBet,toggleMute};
 }

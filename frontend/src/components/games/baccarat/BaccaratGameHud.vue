@@ -8,18 +8,17 @@
     </div>
     <div class="exit-panel"><button @click="toggleMute">{{isMuted?'사운드 켜기':'음소거'}}</button><button @click="$emit('stand-up')">방으로 돌아가기</button></div>
   </section>
-  <aside v-if="lastResult && tableState?.phase === 'RESULT'" class="baccarat-result result-overlay" aria-live="polite">
-    <strong>{{lastResult.headline}}</strong><span>PLAYER {{lastResult.parsed?.playerScore}} · BANKER {{lastResult.parsed?.bankerScore}}</span>
-  </aside>
+  <BaccaratRoundResult v-if="tableState?.phase==='RESULT' && tableState.result" :key="tableState.roundId" :state="tableState" :personal="lastResult"/>
 </template>
 <script setup>
 import { useBaccaratBetting } from '../../../composables/games/baccarat/useBaccaratBetting.js';
+import BaccaratRoundResult from './BaccaratRoundResult.vue';
 import BaccaratRoadmap from './BaccaratRoadmap.vue';
 const props=defineProps({gameCode:{type:String,default:'BACCARAT'},playing:Boolean,tableState:Object,lastResult:Object,recentRounds:{type:Array,default:()=>[]},room:Object});
 const emit=defineEmits(['play','stand-up','change']);
 const state=useBaccaratBetting(props,emit);
 const {activeChip,betAmount,selectedOption,CHIP_DENOMS,setChip,placeChip,submitPlay,toggleMute,isMuted,canPlay}=state;
-defineExpose({placeChip});
+defineExpose({placeChip,setChip});
 </script>
 <style scoped>
 .baccarat-result{position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:39;display:grid;gap:5px;text-align:center;padding:12px 22px;border:1px solid #bfa36a88;border-radius:10px;background:#14231de8;color:#ead7a8;pointer-events:none;max-width:55vw;box-shadow:0 8px 22px #0005}.baccarat-result strong{font-size:14px}.baccarat-result span{font-size:12px;color:#c3cec2}

@@ -1,3 +1,4 @@
+import { createBaccaratIdle } from './idle.js';
 import { baccaratModels } from './models.js';
 import { baccaratMovement } from './movement.js';
 import { baccaratSeats } from './seats.js';
@@ -9,9 +10,9 @@ export const baccaratRoom = {
   bannerName: 'BACCARAT ROOM · 바카라 전용실',
   size: { width: 16, height: 6.5, depth: 16 },
   theme: {
-    floorColor: 0x14241e,
-    wallColor: 0x18231f,
-    ceilingColor: 0x101714,
+    floorColor: 0x151319,
+    wallColor: 0x17151c,
+    ceilingColor: 0x101016,
     accentColor: 0xc4ae7c,
   },
   ...baccaratMovement,
@@ -23,4 +24,5 @@ export const baccaratRoom = {
     { type: 'point', color: 0xb8cbbc, intensity: 38, distance: 16, pos: [0, 4.2, 4.0] },
   ],
   buildInterior: buildBaccaratInterior,
+  createRuntime: createBaccaratIdle,
 };

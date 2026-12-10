@@ -46,7 +46,10 @@ async function handleSelectTable(gameCode) {
   try {
     let room;
     if(gameCode==='BACCARAT'){
-      const response=await api.post('/baccarat/join',{});room=response.data.data;
+      const seatId=sceneRef.value?.captureView?.()?.seatId||'';
+      const match=/^baccarat-player-([0-9]+)$/.exec(seatId);
+      const preferredSeat=match?Number(match[1]):5;
+      const response=await api.post('/baccarat/join',{preferredSeat});room=response.data.data;
     }else{
     const listRes = await api.get('/rooms', { params: { gameCode, status: 'OPEN' } });
     room = (listRes.data.data || []).find((r) => !r.isPrivate);

@@ -1,6 +1,8 @@
+import {baccaratLoungeSeats} from './lounge.js';
 import { baccaratSeatLayout } from './layout.js';
 
 export const baccaratSeats = [
+  ...baccaratLoungeSeats,
   ...baccaratSeatLayout.map((seat, i) => ({
     id: seat.id, type: 'seat', name: '바카라 좌석 ' + (i + 1),
     pos: seat.pos, sitPos: [seat.pos[0], 1.45, seat.pos[2]],

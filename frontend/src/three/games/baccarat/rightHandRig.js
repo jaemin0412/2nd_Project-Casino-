@@ -1,3 +1,4 @@
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // Existing right-hand rig and MediaPipe retargeter from the hand-control study.
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -13,7 +14,7 @@ function palmFrame(world){
 export class RightRig {
  palmOrientation(world){return palmFrame(world)?.q||null;}
  async load(scene){
-  const gltf=await new GLTFLoader().loadAsync('/models/right_hand_rigged.glb');this.root=gltf.scene;this.root.name='Player_RightHand_Only';scene.add(this.root);this.bones=NAMES.map(n=>this.root.getObjectByName(n+'_R'));this.root.updateMatrixWorld(true);this.rest=this.bones.map(b=>b.quaternion.clone());this.wristRest=this.bones[0].getWorldQuaternion(Q());this.forearmRest=[];
+  const gltf=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/models/right_hand_rigged.glb');this.root=gltf.scene;this.root.name='Player_RightHand_Only';scene.add(this.root);this.bones=NAMES.map(n=>this.root.getObjectByName(n+'_R'));this.root.updateMatrixWorld(true);this.rest=this.bones.map(b=>b.quaternion.clone());this.wristRest=this.bones[0].getWorldQuaternion(Q());this.forearmRest=[];
   this.root.traverse(o=>{if(o.isSkinnedMesh){const source=o.material;o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;o.material=new T.MeshLambertMaterial({map:source.map,color:source.color});source.dispose();}});
   // The source forearm ends at a cut mesh. A sleeve continues it below the camera.
   const forearm=this.root.getObjectByName('forearm_R');

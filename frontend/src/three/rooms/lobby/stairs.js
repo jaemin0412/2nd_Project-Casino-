@@ -7,8 +7,8 @@ export function buildLobbyStairs(group, walkableMeshes) {
     const stairWidth = 3.0;
     const stepDepth = 0.5;
     const stepHeight = 0.22;
-    const startX = 10.4;
-    const startZ = 3.4;
+    const startX = 11.5;
+    const startZ = 5.0;
 
     const marbleMat = new THREE.MeshStandardMaterial({ color: 0x1e1820, roughness: 0.4, metalness: 0.2 });
     const carpetMat = new THREE.MeshStandardMaterial({ color: 0x6b111b, roughness: 0.85 });
@@ -36,10 +36,10 @@ export function buildLobbyStairs(group, walkableMeshes) {
     const topZ = startZ + stepCount * stepDepth;
     const topH = stepCount * stepHeight;
     const darkPortalWall = new THREE.Mesh(
-      new THREE.PlaneGeometry(stairWidth + 0.4, 3.6),
+      new THREE.PlaneGeometry(stairWidth + 0.1, 3.6),
       new THREE.MeshBasicMaterial({ color: 0x050508 })
     );
-    darkPortalWall.position.set(startX, topH + 1.4, topZ + 0.05);
+    darkPortalWall.position.set(startX, topH + 1.8, topZ - 0.05);
     darkPortalWall.rotation.y = Math.PI;
     stairGroup.add(darkPortalWall);
 
@@ -67,5 +67,19 @@ export function buildLobbyStairs(group, walkableMeshes) {
     stairGroup.add(rampMesh);
     if (walkableMeshes) walkableMeshes.push(rampMesh);
 
+    // 계단 좌측 면 충돌 차단벽 (바닥에서 측면 진입 방지 + 계단 위 난간 추락 방지)
+    const sideCollider = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, topH + 1.2, totalLen - 0.2),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    sideCollider.position.set(
+      startX - stairWidth / 2 - 0.04,
+      (topH + 1.2) / 2,
+      startZ + totalLen / 2 + 0.1
+    );
+    sideCollider.userData.forceCollider = true;
+    stairGroup.add(sideCollider);
+
     group.add(stairGroup);
+
 }

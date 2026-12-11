@@ -123,7 +123,29 @@ const THIRD_PERSON_HEIGHT_OFFSET = 0.65;
 
 let velocityY = 0;
 let isGrounded = true;
-const moveState = { forward: false, backward: false, left: false, right: false };
+
+const WALK_SPEED = 3.4;   // 기본 걷기 속도 (기존 7.2에서 하향)
+const RUN_SPEED = 6.5;    // Shift 달리기 속도
+const SEAT_AVATAR_EYE_OFFSET = 1.48; // sitPos[1] 기준 착석 아바타 발 높이 보정값
+const STAIR_SPEED = 2.6; // 계단 오를 때 발 디딤과 속도를 맞추기 위한 속도
+let lastGroundY = 0;
+let climbHoldTimer = 0;
+
+const moveState = {
+  forward: false,
+  backward: false,
+  left: false,
+  right: false,
+  sprint: false,
+};
+
+const resetMoveState = () => {
+  moveState.forward = false;
+  moveState.backward = false;
+  moveState.left = false;
+  moveState.right = false;
+  moveState.sprint = false;
+};
 const raycaster = new THREE.Raycaster();
 const downDir = new THREE.Vector3(0, -1, 0);
 const camDir = new THREE.Vector3();
@@ -133,13 +155,6 @@ const seatTargetPos = new THREE.Vector3();
 const playerEyePos = new THREE.Vector3();
 const feetPosVec = new THREE.Vector3();
 const desiredCamPos = new THREE.Vector3();
-
-const resetMoveState = () => {
-  moveState.forward = false;
-  moveState.backward = false;
-  moveState.left = false;
-  moveState.right = false;
-};
 
 const getCameraYaw = () => {
   if (!camera) return 0;
@@ -335,7 +350,7 @@ const sitOnSeat = (zone) => {
     const dx = zone.lookAt[0] - zone.sitPos[0];
     const dz = zone.lookAt[2] - zone.sitPos[2];
     if (Math.hypot(dx, dz) > 0.001) {
-      seatYaw.value = Math.atan2(-dx, -dz) + Math.PI;
+      seatYaw.value = Math.atan2(-dx, -dz); // + Math.PI 제거
     } else {
       seatYaw.value = getCameraYaw();
     }
@@ -430,7 +445,7 @@ const onKeyDown = (e) => {
     }
     return;
   }
-
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') moveState.sprint = true;
   if (e.code === 'KeyW') moveState.forward = true;
   if (e.code === 'KeyS') moveState.backward = true;
   if (e.code === 'KeyA') moveState.left = true;
@@ -438,6 +453,14 @@ const onKeyDown = (e) => {
   if (e.code === 'Space' && !e.repeat && isGrounded && controls?.isLocked) {
     velocityY = JUMP_FORCE;
     isGrounded = false;
+  }
+
+  // onKeyDown 내부 (seatedZone 체크 아래)
+  if (e.code === 'KeyF' && !e.repeat && controls?.isLocked) {
+    playerAvatar?.triggerAction('punch', 1.15);
+  }
+  if (e.code === 'KeyG' && !e.repeat && controls?.isLocked) {
+    playerAvatar?.triggerAction('kick', 1.1);
   }
   if (e.code === 'KeyE' && !e.repeat && nearbyZone.value) {
     handleInteract(nearbyZone.value);
@@ -449,6 +472,7 @@ const onKeyUp = (e) => {
   if (e.code === 'KeyS') moveState.backward = false;
   if (e.code === 'KeyA') moveState.left = false;
   if (e.code === 'KeyD') moveState.right = false;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') moveState.sprint = false;
 };
 
 const handleResize = () => {
@@ -528,7 +552,8 @@ onMounted(() => {
     animationId = requestAnimationFrame(animate);
     const delta = Math.min(clock.getDelta(), 0.05);
     let isMoving = false;
-
+    let isRunning = false;
+    let isClimbingStairs = false;
     const isSeatedNow = Boolean(seatedZone.value);
 
     if (isSeatedNow) {
@@ -537,15 +562,19 @@ onMounted(() => {
         camera.position.copy(playerEyePos);
       }
     } else if (!isOverlayOpen.value && currentRoom) {
-      // 1. 수평 이동 (포인터 락 상태일 때만 WASD 반영)
       if (controls.isLocked) {
         const moveZ = Number(moveState.forward) - Number(moveState.backward);
         const moveX = Number(moveState.right) - Number(moveState.left);
         isMoving = moveZ !== 0 || moveX !== 0;
+        isRunning = isMoving && moveState.sprint && isGrounded;
+        const isOnClimbNow = climbHoldTimer > 0 && isMoving;
+        const moveSpeed = isOnClimbNow
+          ? (isRunning ? STAIR_SPEED * 1.35 : STAIR_SPEED)
+          : (isRunning ? RUN_SPEED : WALK_SPEED);
 
         if (!isThirdPerson) {
-          controls.moveForward(moveZ * MOVE_SPEED * delta);
-          controls.moveRight(moveX * MOVE_SPEED * delta);
+          controls.moveForward(moveZ * moveSpeed * delta);
+          controls.moveRight(moveX * moveSpeed * delta);
           playerEyePos.x = camera.position.x;
           playerEyePos.z = camera.position.z;
         } else if (isMoving) {
@@ -555,8 +584,8 @@ onMounted(() => {
             camDir.normalize();
             const rightX = -camDir.z;
             const rightZ = camDir.x;
-            playerEyePos.x += (camDir.x * moveZ + rightX * moveX) * MOVE_SPEED * delta;
-            playerEyePos.z += (camDir.z * moveZ + rightZ * moveX) * MOVE_SPEED * delta;
+            playerEyePos.x += (camDir.x * moveZ + rightX * moveX) * moveSpeed * delta;
+            playerEyePos.z += (camDir.z * moveZ + rightZ * moveX) * moveSpeed * delta;
           }
         }
       }
@@ -601,6 +630,16 @@ onMounted(() => {
       } else {
         isGrounded = false;
       }
+      const groundDiff = groundY - lastGroundY;
+      if (isMoving && isGrounded && groundDiff > 0.015) {
+        climbHoldTimer = 0.32;
+      } else if (isMoving && isGrounded && groundY > 0.15 && groundDiff >= -0.005) {
+        climbHoldTimer = Math.max(0, climbHoldTimer - delta);
+      } else {
+        climbHoldTimer = 0;
+      }
+      lastGroundY = groundY;
+      isClimbingStairs = isMoving && isGrounded && climbHoldTimer > 0;
 
       // 4. 1인칭 시점일 때 보정된 위치(X, Y, Z)를 카메라에 반영
       if (!isThirdPerson) {
@@ -610,17 +649,21 @@ onMounted(() => {
 
     // 5. 아바타 위치·모션 동기화 (중복 블록 제거 후 1회만 실행)
     const yaw = isSeatedNow ? seatYaw.value : getCameraYaw();
-    const seatBaseY = seatedZone.value?.pos?.[1] ?? 0;
+    const sitEyeY = seatedZone.value?.sitPos?.[1] ?? 1.15;
+    // 소파(1.15), 흔들의자(1.2), 바 스툴(1.35) 높이에 맞춰 자동으로 착석 높이 계산
     const feetYPos = isSeatedNow
-      ? seatBaseY + 0.20
+      ? sitEyeY - SEAT_AVATAR_EYE_OFFSET
       : Math.max(0, playerEyePos.y - EYE_HEIGHT);
 
     feetPosVec.set(playerEyePos.x, feetYPos, playerEyePos.z);
     playerAvatar?.syncTransform(feetPosVec, yaw);
     playerAvatar?.update(delta, {
       isMoving,
+      isRunning,
       isSeated: isSeatedNow,
       isJumping: !isGrounded,
+      isClimbingStairs,
+      climbTimeScale: isRunning ? 1.35 : 1.0,
     });
 
     if (isThirdPerson && currentRoom) {

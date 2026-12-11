@@ -24,7 +24,7 @@ export const lobbyRoom = {
     { type: 'point', color: 0xc084fc, intensity: 45, distance: 18, pos: [-10.0, 3.8, -1.0] },
     { type: 'point', color: 0x34d399, intensity: 40, distance: 16, pos: [0, 3.8, -10.0] },
     { type: 'point', color: 0x60a5fa, intensity: 45, distance: 18, pos: [10.0, 3.8, -1.0] },
-    { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [10.4, 4.6, 7.2] },
+    { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [11.5, 4.6, 8.8] },
   ],
   buildInterior: buildLobbyInterior,
 };

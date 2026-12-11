@@ -33,5 +33,5 @@ export function buildLobbyInterior(group, walkableMeshes) {
     
 
     // === 남쪽 벽 (입구 통로 복귀 문) ===
-    buildLobbyLuxuryDecor(group, { width: 32, height: 8.5, depth: 28 });
+    buildLobbyLuxuryDecor(group, { width: 26, height: 8.2, depth: 26 });
   }

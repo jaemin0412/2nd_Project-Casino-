@@ -15,6 +15,8 @@ export class MenuGesture {
       nextRepeat: 0,
       lastSeen: 0,
       context: null,
+      navLatched: false,
+      quietSince: 0,
       suppressed: false,
       blockedUntil: 0,
     });
@@ -60,27 +62,42 @@ export class MenuGesture {
       this.fired = false;
       this.nextRepeat = now + 2000;
       this.anchor = this.filtered = null;
+      this.navLatched = false;
+      this.quietSince = 0;
     }
     if (this.pose !== 'fist' && candidate !== 'fist') this.suppressed = false;
     if (this.pose === 'index' && candidate === 'index') {
       const p = points[8];
+      const previousX = this.filtered?.x;
       if (!this.filtered) this.filtered = { x: p.x, y: p.y };
       else {
-        this.filtered.x += (p.x - this.filtered.x) * 0.65;
-        this.filtered.y += (p.y - this.filtered.y) * 0.65;
+        this.filtered.x += (p.x - this.filtered.x) * 0.5;
+        this.filtered.y += (p.y - this.filtered.y) * 0.5;
       }
       if (!this.anchor) {
         this.anchor = { ...this.filtered };
+        return { pose: this.pose };
+      }
+      if (this.navLatched) {
+        if (Math.abs(this.filtered.x - (previousX ?? this.filtered.x)) < 0.004) {
+          this.quietSince ||= now;
+        } else this.quietSince = 0;
+        if (this.quietSince && now - this.quietSince >= 180 && now >= this.blockedUntil) {
+          this.navLatched = false;
+          this.anchor = { ...this.filtered };
+        }
         return { pose: this.pose };
       }
       if (now < this.blockedUntil) return { pose: this.pose };
       const dx = this.filtered.x - this.anchor.x,
         dy = this.filtered.y - this.anchor.y;
       const palm = d(points[5], points[17]),
-        threshold = Math.max(0.018, Math.min(0.035, palm * 0.12));
+        threshold = Math.max(0.03, Math.min(0.055, palm * 0.2));
       if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 1.1) {
         this.anchor = { ...this.filtered };
-        this.blockedUntil = now + 280;
+        this.navLatched = true;
+        this.quietSince = 0;
+        this.blockedUntil = now + 350;
         return { move: dx < 0 ? 1 : -1, pose: this.pose };
       }
       if (dy > 0.115 && dy > Math.abs(dx) * 1.4) {

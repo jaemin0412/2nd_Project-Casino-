@@ -335,6 +335,12 @@ export function createPlayerAvatarController({ scene }) {
     activeAction = nextAction;
     activeState = nextName;
 
+    Object.values(actions).forEach((act) => {
+      if (act && act !== nextAction && act !== prevAction && act.isRunning()) {
+        act.stop();
+      }
+    });
+
     nextAction.enabled = true;
     nextAction.paused = false;
     nextAction.reset();
@@ -546,6 +552,14 @@ export function createPlayerAvatarController({ scene }) {
       const baseHip = hipBone && restPose.get(hipBone);
       if (hipBone && baseHip) {
         hipBone.position.copy(baseHip.position);
+      }
+    }
+
+    if (!isSeated && actions.sit?.isRunning()) {
+      actions.sit.stop();
+      if (activeAction === actions.sit) {
+        activeAction = null;
+        activeState = null;
       }
     }
 

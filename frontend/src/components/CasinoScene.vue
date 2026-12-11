@@ -369,8 +369,8 @@ const sitOnSeat = (zone) => {
 const standUpFromSeat = () => {
   if (!seatedZone.value || !camera) return;
   playerEyePos.copy(savedStandPos);
-  velocityY = -2;
-  isGrounded = false;
+  velocityY = 0;      // 기존 -2 -> 0
+  isGrounded = true;  // 기존 false -> true
   seatedZone.value = null;
   if (!isThirdPerson) {
     camera.position.copy(savedStandPos);

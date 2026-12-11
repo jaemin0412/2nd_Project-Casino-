@@ -1,4 +1,11 @@
-// Existing blackjack staff model settings. Coordinates and values are unchanged.
 export const blackjackStaffModels = {
-  staff1: { file: '서있는 남자 웨이터.glb', pos: [5.6, 0, 3.2], rotY: -0.9, targetHeight: 1.75, snapBottomY: 0 },
+  staff1: {
+    file: '노트든 서있는 여직원.glb',
+    pos: [7.8, 0, 6.7],
+    rotY: 0,
+    targetHeight: 1.73,
+    snapBottomY: 0,
+    noCastShadow: true,
+    anim: { type: 'idle' },
+  },
 };

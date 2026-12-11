@@ -1,12 +1,11 @@
-import { addPortalDoor } from '../../common/roomHelpers';
-
+import { addPortalDoor } from '../../common/roomHelpers.js';
 export function buildBlackjackPortals(group) {
-addPortalDoor(group, {
-      pos: [0, 0, 7.82],
-      rotY: Math.PI,
-      title: 'EXIT TO LOBBY',
-      subtitle: '메인 로비로 이동',
-      accentColor: '#f5d78e',
-      accentHex: 0xd4af37,
-    });
+  addPortalDoor(group, {
+    pos: [0, 0, 11.82],
+    rotY: Math.PI,
+    title: 'AUREUM · MAIN LOBBY',
+    subtitle: '메인 로비로 돌아가기',
+    accentColor: '#dcc18a',
+    accentHex: 0xc6a46a,
+  });
 }

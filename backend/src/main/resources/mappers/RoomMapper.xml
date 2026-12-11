@@ -125,4 +125,8 @@
           AND is_active = 1
     </update>
 
+    <update id="updateActiveSeat">
+        UPDATE room_participants SET seat_no = #{seatNo}
+        WHERE room_id = #{roomId} AND user_id = #{userId} AND is_active = 1
+    </update>
 </mapper>

@@ -49,7 +49,7 @@ import { ROOMS, DEFAULT_ROOM_ID } from '../three/rooms';
 import { buildRoomShell, disposeRoomGroup } from '../three/common/roomHelpers';
 import { loadRoomModels, clearRoomModelCache } from '../three/common/modelLoader';
 import { collectRoomNpcs, updateRoomNpcs } from '../three/common/npcMotion.js';
-import { collectRoomColliders, resolvePlayerCollision } from '../three/common/collision.js';
+import { collectRoomColliders, resolvePlayerMotion } from '../three/common/collision.js';
 import { createPostProcessing, enhanceRoomGraphics } from '../three/common/graphicsEnhance.js';
 import { useCasinoHud } from '../composables/useCasinoHud.js';
 import CasinoHudOverlay from './CasinoHudOverlay.vue';
@@ -396,7 +396,7 @@ const handleInteract = (zone) => {
   } else if (zone.type === 'doorman') {
     showHudNotice('🎩 도어맨: "AUREUM에 오신 것을 환영합니다! 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요."');
   } else if (zone.type === 'reception') {
-    showHudNotice('🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."');
+    showHudNotice(zone.message || '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."');
   } else if (zone.type === 'display-car') {
     const specs = [
       'AUREUM EDITION HYPERCAR — V12 6.5L 자연흡기 / 780마력 🏎️',
@@ -537,6 +537,7 @@ onMounted(() => {
         camera.position.copy(playerEyePos);
       }
     } else if (!isOverlayOpen.value && currentRoom) {
+      const movementStart=playerEyePos.clone();
       // 1. 수평 이동 (포인터 락 상태일 때만 WASD 반영)
       if (controls.isLocked) {
         const moveZ = Number(moveState.forward) - Number(moveState.backward);
@@ -562,7 +563,7 @@ onMounted(() => {
       }
 
       // 2. 가구·기둥·NPC 충돌 해소 및 방 외벽 제한
-      resolvePlayerCollision(playerEyePos, roomColliders);
+      resolvePlayerMotion(playerEyePos, movementStart, roomColliders, currentRoom.size);
 
       const wallMargin = 0.6;
       const halfW = currentRoom.size.width / 2 - wallMargin;

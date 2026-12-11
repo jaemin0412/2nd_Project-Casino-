@@ -1,0 +1,111 @@
+/** Low-travel commands. Handedness score is not tracking confidence. */
+export class MenuGesture {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    Object.assign(this, {
+      pose: 'none',
+      candidate: 'none',
+      candidateSince: 0,
+      since: 0,
+      anchor: null,
+      filtered: null,
+      fired: false,
+      nextRepeat: 0,
+      lastSeen: 0,
+      context: null,
+      suppressed: false,
+      blockedUntil: 0,
+    });
+  }
+  block() {
+    this.reset();
+    this.suppressed = true;
+  }
+  update({ points, now, context, repeatable = false, confidence = 1, aspect = 4 / 3 }) {
+    if (context !== this.context) {
+      const held = this.suppressed || this.pose === 'fist';
+      this.reset();
+      this.context = context;
+      this.suppressed = held;
+      this.blockedUntil = now + 200;
+    }
+    if (
+      !points ||
+      points.length !== 21 ||
+      confidence < 0.3 ||
+      points.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))
+    ) {
+      if (now - this.lastSeen > 500) {
+        this.suppressed = true;
+        this.anchor = this.filtered = null;
+      }
+      return {};
+    }
+    this.lastSeen = now;
+    const d = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+    const ext = [5, 9, 13, 17].map(
+      (i) => d(points[i + 3], points[0]) > d(points[i + 1], points[0]) * 1.07,
+    );
+    const closed = ext.filter((v) => !v).length;
+    const candidate = closed >= 3 && !ext[0] ? 'fist' : ext[0] ? 'index' : 'open';
+    if (candidate !== this.candidate) {
+      this.candidate = candidate;
+      this.candidateSince = now;
+    }
+    if (candidate !== this.pose && now - this.candidateSince >= 80) {
+      this.pose = candidate;
+      this.since = now;
+      this.fired = false;
+      this.nextRepeat = now + 2000;
+      this.anchor = this.filtered = null;
+    }
+    if (this.pose !== 'fist' && candidate !== 'fist') this.suppressed = false;
+    if (this.pose === 'index' && candidate === 'index') {
+      const p = points[8];
+      if (!this.filtered) this.filtered = { x: p.x, y: p.y };
+      else {
+        this.filtered.x += (p.x - this.filtered.x) * 0.65;
+        this.filtered.y += (p.y - this.filtered.y) * 0.65;
+      }
+      if (!this.anchor) {
+        this.anchor = { ...this.filtered };
+        return { pose: this.pose };
+      }
+      if (now < this.blockedUntil) return { pose: this.pose };
+      const dx = this.filtered.x - this.anchor.x,
+        dy = this.filtered.y - this.anchor.y;
+      const palm = d(points[5], points[17]),
+        threshold = Math.max(0.018, Math.min(0.035, palm * 0.12));
+      if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 1.1) {
+        this.anchor = { ...this.filtered };
+        this.blockedUntil = now + 280;
+        return { move: dx < 0 ? 1 : -1, pose: this.pose };
+      }
+      if (dy > 0.115 && dy > Math.abs(dx) * 1.4) {
+        this.anchor = { ...this.filtered };
+        this.blockedUntil = now + 500;
+        return { undo: true, pose: this.pose };
+      }
+    }
+    if (
+      this.pose === 'fist' &&
+      candidate === 'fist' &&
+      !this.suppressed &&
+      now >= this.blockedUntil
+    ) {
+      if (!this.fired && now - this.since >= 180) {
+        this.fired = true;
+        this.blockedUntil = now + 200;
+        return { select: true, pose: this.pose };
+      }
+      if (this.fired && repeatable && now >= this.nextRepeat) {
+        this.nextRepeat = now + 300;
+        this.blockedUntil = now + 200;
+        return { select: true, repeat: true, pose: this.pose };
+      }
+    }
+    return { pose: this.pose };
+  }
+}

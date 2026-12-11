@@ -20,3 +20,8 @@ INSERT IGNORE INTO items (item_code, item_name, slot_type, required_vip_level, p
 ('GLOVE_VELVET',    'Black Velvet Gloves', 'HAND_SKIN', 2, 25000,  '/assets/3d/hands/velvet_glove.glb'),
 ('WATCH_AUREUM',    'Aureum Gold Watch',   'WATCH',     4, 200000, '/assets/3d/accessories/gold_watch.glb'),
 ('RING_DIAMOND',    'High Roller Signet',  'RING',      5, 500000, '/assets/3d/accessories/diamond_ring.glb');
+
+-- Shared blackjack table registration (idempotent).
+INSERT IGNORE INTO games (game_code, game_name, default_min_bet, default_max_bet, max_seats, rules_config)
+VALUES ('BLACKJACK', 'Aureum Blackjack', 100, 100000, 6,
+ '{"decks":6,"bettingSeconds":25,"turnSeconds":15,"resultSeconds":8,"dealerStandsSoft17":true,"blackjackPayout":1.5,"maxHands":2,"doubleAfterSplit":true}');

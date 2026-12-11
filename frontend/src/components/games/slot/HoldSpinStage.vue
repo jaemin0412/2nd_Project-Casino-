@@ -2,6 +2,7 @@
   <MultilineSlotStage v-if="!coins" title="SOLAR TREASURE" hold-spin
     :playing="playing" :last-result="lastResult" :stage-state="stageState" @spin="$emit('spin')" />
   <section v-else class="hold-stage" aria-label="SOLAR TREASURE 홀드 앤 스핀">
+    <SlotDigitalCabinet gold :active="rolling" />
     <div class="hold-cabinet">
       <header class="hold-header">
         <h2>SOLAR TREASURE</h2>
@@ -22,7 +23,7 @@
       </div>
       <div class="hold-footer">
         <p>코인은 잠기고, 새 코인이 나오면 재스핀 3회로 돌아가요.</p>
-        <button v-if="finished" type="button" :disabled="playing" @click="$emit('spin')">다시 스핀</button>
+        <button v-if="finished" type="button" data-slot-gesture-target :disabled="playing" @click="$emit('spin')">다시 스핀</button>
       </div>
     </div>
   </section>
@@ -31,6 +32,7 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import MultilineSlotStage from './MultilineSlotStage.vue';
+import SlotDigitalCabinet from './SlotDigitalCabinet.vue';
 import { sound } from '../../../utils/sound.js';
 
 const props = defineProps({
@@ -106,12 +108,13 @@ defineExpose({ presentBonus });
   color: #f9ebd4;
 }
 .hold-cabinet {
-  width: min(100%, 820px);
+  position: relative;
+  width: min(89%, 900px);
   padding: clamp(9px, 2vw, 24px);
   border: 2px solid #cea969;
   border-radius: 24px;
-  background: linear-gradient(132deg, #453127, #1b1429 24%, #2a203a 60%, #120d1b 91%);
-  box-shadow: 0 0 40px #e2a6493b, 0 28px 70px #000a, inset 0 0 0 4px #543b29;
+  background: linear-gradient(150deg, #392824, #130f1c 45%, #241828 69%, #0e0b16);
+  box-shadow: 0 8px 30px #080408b0, inset 0 0 0 4px #35221b, inset 0 1px 16px #ffd29b36;
 }
 .hold-header { text-align: center; }
 .hold-header h2 { margin: 0; color: #ffefd1; font: 700 clamp(16px, 3.4vw, 46px) Georgia, serif; letter-spacing: 0.07em; }

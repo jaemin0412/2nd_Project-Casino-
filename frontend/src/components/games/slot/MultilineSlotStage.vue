@@ -1,5 +1,6 @@
 <template>
   <section class="multiline-stage" :class="{ 'is-hold-spin': holdSpin }" :aria-label="title + ' 슬롯'">
+    <SlotDigitalCabinet :gold="holdSpin" :active="playing" />
     <div class="nova-cabinet">
       <header class="nova-header">
         <h2>{{ title }}</h2>
@@ -26,7 +27,7 @@
           <strong role="status">{{ status }}</strong>
           <span>{{ holdSpin ? '코인 6개 이상이면 보너스 발동' : '가로 3개 · V자 2개' }}</span>
         </div>
-        <button type="button" :disabled="playing" @click="$emit('spin')">스핀</button>
+        <button type="button" data-slot-gesture-target :disabled="playing" @click="$emit('spin')">스핀</button>
       </div>
     </div>
     <p class="nova-paytable">왼쪽부터 일치 · 3개 5배 / 4개 15배 / 5개 50배 · 베팅 금액을 5개 선으로 나눠 계산</p>
@@ -35,6 +36,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import SlotDigitalCabinet from './SlotDigitalCabinet.vue';
 
 const props = defineProps({
   title: { type: String, default: 'NOVA ORBIT' },
@@ -77,21 +79,22 @@ const status = computed(() => {
   background: radial-gradient(ellipse at 42% 43%, #192950, #0c1225 50%, #05070e 88%);
 }
 .nova-cabinet {
-  width: min(100%, 850px);
-  padding: clamp(12px, 2vw, 28px);
+  position: relative;
+  width: min(89%, 900px);
+  padding: clamp(8px, 1.5vw, 19px);
   border: 2px solid #8094b7;
   border-top-color: #d4eaff;
   border-radius: 32px 32px 22px 22px;
   color: #ebf7ff;
-  background: linear-gradient(127deg, #333e5c, #101324 17%, #1c2440 45%, #0a0b17 75%, #303b58);
-  box-shadow: 0 0 34px #3b8cf34d, 0 30px 70px #000b, inset 0 0 0 4px #101523;
+  background: linear-gradient(154deg, #263856, #0b1020 32%, #131b34 52%, #070912 82%);
+  box-shadow: 0 8px 30px #020309b0, inset 0 0 0 4px #080e1d, inset 0 1px 16px #8ab6dd30;
 }
 .nova-header {
   text-align: center;
   color: #a6e9ff;
   border-radius: 15px;
   padding: 10px;
-  background: radial-gradient(ellipse at 50% 10%, #254977, #101425 76%);
+  background: radial-gradient(ellipse at 50% 0%, #214269, #080b16 88%);
   border: 1px solid #74cfff66;
 }
 .nova-header h2 {
@@ -103,7 +106,7 @@ const status = computed(() => {
 }
 .nova-header span { font-size: 0.78rem; }
 .nova-reels {
-  --reel-row: clamp(31px, 7vh, 72px);
+  --reel-row: clamp(31px, 7.5vh, 86px);
   margin-top: 12px;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -114,10 +117,18 @@ const status = computed(() => {
   border-radius: 10px;
 }
 .nova-reel {
+  position: relative;
   height: calc(var(--reel-row) * 3);
   overflow: hidden;
   border-radius: 5px;
-  background: linear-gradient(90deg, #10172c, #25365d 48%, #131a34);
+  background: linear-gradient(90deg, #050813, #2b3f6e 48%, #080c1b 97%);
+}
+.nova-reel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(#02030abe, transparent 25%, #c6e7ff1a 49%, transparent 65%, #02030acc);
 }
 .nova-cell {
   display: grid;
@@ -150,14 +161,15 @@ const status = computed(() => {
   padding: 10px 22px;
   color: #061222;
   font-weight: 850;
-  background: linear-gradient(#c9f5ff, #64b4fa);
-  border: 1px solid #d7f5ff;
+  background: radial-gradient(ellipse at 40% 20%, #f6fdff, #7cc5ff 47%, #4279c0 83%);
+  border: 2px solid #b6e6ff;
   border-radius: 999px;
-  box-shadow: 0 0 18px #54c8ff7a;
+  box-shadow: 0 4px 0 #162d57, 0 5px 17px #2b9cff65, inset 0 -2px 5px #24417b;
   cursor: pointer;
 }
 .nova-console button:disabled { opacity: 0.55; cursor: wait; }
-.nova-paytable { color: #c7d9fa; font-size: 0.76rem; margin: 8px 0 0; text-align: center; }
+.nova-console button:not(:disabled):active { transform: translateY(3px); box-shadow: 0 2px 0 #162d57; }
+.nova-paytable { position: relative; color: #e3edff; font-size: 0.76rem; margin: 14px 0 0; text-align: center; text-shadow: 0 1px 5px #000; }
 .is-hold-spin { background: radial-gradient(ellipse at 44% 43%, #513922, #150f17 55%, #07060b 90%); }
 .is-hold-spin .nova-cabinet {
   border-color: #c9a168;
@@ -169,6 +181,12 @@ const status = computed(() => {
 .is-hold-spin .nova-header span { color: #eed1ab; }
 .is-hold-spin .nova-reels { border-color: #c6a275; }
 .is-hold-spin .nova-reel { background: linear-gradient(90deg, #171027, #3a2851 48%, #1b132b); }
+.is-hold-spin .nova-console button {
+  color: #2e1908;
+  border-color: #ffe0a0;
+  background: radial-gradient(ellipse at 42% 18%, #fff9d1, #e4ae54 55%, #914a1c 93%);
+  box-shadow: 0 4px 0 #4a2512, 0 5px 20px #d5964565;
+}
 @media (max-width: 760px) { .multiline-stage { padding: 105px min(33vw, 240px) 128px 6px; } }
 @media (max-width: 540px) { .multiline-stage { padding: 101px 6px 32vh; } }
 </style>

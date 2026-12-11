@@ -70,22 +70,30 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
     // 1. 로드된 GLB 모델 처리 (차량, 가구, NPC 등)
     if (obj.userData?.isCachedModel) {
       if (obj.userData.isNpc) {
-        dynamicNpcs.push({ object: obj, radius: 0.42 });
+        const bodyBox = new THREE.Box3().setFromObject(obj);
+        dynamicNpcs.push({
+          object: obj,
+          radius: 0.42,
+          minYOffset: bodyBox.min.y - obj.position.y,
+          maxYOffset: bodyBox.max.y - obj.position.y,
+        });
         return;
       }
 
       const box = new THREE.Box3().setFromObject(obj);
       const size = box.getSize(new THREE.Vector3());
 
-      if (box.max.y < 0.28 || box.min.y > 1.85) return;
+      if (box.max.y < 0.28) return;
       if (size.x < 0.15 && size.z < 0.15) return;
 
-      const pad = 0.08;
+      const pad = 0.04;
       staticBoxes.push({
-        minX: box.min.x + pad,
-        maxX: box.max.x - pad,
-        minZ: box.min.z + pad,
-        maxZ: box.max.z - pad,
+        minY: box.min.y,
+        maxY: box.max.y,
+        minX: box.min.x - pad,
+        maxX: box.max.x + pad,
+        minZ: box.min.z - pad,
+        maxZ: box.max.z + pad,
       });
       return;
     }
@@ -97,7 +105,7 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
       const center = box.getCenter(new THREE.Vector3());
 
       // 바닥/카펫/천장/간판/외벽/낮은 계단 단차 제외
-      if (box.max.y < 0.28 || box.min.y > 1.85) return;
+      if (box.max.y < 0.28) return;
       if (size.y < 0.35) return;
       if (size.x > roomW * 0.72 || size.z > roomD * 0.72) return;
       if (size.x < 0.14 || size.z < 0.14) return;
@@ -105,6 +113,8 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
       if (isInStairZone(center.x, center.z)) return;
 
       staticBoxes.push({
+        minY: box.min.y,
+        maxY: box.max.y,
         minX: box.min.x,
         maxX: box.max.x,
         minZ: box.min.z,
@@ -132,6 +142,11 @@ export function resolvePlayerCollision(position, colliders) {
   // 1. 정적 사물 (AABB vs 원형 플레이어)
   for (let i = 0; i < staticBoxes.length; i++) {
     const b = staticBoxes[i];
+    if (
+      Number.isFinite(b.minY) &&
+      (position.y + 0.1 <= b.minY || position.y - 1.7 >= b.maxY - 0.03)
+    )
+      continue;
     const closestX = THREE.MathUtils.clamp(position.x, b.minX, b.maxX);
     const closestZ = THREE.MathUtils.clamp(position.z, b.minZ, b.maxZ);
 
@@ -162,16 +177,46 @@ export function resolvePlayerCollision(position, colliders) {
   // 2. 동적 NPC (원형 vs 원형)
   for (let i = 0; i < dynamicNpcs.length; i++) {
     const npc = dynamicNpcs[i];
+    if (
+      Number.isFinite(npc.minYOffset) &&
+      (position.y + 0.1 <= npc.object.position.y + npc.minYOffset ||
+        position.y - 1.7 >= npc.object.position.y + npc.maxYOffset - 0.03)
+    )
+      continue;
     const minDist = PLAYER_RADIUS + npc.radius;
     const dx = position.x - npc.object.position.x;
     const dz = position.z - npc.object.position.z;
     const distSq = dx * dx + dz * dz;
 
-    if (distSq < minDist * minDist && distSq > 0.00001) {
+    if (distSq <= 0.00001) {
+      position.x = npc.object.position.x + minDist;
+      continue;
+    }
+    if (distSq < minDist * minDist) {
       const dist = Math.sqrt(distSq);
       const overlap = minDist - dist;
       position.x += (dx / dist) * overlap;
       position.z += (dz / dist) * overlap;
+    }
+  }
+}
+
+/** Sweep long movements in short steps so a slow frame cannot skip a thin obstacle. */
+export function resolvePlayerMotion(position, previous, colliders, size) {
+  const desiredX = position.x,
+    desiredZ = position.z,
+    dx = desiredX - previous.x,
+    dz = desiredZ - previous.z;
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.1));
+  position.x = previous.x;
+  position.z = previous.z;
+  for (let i = 0; i < steps; i++) {
+    position.x += dx / steps;
+    position.z += dz / steps;
+    for (let pass = 0; pass < 3; pass++) resolvePlayerCollision(position, colliders);
+    if (size) {
+      position.x = THREE.MathUtils.clamp(position.x, -size.width / 2 + 0.6, size.width / 2 - 0.6);
+      position.z = THREE.MathUtils.clamp(position.z, -size.depth / 2 + 0.6, size.depth / 2 - 0.6);
     }
   }
 }

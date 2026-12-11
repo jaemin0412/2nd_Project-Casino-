@@ -128,4 +128,8 @@
         WHERE b.round_id = #{roundId}
         ORDER BY b.bet_id ASC
     </select>
+    <update id="updatePendingBetStake">
+        UPDATE bets SET bet_amount = #{betAmount}, net_profit = -#{betAmount}, bet_meta = #{betMeta}
+        WHERE bet_id = #{betId} AND status = 'PENDING'
+    </update>
 </mapper>

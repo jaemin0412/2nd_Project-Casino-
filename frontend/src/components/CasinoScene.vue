@@ -536,17 +536,19 @@ onMounted(() => {
       if (!isThirdPerson) {
         camera.position.copy(playerEyePos);
       }
-    } else if (controls.isLocked && !isOverlayOpen.value && currentRoom) {
-      const moveZ = Number(moveState.forward) - Number(moveState.backward);
-      const moveX = Number(moveState.right) - Number(moveState.left);
-      isMoving = moveZ !== 0 || moveX !== 0;
+    } else if (!isOverlayOpen.value && currentRoom) {
+      // 1. 수평 이동 (포인터 락 상태일 때만 WASD 반영)
+      if (controls.isLocked) {
+        const moveZ = Number(moveState.forward) - Number(moveState.backward);
+        const moveX = Number(moveState.right) - Number(moveState.left);
+        isMoving = moveZ !== 0 || moveX !== 0;
 
-      if (!isThirdPerson) {
-        controls.moveForward(moveZ * MOVE_SPEED * delta);
-        controls.moveRight(moveX * MOVE_SPEED * delta);
-        playerEyePos.copy(camera.position);
-      } else {
-        if (isMoving) {
+        if (!isThirdPerson) {
+          controls.moveForward(moveZ * MOVE_SPEED * delta);
+          controls.moveRight(moveX * MOVE_SPEED * delta);
+          playerEyePos.x = camera.position.x;
+          playerEyePos.z = camera.position.z;
+        } else if (isMoving) {
           camera.getWorldDirection(camDir);
           camDir.y = 0;
           if (camDir.lengthSq() > 0.0001) {
@@ -559,9 +561,56 @@ onMounted(() => {
         }
       }
 
-      const yaw = isSeatedNow ? seatYaw.value : getCameraYaw();
+      // 2. 가구·기둥·NPC 충돌 해소 및 방 외벽 제한
+      resolvePlayerCollision(playerEyePos, roomColliders);
+
+      const wallMargin = 0.6;
+      const halfW = currentRoom.size.width / 2 - wallMargin;
+      const halfD = currentRoom.size.depth / 2 - wallMargin;
+      playerEyePos.x = THREE.MathUtils.clamp(playerEyePos.x, -halfW, halfW);
+      playerEyePos.z = THREE.MathUtils.clamp(playerEyePos.z, -halfD, halfD);
+
+      // 3. 중력 적용 + walkableMeshes(바닥/계단) 레이캐스트
+      const prevFeetY = playerEyePos.y - EYE_HEIGHT;
+      velocityY -= GRAVITY * delta;
+      playerEyePos.y += velocityY * delta;
+
+      let groundY = 0;
+      if (walkableMeshes.length > 0) {
+        raycaster.set(playerEyePos, downDir);
+        const hits = raycaster.intersectObjects(walkableMeshes, true);
+        const maxStepUp = 0.65; // 한 번에 올라갈 수 있는 계단 최대 높이
+        const validHit = hits.find((h) => h.point.y <= prevFeetY + maxStepUp);
+        if (validHit) {
+          groundY = validHit.point.y;
+        }
+      }
+
+      const targetEyeY = groundY + EYE_HEIGHT;
+
+      if (playerEyePos.y <= targetEyeY && velocityY <= 0) {
+        // 바닥 착지 또는 계단 오르기
+        playerEyePos.y = targetEyeY;
+        velocityY = 0;
+        isGrounded = true;
+      } else if (isGrounded && velocityY <= 0 && playerEyePos.y - targetEyeY <= 0.45) {
+        // 계단 내려올 때 공중에 뜨지 않고 자연스럽게 밀착
+        playerEyePos.y = targetEyeY;
+        velocityY = 0;
+        isGrounded = true;
+      } else {
+        isGrounded = false;
+      }
+
+      // 4. 1인칭 시점일 때 보정된 위치(X, Y, Z)를 카메라에 반영
+      if (!isThirdPerson) {
+        camera.position.copy(playerEyePos);
+      }
+    }
+
+    // 5. 아바타 위치·모션 동기화 (중복 블록 제거 후 1회만 실행)
+    const yaw = isSeatedNow ? seatYaw.value : getCameraYaw();
     const seatBaseY = seatedZone.value?.pos?.[1] ?? 0;
-    // 소파 시트 위에 엉덩이가 닿도록 높이 보정 (기존 0.42 -> 0.20으로 낮춤)
     const feetYPos = isSeatedNow
       ? seatBaseY + 0.20
       : Math.max(0, playerEyePos.y - EYE_HEIGHT);
@@ -571,43 +620,7 @@ onMounted(() => {
     playerAvatar?.update(delta, {
       isMoving,
       isSeated: isSeatedNow,
-    });
-
-    if (isThirdPerson && currentRoom) {
-      camera.getWorldDirection(camDir);
-      const dist = isSeatedNow ? 3.0 : THIRD_PERSON_DIST;
-      const heightOff = isSeatedNow ? 0.9 : THIRD_PERSON_HEIGHT_OFFSET;
-      const clampHalfW = currentRoom.size.width / 2 - 0.5;
-      const clampHalfD = currentRoom.size.depth / 2 - 0.5;
-
-      const targetX = THREE.MathUtils.clamp(
-        playerEyePos.x - camDir.x * dist,
-        -clampHalfW,
-        clampHalfW
-      );
-      const targetY = Math.max(0.5, playerEyePos.y + heightOff - camDir.y * dist);
-      const targetZ = THREE.MathUtils.clamp(
-        playerEyePos.z - camDir.z * dist,
-        -clampHalfD,
-        clampHalfD
-      );
-
-      desiredCamPos.set(targetX, targetY, targetZ);
-      camera.position.lerp(desiredCamPos, Math.min(1, delta * 18));
-      }
-    }
-    
-    const yaw = isSeatedNow ? seatYaw.value : getCameraYaw();
-    const seatBaseY = seatedZone.value?.pos?.[1] ?? 0;
-    const feetYPos = isSeatedNow
-      ? seatBaseY + 0.42
-      : Math.max(0, playerEyePos.y - EYE_HEIGHT);
-
-    feetPosVec.set(playerEyePos.x, feetYPos, playerEyePos.z);
-    playerAvatar?.syncTransform(feetPosVec, yaw);
-    playerAvatar?.update(delta, {
-      isMoving,
-      isSeated: isSeatedNow,
+      isJumping: !isGrounded,
     });
 
     if (isThirdPerson && currentRoom) {

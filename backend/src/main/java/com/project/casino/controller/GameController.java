@@ -28,7 +28,7 @@ public class GameController {
     private GameService gameService;
     @Autowired private com.project.casino.service.RoomService baccaratRoomLookup;
     private void requireLegacyGame(String code) {
-        if("BACCARAT".equalsIgnoreCase(code)||"BLACKJACK".equalsIgnoreCase(code))throw new IllegalArgumentException("Use the dedicated shared-table API");
+        if("BACCARAT".equalsIgnoreCase(code)||"BLACKJACK".equalsIgnoreCase(code)||"POKER".equalsIgnoreCase(code))throw new IllegalArgumentException("Use the dedicated shared-table API");
     }
 
     @GetMapping

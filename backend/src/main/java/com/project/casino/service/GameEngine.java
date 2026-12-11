@@ -53,6 +53,7 @@ public class GameEngine {
         }
         String code = gameCode.trim().toUpperCase();
 
+        if ("POKER".equals(code)) { if(!"ESCROW".equalsIgnoreCase(betOption))throw new IllegalArgumentException("Use shared poker escrow");return "ESCROW"; }
         if ("BLACKJACK".equals(code)) {
             if (!"HAND".equalsIgnoreCase(betOption)) throw new IllegalArgumentException("Use blackjack hand betting");
             return "HAND";

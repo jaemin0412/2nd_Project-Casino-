@@ -11,9 +11,8 @@ const fbxLoader = new FBXLoader();
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
 gltfLoader.setDRACOLoader(dracoLoader);
-gltfLoader.setMeshoptDecoder(MeshoptDecoder); // gltfLoader에 직접 연결
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
-// 방 전환 시 중복 다운로드를 방지하는 전역 GLB 캐시 & FBX 클립 캐시
 const modelCache = new Map();
 const fbxClipCache = new Map();
 let cacheGeneration = 0;
@@ -49,19 +48,23 @@ const loadSingleModel = (file) => {
   }
 
   const generation = cacheGeneration;
+  const isFbx = file.toLowerCase().endsWith('.fbx');
+  const loader = isFbx ? fbxLoader : gltfLoader;
+
   return new Promise((resolve) => {
     const safeUrl = `/models/${file.split('/').map(encodeURIComponent).join('/')}`;
-    gltfLoader.load(
+    loader.load(
       safeUrl,
-      (gltf) => {
+      (asset) => {
+        const root = isFbx ? asset : asset.scene;
         if (generation !== cacheGeneration) {
-          disposeModel(gltf.scene);
+          disposeModel(root);
           resolve(null);
           return;
         }
-        gltf.scene.animations = gltf.animations || [];
-        modelCache.set(file, gltf.scene);
-        resolve(gltf.scene);
+        root.animations = asset.animations || root.animations || [];
+        modelCache.set(file, root);
+        resolve(root);
       },
       undefined,
       (err) => {
@@ -73,12 +76,13 @@ const loadSingleModel = (file) => {
 };
 
 const loadFbxClip = (file) => {
+  if (!file) return Promise.resolve(null);
   if (fbxClipCache.has(file)) {
     return Promise.resolve(fbxClipCache.get(file));
   }
 
   return new Promise((resolve) => {
-    const safeUrl = `/models/${encodeURIComponent(file)}`;
+    const safeUrl = `/models/${file.split('/').map(encodeURIComponent).join('/')}`;
     fbxLoader.load(
       safeUrl,
       (fbx) => {
@@ -88,7 +92,7 @@ const loadFbxClip = (file) => {
       },
       undefined,
       (err) => {
-        console.warn(`[modelLoader] FBX 댄스 로드 실패: ${file}`, err);
+        console.warn(`[modelLoader] FBX 댄스 로드 실패: ${file} (${safeUrl})`, err);
         fbxClipCache.set(file, null);
         resolve(null);
       }
@@ -96,10 +100,61 @@ const loadFbxClip = (file) => {
   });
 };
 
+function normalizeClipTracksForTarget(clip, root) {
+  if (!clip) return null;
+
+  const boneNames = new Set();
+  root.traverse((obj) => {
+    if (obj.isBone || obj.type === 'Bone' || obj.isSkinnedMesh) {
+      if (obj.name) boneNames.add(obj.name);
+    }
+  });
+  if (!boneNames.size) return null;
+
+  const clonedClip = clip.clone();
+  clonedClip.tracks = clonedClip.tracks
+    .map((track) => {
+      const dotIdx = track.name.indexOf('.');
+      if (dotIdx === -1) return null;
+
+      const rawNode = track.name.slice(0, dotIdx);
+      const prop = track.name.slice(dotIdx);
+
+      if (boneNames.has(rawNode)) return track;
+
+      const noColon = rawNode.replace(/^mixamorig:/, 'mixamorig');
+      if (boneNames.has(noColon)) {
+        track.name = `${noColon}${prop}`;
+        return track;
+      }
+
+      const withColon = rawNode.replace(/^mixamorig(?!:)/, 'mixamorig:');
+      if (boneNames.has(withColon)) {
+        track.name = `${withColon}${prop}`;
+        return track;
+      }
+
+      const shortName = rawNode.replace(/^mixamorig:?/, '');
+      const matched = [...boneNames].find((b) => b.endsWith(shortName));
+      if (matched) {
+        track.name = `${matched}${prop}`;
+        return track;
+      }
+
+      return null;
+    })
+    .filter(Boolean);
+
+  return clonedClip.tracks.length > 0 ? clonedClip : null;
+}
+
 /**
- * NPC 댄스 연결 (뼈대 있으면 FBX 재생, 정적 GLB면 리듬 댄스 폴백)
+ * NPC 댄스 연결:
+ * 1) 내장 GLB 애니메이션이 있으면 우선 재생
+ * 2) SkinnedMesh + FBX 본 매칭 성공 시 실제 FBX 모션 재생
+ * 3) 정적 GLB이거나 본 매칭이 안 되면 리듬 댄스 폴백 실행
  */
-function attachNpcDance(instance, animCfg = {}) {
+function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
   let firstMesh = null;
   let skinnedMesh = null;
   instance.traverse((node) => {
@@ -108,21 +163,47 @@ function attachNpcDance(instance, animCfg = {}) {
   });
   if (!firstMesh) return;
 
+  const targetFbx =
+    typeof animCfg === 'string'
+      ? animCfg
+      : animCfg.fbx || animCfg.file || fallbackAnimFile || null;
+
   const baseY = instance.position.y;
   const baseRotY = instance.rotation.y;
   const phase = Math.random() * Math.PI * 2;
+
   let mixer = null;
-  let useFallback = !skinnedMesh || !animCfg.fbx;
+  let hasValidClip = false;
   let lastTime = performance.now();
 
-  if (skinnedMesh && animCfg.fbx) {
-    loadFbxClip(animCfg.fbx).then((clip) => {
-      if (clip) {
+  // 내장 GLB 애니메이션이 있는 경우 우선 활용
+  if (skinnedMesh && instance.animations?.length > 0) {
+    const builtInClip = instance.animations.find((c) => c.tracks?.length > 0);
+    if (builtInClip) {
+      mixer = new THREE.AnimationMixer(instance);
+      const action = mixer.clipAction(builtInClip);
+      if (animCfg?.loop === false) {
+        action.setLoop(THREE.LoopOnce);
+        action.clampWhenFinished = true;
+      }
+      action.play();
+      hasValidClip = true;
+    }
+  }
+
+  // FBX 댄스 클립 시도
+  if (!hasValidClip && skinnedMesh && targetFbx) {
+    loadFbxClip(targetFbx).then((rawClip) => {
+      const validClip = normalizeClipTracksForTarget(rawClip, instance);
+      if (validClip) {
         mixer = new THREE.AnimationMixer(instance);
-        mixer.clipAction(clip).play();
-        useFallback = false;
-      } else {
-        useFallback = true;
+        const action = mixer.clipAction(validClip);
+        if (animCfg?.loop === false) {
+          action.setLoop(THREE.LoopOnce);
+          action.clampWhenFinished = true;
+        }
+        action.play();
+        hasValidClip = true;
       }
     });
   }
@@ -134,24 +215,22 @@ function attachNpcDance(instance, animCfg = {}) {
     }
     const now = performance.now();
     const dt = Math.min(0.05, (now - lastTime) / 1000);
-    // 그림자 패스 등 같은 프레임 중복 갱신 방지
     if (dt < 0.004) return;
     lastTime = now;
 
-    if (mixer) {
+    if (hasValidClip && mixer) {
       mixer.update(dt);
-    } else if (useFallback) {
-      const t = now * 0.0052 + phase;
-      instance.position.y = baseY + Math.abs(Math.sin(t)) * 0.08;
-      instance.rotation.z = Math.sin(t * 0.5) * 0.065;
-      instance.rotation.y = baseRotY + Math.sin(t * 0.5) * 0.22;
+    } else {
+      // 정적 GLB 폴백: 리듬 바운스 + 그루브 회전 + 좌우 스웨이
+      const t = now * 0.0065 + phase;
+      instance.position.y = baseY + Math.abs(Math.sin(t * 1.4)) * 0.14;
+      instance.rotation.z = Math.sin(t) * 0.11;
+      instance.rotation.x = Math.sin(t * 1.4) * 0.05;
+      instance.rotation.y = baseRotY + Math.sin(t * 0.7) * 0.35;
     }
   };
 }
 
-/**
- * 방 설정의 models 배열을 로드해 targetGroup에 정규화 배치
- */
 export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress) => {
   if (!modelConfigs.length) {
     onProgress?.(100);
@@ -178,11 +257,14 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
       if (node.isSkinnedMesh) skinned = true;
     });
     const instance = skinned ? cloneSkeleton(baseModel) : baseModel.clone();
-    // 방 해제 시 캐시된 공유 지오메트리/재질이 dispose되지 않도록 표시
+    instance.animations = baseModel.animations || [];
     instance.userData.isCachedModel = true;
 
-    // NPC 모델 표시 (동적 원형 충돌 판정용)
-    if (cfg.anim || /웨이터|여직원|바텐더|레이싱모델|가수|피아노|비키니|라이프가드|수영장가드|수영장직원/.test(cfg.file)) {
+    if (
+      cfg.anim ||
+      cfg.animFile ||
+      /웨이터|여직원|바텐더|레이싱모델|가수|피아노|비키니|라이프가드|수영장가드|수영장직원|댄서/.test(cfg.file)
+    ) {
       instance.userData.isNpc = true;
     }
 
@@ -220,14 +302,16 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
       if (child.isMesh) {
         child.castShadow = !cfg.noCastShadow;
         child.receiveShadow = true;
+        child.frustumCulled = false;
       }
     });
 
-    // NPC 자동 움직임 연결 (dance는 FBX/폴백 처리, 나머지는 기존 npcMotion 사용)
-    if (cfg.anim?.type === 'dance') {
-      attachNpcDance(instance, cfg.anim);
+    if (cfg.anim?.type === 'dance' || cfg.anim?.type === 'fbx' || cfg.animFile) {
+      attachNpcDance(instance, cfg.anim || {}, cfg.animFile);
     } else if (cfg.anim) {
       attachNpcMotion(instance, cfg.anim);
+    } else if (skinned && instance.animations.length > 0) {
+      attachNpcDance(instance, {});
     }
 
     targetGroup.add(instance);

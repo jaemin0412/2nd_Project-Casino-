@@ -26,5 +26,7 @@ public interface RoomMapper {
 
     int insertParticipant(RoomParticipantDto participant);
 
+    int updateActiveSeat(@Param("roomId") Long roomId, @Param("userId") Long userId, @Param("seatNo") Integer seatNo);
+
     int leaveParticipant(@Param("roomId") Long roomId, @Param("userId") Long userId);
 }

@@ -3,24 +3,28 @@ import { blackjackMovement } from './movement.js';
 import { blackjackSeats } from './seats.js';
 import { blackjackInteractables } from './interactions.js';
 import { buildBlackjackInterior } from './interior.js';
-
+import { createBlackjackRuntime } from './runtime.js';
+import { BLACKJACK_SIZE } from './layout.js';
 export const blackjackRoom = {
   id: 'blackjack-room',
-  bannerName: 'BLACKJACK ROOM · 블랙잭 전용실',
-  size: { width: 16, height: 6.5, depth: 16 },
+  bannerName: 'BLACKJACK · AVENGERS HALL',
+  size: BLACKJACK_SIZE,
   theme: {
-    floorColor: 0x101829,
-    wallColor: 0x111521,
-    ceilingColor: 0x0b0e17,
-    accentColor: 0x60a5fa,
+    floorColor: 0x11141b,
+    wallColor: 0x11131a,
+    ceilingColor: 0x0d1016,
+    accentColor: 0xb99a64,
   },
   ...blackjackMovement,
   models: blackjackModels,
   interactables: blackjackInteractables,
   seats: blackjackSeats,
   lights: [
-    { type: 'point', color: 0x93c5fd, intensity: 75, distance: 22, pos: [0, 4.8, -1.0], castShadow: true },
-    { type: 'point', color: 0xffddaa, intensity: 45, distance: 18, pos: [0, 4.5, 4.2] },
+    { color: 0xffdfab, intensity: 200, distance: 30, pos: [0, 7, 4], castShadow: false },
+    { color: 0x447dff, intensity: 180, distance: 22, pos: [-9, 5, 0] },
+    { color: 0xff4250, intensity: 160, distance: 22, pos: [9, 5, 0] },
+    { color: 0xffe9c2, intensity: 130, distance: 22, pos: [0, 4, -5] },
   ],
   buildInterior: buildBlackjackInterior,
+  createRuntime: createBlackjackRuntime,
 };

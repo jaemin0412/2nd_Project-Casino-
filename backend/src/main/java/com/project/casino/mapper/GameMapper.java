@@ -40,6 +40,8 @@ public interface GameMapper {
 
     List<BetDto> findPendingBetsByRoundId(@Param("roundId") Long roundId);
 
+    int updatePendingBetStake(@Param("betId") Long betId, @Param("betAmount") long betAmount, @Param("betMeta") String betMeta);
+
     int updateBetSettlement(@Param("betId") Long betId,
                             @Param("payoutAmount") Long payoutAmount,
                             @Param("netProfit") Long netProfit,

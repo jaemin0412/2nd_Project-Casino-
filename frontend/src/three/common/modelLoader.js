@@ -50,7 +50,7 @@ const loadSingleModel = (file) => {
 
   const generation = cacheGeneration;
   return new Promise((resolve) => {
-    const safeUrl = `/models/${encodeURIComponent(file)}`;
+    const safeUrl = `/models/${file.split('/').map(encodeURIComponent).join('/')}`;
     gltfLoader.load(
       safeUrl,
       (gltf) => {
@@ -59,6 +59,7 @@ const loadSingleModel = (file) => {
           resolve(null);
           return;
         }
+        gltf.scene.animations = gltf.animations || [];
         modelCache.set(file, gltf.scene);
         resolve(gltf.scene);
       },

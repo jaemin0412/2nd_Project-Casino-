@@ -38,6 +38,7 @@
     @stand-up="standUpFromSeat"
     @interact="handleInteract"
   />
+  <PokerGuideDialog v-if="showPokerGuide" @close="closePokerGuide" />
 </template>
 
 <script setup>
@@ -53,6 +54,7 @@ import { collectRoomColliders, resolvePlayerCollision } from '../three/common/co
 import { createPostProcessing, enhanceRoomGraphics } from '../three/common/graphicsEnhance.js';
 import { useCasinoHud } from '../composables/useCasinoHud.js';
 import CasinoHudOverlay from './CasinoHudOverlay.vue';
+import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
 import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
 
 const props = defineProps({ restoreView: Object });
@@ -96,9 +98,18 @@ const seatedZone = ref(null);
 const isGameModalOpen = ref(false);
 const currentZoneBanner = ref('MAIN LOBBY');
 const isThirdPersonView = ref(false);
+const showPokerGuide = ref(false);
+function closePokerGuide() {
+  showPokerGuide.value = false;
+  resetMoveState();
+}
 
 const isOverlayOpen = computed(
-  () => isGameModalOpen.value || isLoginModalOpen.value || isTransitioning.value
+  () =>
+    showPokerGuide.value ||
+    isGameModalOpen.value ||
+    isLoginModalOpen.value ||
+    isTransitioning.value,
 );
 
 let scene, camera, renderer, controls, animationId;
@@ -265,7 +276,8 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   scene.add(roomGroup);
   currentRoomGroup = roomGroup;
   currentRoom = nextRoom;
-  currentRoomRuntime = nextRoom.createRuntime?.({ group: roomGroup, camera }) || null;
+  currentRoomRuntime =
+    nextRoom.createRuntime?.({ group: roomGroup, camera, colliders: roomColliders }) || null;
   currentZoneBanner.value = nextRoom.bannerName;
 
   if (nextRoom.id.toLowerCase().includes('vip')) {
@@ -307,7 +319,9 @@ const resumeWalk = () => {
   isGameModalOpen.value = false;
   resetMoveState();
   refreshHud();
-  try { controls?.lock(); } catch {}
+  try {
+    controls?.lock();
+  } catch {}
 };
 
 const pauseWalk = () => {
@@ -317,7 +331,8 @@ const pauseWalk = () => {
   controls?.unlock();
 };
 
-const goToRoom = (roomId) => loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
+const goToRoom = (roomId) =>
+  loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
 
 function captureView() {
   return currentRoom && camera
@@ -364,14 +379,16 @@ const sitOnSeat = (zone) => {
     camera.position.copy(seatTargetPos);
     camera.lookAt(...zone.lookAt);
   }
-  try { controls?.lock(); } catch {}
+  try {
+    controls?.lock();
+  } catch {}
 };
 
 const standUpFromSeat = () => {
   if (!seatedZone.value || !camera) return;
   playerEyePos.copy(savedStandPos);
-  velocityY = 0;      // 기존 -2 -> 0
-  isGrounded = true;  // 기존 false -> true
+  velocityY = 0; // 기존 -2 -> 0
+  isGrounded = true; // 기존 false -> true
   seatedZone.value = null;
   if (!isThirdPerson) {
     camera.position.copy(savedStandPos);
@@ -389,12 +406,28 @@ const triggerOpenGame = (zone) => {
 
 const handleInteract = (zone) => {
   if (!zone || isTransitioning.value) return;
+  if (zone.type === 'room-guide' && zone.guide === 'poker') {
+    showPokerGuide.value = true;
+    resetMoveState();
+    controls?.unlock();
+    return;
+  }
+  const roomNotice = currentRoomRuntime?.interact?.(zone);
+  if (roomNotice) {
+    showHudNotice(roomNotice);
+    return;
+  }
   if (zone.type === 'seat') {
     sitOnSeat(zone);
   } else if (zone.type === 'portal') {
     loadRoom(zone.id, { fromRoomId: currentRoom?.id || null, useFade: true });
   } else if (zone.type === 'vending') {
-    const drinks = ['아이스 아메리카노 ☕', 'VIP 샴페인 🥂', '에너지 드링크 ⚡', '스파클링 워터 🫧'];
+    const drinks = [
+      '아이스 아메리카노 ☕',
+      'VIP 샴페인 🥂',
+      '에너지 드링크 ⚡',
+      '스파클링 워터 🫧',
+    ];
     showHudNotice(`자판기에서 ${drinks[Math.floor(Math.random() * drinks.length)]}를 뽑았습니다!`);
   } else if (zone.type === 'billiards') {
     const shots = ['나이스 브레이크 샷! 🎱', '3쿠션 성공! 🎱', '깔끔한 포켓 인! 🎱'];
@@ -406,13 +439,19 @@ const handleInteract = (zone) => {
       '맥캘란 30년산 싱글몰트 🥃',
       '시그니처 로즈 칵테일 🍷',
     ];
-    showHudNotice(`VIP 바텐더가 ${cocktails[Math.floor(Math.random() * cocktails.length)]}을(를) 서빙했습니다!`);
+    showHudNotice(
+      `VIP 바텐더가 ${cocktails[Math.floor(Math.random() * cocktails.length)]}을(를) 서빙했습니다!`,
+    );
   } else if (zone.type === 'photo-zone') {
     showHudNotice('📸 AUREUM VIP 스카이 야경 포토존에서 기념 촬영을 완료했습니다!');
   } else if (zone.type === 'doorman') {
-    showHudNotice('🎩 도어맨: "AUREUM에 오신 것을 환영합니다! 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요."');
+    showHudNotice(
+      '🎩 도어맨: "AUREUM에 오신 것을 환영합니다! 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요."',
+    );
   } else if (zone.type === 'reception') {
-    showHudNotice('🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."');
+    showHudNotice(
+      '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."',
+    );
   } else if (zone.type === 'display-car') {
     const specs = [
       'AUREUM EDITION HYPERCAR — V12 6.5L 자연흡기 / 780마력 🏎️',
@@ -694,13 +733,13 @@ onMounted(() => {
       const targetX = THREE.MathUtils.clamp(
         playerEyePos.x - camDir.x * dist,
         -clampHalfW,
-        clampHalfW
+        clampHalfW,
       );
       const targetY = Math.max(0.5, playerEyePos.y + heightOff - camDir.y * dist);
       const targetZ = THREE.MathUtils.clamp(
         playerEyePos.z - camDir.z * dist,
         -clampHalfD,
-        clampHalfD
+        clampHalfD,
       );
 
       desiredCamPos.set(targetX, targetY, targetZ);
@@ -708,7 +747,10 @@ onMounted(() => {
     }
 
     updateRoomNpcs(roomNpcs, camera, delta, clock.elapsedTime);
-    currentRoomRuntime?.update(delta);
+    currentRoomRuntime?.update(delta, {
+      playerPosition: playerEyePos,
+      seatedZone: seatedZone.value,
+    });
 
     let closest = null;
     let minDist = Infinity;

@@ -3,48 +3,36 @@ import { slotFurnitureModels } from './furniture.js';
 import { slotStaffModels } from './staff.js';
 import { slotLightingModels } from './lighting.js';
 
-const rightDecorations = [-5.8, 4.8];
-const centerRows = [-4.5, -1.2, 2.1];
+const wallBanks = [-5.8, -2.6, 1.6, 4.8];
+const centerBanks = [-4.5, -1.2, 2.1];
 
-export const slotChairPlacements = [
-  ...[slotMachineModels.machine1.pos[2], slotMachineModels.machine2.pos[2], ...rightDecorations]
-    .flatMap((z) => [
-      { pos: [-4.2, 0, z], rotY: -Math.PI / 2 },
-      { pos: [4.2, 0, z], rotY: Math.PI / 2 },
-    ]),
-  ...centerRows.flatMap((z) => [
-    { pos: [-2.15, 0, z], rotY: Math.PI / 2 },
-    { pos: [2.15, 0, z], rotY: -Math.PI / 2 },
-  ]),
+export const slotMachineRows = [
+  { id: 'slot-left-1', x: -6, chairX: -4.55, facing: 1, banks: wallBanks, signZ: 1.6, classic: true },
+  { id: 'slot-right-1', x: -0.8, chairX: -2, facing: -1, banks: centerBanks, signZ: 2.1 },
+  { id: 'slot-right-2', x: 0.8, chairX: 2, facing: 1, banks: centerBanks, signZ: 2.1 },
+  { id: 'slot-right-3', x: 6, chairX: 4.55, facing: -1, banks: wallBanks, signZ: 1.6 },
 ];
 
-export const slotDigitalPlacements = [
-  slotMachineModels.machine3,
-  slotMachineModels.machine4,
-  ...rightDecorations.map((z) => ({ ...slotMachineModels.machine3, pos: [6.0, 0, z] })),
-];
+export const slotChairPlacements = slotMachineRows.flatMap(({ chairX, facing, banks }) =>
+  banks.map((z) => ({ pos: [chairX, 0, z], rotY: -facing * Math.PI / 2 })));
+
+export const slotDigitalPlacements = slotMachineRows.filter((row) => !row.classic)
+  .flatMap(({ id, x, facing, banks }) =>
+    banks.map((z) => ({ id, pos: [x, 0, z], rotY: facing * Math.PI / 2 })));
+
+const classicRow = slotMachineRows[0];
 
 export const slotModels = [
-    slotMachineModels.machine1,
-    slotMachineModels.machine2,
+  ...classicRow.banks.map((z) => ({
+    ...slotMachineModels.machine1,
+    pos: [classicRow.x, 0, z],
+  })),
 
-    ...rightDecorations.map((z) => ({
-      ...slotMachineModels.machine1, pos: [-6.0, 0, z], noCastShadow: true,
-    })),
+  slotFurnitureModels.item5,
+  slotFurnitureModels.item6,
+  slotFurnitureModels.item7,
+  slotStaffModels.staff1,
 
-    // 중앙 기계는 등을 맞대고 양쪽 통로를 바라보도록 배치합니다.
-    ...centerRows.flatMap((z) => [
-      { ...slotMachineModels.machine3, pos: [-0.8, 0, z], noCastShadow: true },
-      { ...slotMachineModels.machine1, pos: [0.8, 0, z], noCastShadow: true },
-    ]),
-
-    // 안쪽 휴식 & 음료 존
-    slotFurnitureModels.item5,
-    slotFurnitureModels.item6,
-    slotFurnitureModels.item7,
-    slotStaffModels.staff1,
-
-    // 샹들리에 2기
-    slotLightingModels.fixture1,
-    slotLightingModels.fixture2,
-  ];
+  slotLightingModels.fixture1,
+  slotLightingModels.fixture2,
+];

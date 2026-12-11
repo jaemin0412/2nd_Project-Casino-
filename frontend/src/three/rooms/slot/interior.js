@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createZoneSign } from '../../common/roomHelpers';
 import { addDigitalSlotBank } from './digitalMachine.js';
 import { addCoinExchange, addSlotChairs } from './fixtures.js';
+import { addSlotMachineLights } from './machineLights.js';
 import { slotCeilingHeight } from './lighting.js';
 import { slotChairPlacements, slotDigitalPlacements } from './models.js';
 import { buildSlotPortals } from './portals.js';
@@ -125,6 +126,7 @@ export function buildSlotInterior(group, { width, depth }) {
   group.add(sign);
 
   addDigitalSlotBank(group, slotDigitalPlacements);
+  addSlotMachineLights(group);
   addSlotChairs(group, slotChairPlacements);
   addCoinExchange(group);
   buildSlotPortals(group);

@@ -28,7 +28,7 @@ public class GameController {
     private GameService gameService;
     @Autowired private com.project.casino.service.RoomService baccaratRoomLookup;
     private void requireLegacyGame(String code) {
-        if("BACCARAT".equalsIgnoreCase(code)||"BLACKJACK".equalsIgnoreCase(code))throw new IllegalArgumentException("Use the dedicated shared-table API");
+        if("BACCARAT".equalsIgnoreCase(code)||"BLACKJACK".equalsIgnoreCase(code)||"POKER".equalsIgnoreCase(code))throw new IllegalArgumentException("Use the dedicated shared-table API");
     }
 
     @GetMapping
@@ -102,7 +102,9 @@ public class GameController {
 
         requireLegacyGame(gameCode);
         if(roomId!=null)requireLegacyGame(baccaratRoomLookup.getRoom(roomId).getGameCode());
-        Object played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta);
+        String slotMachineId = req.get("slotMachineId") instanceof String
+                ? (String) req.get("slotMachineId") : null;
+        Object played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta, slotMachineId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(played, "게임 플레이 및 정산이 완료되었습니다."));
     }

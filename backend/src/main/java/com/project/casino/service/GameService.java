@@ -211,6 +211,10 @@ public class GameService {
 
     @Transactional
     public Map<String, Object> resolveRound(Long roundId) {
+        return resolveRound(roundId, null);
+    }
+
+    private Map<String, Object> resolveRound(Long roundId, String slotMachineId) {
         if (roundId == null) {
             throw new IllegalArgumentException("라운드 ID는 필수입니다.");
         }
@@ -220,7 +224,7 @@ public class GameService {
             throw new IllegalArgumentException("이미 정산되었거나 종료된 라운드입니다.");
         }
 
-        GameEngine.RoundOutcome outcome = gameEngine.generateRoundOutcome(round.getGameCode());
+        GameEngine.RoundOutcome outcome = gameEngine.generateRoundOutcome(round.getGameCode(), slotMachineId);
         gameMapper.settleRound(roundId, "SETTLED", outcome.getResultJson());
 
         List<BetDto> pendingBets = gameMapper.findPendingBetsByRoundId(roundId);
@@ -238,12 +242,23 @@ public class GameService {
         response.put("result", outcome.getResultMap());
         response.put("settledCount", settledBets.size());
         response.put("settledBets", settledBets);
+        if (settledBets.size() == 1 && "SLOT".equals(round.getGameCode())
+                && outcome.getResultMap().containsKey("variant")) {
+            response.put("bet", settledBets.get(0));
+        }
         return response;
     }
 
     @Transactional
     public Map<String, Object> playInstant(Long roomId, String gameCode, Long userId,
                                            String betOption, Long betAmount, String betMeta) {
+        return playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta, null);
+    }
+
+    @Transactional
+    public Map<String, Object> playInstant(Long roomId, String gameCode, Long userId,
+                                           String betOption, Long betAmount, String betMeta,
+                                           String slotMachineId) {
         GameRoundDto round = startRound(gameCode, roomId);
 
         BetDto betReq = new BetDto();
@@ -254,7 +269,7 @@ public class GameService {
         betReq.setBetAmount(betAmount);
         placeBet(betReq);
 
-        Map<String, Object> resolved = resolveRound(round.getRoundId());
+        Map<String, Object> resolved = resolveRound(round.getRoundId(), slotMachineId);
         resolved.put("user", userMapper.findById(userId));
         return resolved;
     }

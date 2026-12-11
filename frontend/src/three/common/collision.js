@@ -53,7 +53,19 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
   };
 
   const visit = (obj) => {
-    if (!obj.visible) return;
+    if (!obj.visible && !obj.userData?.forceCollider) return;
+
+    // 강제 충돌체(계단 측면 벽 등)는 isInStairZone / 크기 필터를 건너뛰고 바로 등록
+    if (obj.isMesh && obj.userData?.forceCollider) {
+      const box = new THREE.Box3().setFromObject(obj);
+      staticBoxes.push({
+        minX: box.min.x,
+        maxX: box.max.x,
+        minZ: box.min.z,
+        maxZ: box.max.z,
+      });
+      return;
+    }
 
     // 1. 로드된 GLB 모델 처리 (차량, 가구, NPC 등)
     if (obj.userData?.isCachedModel) {

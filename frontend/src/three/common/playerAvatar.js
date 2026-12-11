@@ -33,7 +33,11 @@ const WORLD_X = new THREE.Vector3(1, 0, 0);
 const WORLD_Z = new THREE.Vector3(0, 0, 1);
 
 function normalizeBoneKey(name = '') {
-  return name
+  const leaf = name
+    .replace(/^\.bones\[(.+)\]$/i, '$1')
+    .split(/[\/|]/)
+    .pop();
+  return leaf
     .replace(/^mixamorig\d*:?/i, '')
     .replace(/[^a-z0-9]/gi, '')
     .toLowerCase();
@@ -139,20 +143,22 @@ function createStandingIdleClip(targetSkinnedMesh, restPose) {
 // Mixamo T-포즈 대비 회전 변화량(Delta)을 추출해 캐릭터의 T-포즈에 직접 적용
 function retargetFromRestDelta(
   sourceClip,
-  sourceSkinnedMesh,
+  sourceRoot,
   targetSkinnedMesh,
   restPose,
   motionScale = null
 ) {
-  if (!sourceSkinnedMesh?.skeleton || !targetSkinnedMesh?.skeleton) return null;
+  if (!sourceRoot || !targetSkinnedMesh?.skeleton) return null;
 
-  sourceSkinnedMesh.skeleton.pose();
-  sourceSkinnedMesh.updateMatrixWorld(true);
+  const sourceSkinnedMesh = findSkinnedMesh(sourceRoot);
+  sourceSkinnedMesh?.skeleton?.pose();
+  sourceRoot.updateMatrixWorld(true);
 
   const sourceRestData = new Map();
-  for (const sBone of sourceSkinnedMesh.skeleton.bones) {
+  sourceRoot.traverse((sBone) => {
+    if (!sBone.isBone || !sBone.parent) return;
     const key = normalizeBoneKey(sBone.name);
-    if (!sBone.parent) continue;
+    if (sourceRestData.has(key)) return;
 
     const parentRestWorld = new THREE.Quaternion();
     const boneRestWorld = new THREE.Quaternion();
@@ -163,7 +169,7 @@ function retargetFromRestDelta(
       parentRestWorld,
       invBoneRestWorld: boneRestWorld.clone().invert(),
     });
-  }
+  });
 
   const targetBoneByKey = new Map();
   for (const tBone of targetSkinnedMesh.skeleton.bones) {
@@ -273,12 +279,16 @@ export function createPlayerAvatarController({ scene }) {
   let mode = 'first';
   let activeState = null;
   let activeAction = null;
+  let activeOneShot = null;
 
   const actions = {
     idle: null,
     walk: null,
     run: null,
     jump: null,
+    climb: null,
+    punch: null,
+    kick: null,
   };
 
   const fbxLoader = new FBXLoader();
@@ -325,6 +335,12 @@ export function createPlayerAvatarController({ scene }) {
     activeAction = nextAction;
     activeState = nextName;
 
+    Object.values(actions).forEach((act) => {
+      if (act && act !== nextAction && act !== prevAction && act.isRunning()) {
+        act.stop();
+      }
+    });
+
     nextAction.enabled = true;
     nextAction.paused = false;
     nextAction.reset();
@@ -370,7 +386,7 @@ export function createPlayerAvatarController({ scene }) {
 
           finalClip = retargetFromRestDelta(
             sourceClip,
-            sourceSkinnedMesh,
+            fbx,
             targetSkinnedMesh,
             restPose,
             motionScale
@@ -389,7 +405,10 @@ export function createPlayerAvatarController({ scene }) {
         }
 
         if (!finalClip || !finalClip.tracks.length) {
-          console.warn(`[avatar] ${fileName} 매핑된 회전 트랙이 0개입니다.`);
+          console.warn(
+            `[avatar] ${fileName} 매핑된 회전 트랙이 0개입니다.`,
+            sourceClip.tracks.slice(0, 5).map((t) => t.name)
+          );
           return;
         }
 
@@ -443,6 +462,11 @@ export function createPlayerAvatarController({ scene }) {
       captureRestPose();
 
       mixer = new THREE.AnimationMixer(targetSkinnedMesh || avatarRoot);
+      mixer.addEventListener('finished', (e) => {
+      if (activeOneShot && e.action === actions[activeOneShot]) {
+          activeOneShot = null;
+        }
+      });
 
       const builtInIdle = createStandingIdleClip(targetSkinnedMesh, restPose);
       if (builtInIdle) {
@@ -457,6 +481,9 @@ export function createPlayerAvatarController({ scene }) {
       loadRetargetedClip('달리기.fbx', 'run', THREE.LoopRepeat);
       loadRetargetedClip('점프.fbx', 'jump', THREE.LoopOnce);
       loadRetargetedClip('앉기.fbx', 'sit', THREE.LoopRepeat, true);
+      loadRetargetedClip('계단오르기.fbx', 'climb', THREE.LoopRepeat, true);
+      loadRetargetedClip('펀치.fbx', 'punch', THREE.LoopOnce, true);
+      loadRetargetedClip('킥.fbx', 'kick', THREE.LoopOnce, true);
     },
     undefined,
     (err) => console.warn(`${CHARACTER_FILE} 로드 실패:`, err)
@@ -477,6 +504,13 @@ export function createPlayerAvatarController({ scene }) {
     if (!bone) return false;
     bone.add(accessoryObject);
     return true;
+  }
+
+  function triggerAction(actionKey, timeScale = 1.1) {
+  if (mode !== 'third' || !actions[actionKey] || activeOneShot) return false;
+  activeOneShot = actionKey;
+  fadeToAction(actionKey, 0.08, timeScale);
+  return true;
   }
 
   function syncTransform(feetPos, yaw) {
@@ -505,8 +539,10 @@ export function createPlayerAvatarController({ scene }) {
       isRunning = false,
       isJumping = false,
       isSeated = false,
+      isClimbingStairs = false,
       walkTimeScale = 1.0,
       runTimeScale = 1.0,
+      climbTimeScale = 1.0,
     } = typeof state === 'boolean' ? { isMoving: state } : state;
 
     if (!isSeated && targetSkinnedMesh?.skeleton) {
@@ -516,6 +552,14 @@ export function createPlayerAvatarController({ scene }) {
       const baseHip = hipBone && restPose.get(hipBone);
       if (hipBone && baseHip) {
         hipBone.position.copy(baseHip.position);
+      }
+    }
+
+    if (!isSeated && actions.sit?.isRunning()) {
+      actions.sit.stop();
+      if (activeAction === actions.sit) {
+        activeAction = null;
+        activeState = null;
       }
     }
 
@@ -534,10 +578,21 @@ export function createPlayerAvatarController({ scene }) {
       return;
     }
 
+    if (isSeated) {
+      activeOneShot = null;
+    }
+
+    if (activeOneShot && actions[activeOneShot]) {
+      if (mixer) mixer.update(dt);
+      return;
+    }
+
     if (isJumping && actions.jump) {
       fadeToAction('jump', 0.1, 1.0);
     } else if (isMoving) {
-      if (isRunning && actions.run) {
+      if (isClimbingStairs && actions.climb) {
+        fadeToAction('climb', 0.14, climbTimeScale);
+      } else if (isRunning && actions.run) {
         fadeToAction('run', 0.16, runTimeScale);
       } else if (actions.walk) {
         fadeToAction('walk', 0.16, walkTimeScale);
@@ -565,6 +620,7 @@ export function createPlayerAvatarController({ scene }) {
     getMode: () => mode,
     attachAccessory,
     syncTransform,
+    triggerAction,
     update,
     dispose,
   };

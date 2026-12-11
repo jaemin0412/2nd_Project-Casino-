@@ -14,11 +14,11 @@ export const lobbyMovement = {
   stairPortals: [
     {
       targetRoomId: 'vip-lounge-room',
-      minX: 8.6,
-      maxX: 12.4,
-      startZ: 4.8,   // 이 지점부터 화면이 서서히 어두워짐 (opacity 0 -> 1)
-      triggerZ: 9.8, // 이 지점을 넘으면 VIP 라운지로 자동 이동
-      minY: 0.35,    // 바닥이 아닌 계단 위에 올라섰을 때만 발동
+    minX: 9.8,
+    maxX: 13.0,
+    minY: 1.5,
+    startZ: 10.2,
+    triggerZ: 12.2,
     },
   ],
 };

@@ -1,6 +1,6 @@
 import {ref} from 'vue';
 import {formatResult} from '../../games/common/formatGameResult.js';
-export function useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound,baccarat,presentSlotResult}) {
+export function useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound,baccarat,getSlotMachineId,presentSlotResult}) {
 let sessionEpoch = 0;
 const activeGame = ref(null);
 
@@ -130,6 +130,7 @@ async function handlePlay({ betOption, betAmount }) {
         gameCode: activeGame.value,
         betOption,
         betAmount,
+        ...(gameCode === 'SLOT' ? { slotMachineId: getSlotMachineId?.() } : {}),
       }),
       new Promise((resolve) => setTimeout(resolve, 1300)),
     ]);
@@ -138,7 +139,7 @@ async function handlePlay({ betOption, betAmount }) {
     const resData = res.data.data || {};
     const formatted = formatResult(activeGame.value, resData);
     if (gameCode === 'SLOT') {
-      await presentSlotResult?.(formatted.parsed?.reels);
+      await presentSlotResult?.(formatted.parsed);
       if (playEpoch !== sessionEpoch) return;
     }
     if (gameCode === 'BACCARAT' && formatted.parsed) {

@@ -1,17 +1,26 @@
 import * as THREE from 'three';
+import { slotMachineThemes } from '../../../games/slot/machineThemes.js';
 
 const screenWidth = 512;
+const cabinetPalettes = {
+  'slot-right-1': { title: 'NOVA ORBIT', subtitle: '5 REELS · MULTILINE', edge: 0x548cff,
+    light: 0x81e8ff, backdrop: ['#16092f', '#12184f', '#03152c'], glow: 'rgba(97,121,255,0.65)' },
+  'slot-right-2': { title: 'PRISM VAULT', subtitle: 'FREE SPINS', edge: 0xb55af5,
+    light: 0xf0a8ff, backdrop: ['#24113c', '#412151', '#190e25'], glow: 'rgba(193,90,231,0.65)' },
+  'slot-right-3': { title: 'SOLAR TREASURE', subtitle: 'HOLD & SPIN', edge: 0xe8a345,
+    light: 0xffdd8b, backdrop: ['#2c1409', '#4a2c15', '#1a1321'], glow: 'rgba(233,151,64,0.67)' },
+};
 
-function drawSpace(ctx, height) {
+function drawSpace(ctx, height, palette) {
   const space = ctx.createLinearGradient(0, 0, screenWidth, height);
-  space.addColorStop(0, '#16092f');
-  space.addColorStop(0.55, '#12184f');
-  space.addColorStop(1, '#03152c');
+  space.addColorStop(0, palette.backdrop[0]);
+  space.addColorStop(0.55, palette.backdrop[1]);
+  space.addColorStop(1, palette.backdrop[2]);
   ctx.fillStyle = space;
   ctx.fillRect(0, 0, screenWidth, height);
 
   const glow = ctx.createRadialGradient(368, height * 0.32, 8, 368, height * 0.32, 275);
-  glow.addColorStop(0, 'rgba(128, 83, 255, 0.65)');
+  glow.addColorStop(0, palette.glow);
   glow.addColorStop(1, 'rgba(66, 30, 133, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, screenWidth, height);
@@ -43,27 +52,26 @@ function drawPlanet(ctx, x, y, radius) {
   ctx.stroke();
 }
 
-function screenMaterial(height, draw) {
+function screenMaterial(height, draw, palette) {
   const canvas = document.createElement('canvas');
   canvas.width = screenWidth;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  drawSpace(ctx, height);
-  draw(ctx);
+  drawSpace(ctx, height, palette);
+  draw(ctx, palette);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   return new THREE.MeshBasicMaterial({ map, toneMapped: false });
 }
 
-function drawMarquee(ctx) {
-  drawPlanet(ctx, 406, 106, 52);
+function drawMarquee(ctx, palette) {
   ctx.fillStyle = '#edddff';
   ctx.font = '600 27px sans-serif';
   ctx.fillText('A U R E U M', 38, 74);
-  ctx.fillStyle = '#b5edff';
-  ctx.font = 'bold 84px sans-serif';
-  ctx.fillText('NOVA', 33, 151);
+  ctx.fillStyle = palette.accent;
+  ctx.font = 'bold 66px sans-serif';
+  ctx.fillText(palette.title, 33, 151, 446);
 }
 
 function drawGem(ctx, x, y, color) {
@@ -86,26 +94,52 @@ function drawGem(ctx, x, y, color) {
   ctx.stroke();
 }
 
-function drawReelDisplay(ctx) {
-  drawPlanet(ctx, 369, 146, 87);
-  drawPlanet(ctx, 126, 170, 42);
-  ctx.fillStyle = '#83dffc';
+function drawCoin(ctx, x, y, radius) {
+  const shine = ctx.createRadialGradient(x - radius / 3, y - radius / 3, 0, x, y, radius);
+  shine.addColorStop(0, '#fff1a5');
+  shine.addColorStop(0.66, '#e9a334');
+  shine.addColorStop(1, '#8a4620');
+  ctx.fillStyle = shine;
+  ctx.strokeStyle = '#fff0a8';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawReelDisplay(ctx, palette) {
+  if (palette.id === 'slot-right-1') {
+    drawPlanet(ctx, 369, 146, 87);
+    drawPlanet(ctx, 126, 170, 42);
+  } else if (palette.id === 'slot-right-2') {
+    drawGem(ctx, 350, 136, '#f078fa');
+    drawGem(ctx, 250, 200, '#ba79ff');
+    drawGem(ctx, 153, 160, '#a6a0ff');
+  } else {
+    drawCoin(ctx, 300, 151, 87);
+    drawCoin(ctx, 147, 190, 38);
+  }
+  ctx.fillStyle = palette.accent;
   ctx.font = '600 28px sans-serif';
-  ctx.fillText('DEEP SPACE', 30, 61);
+  ctx.fillText(palette.subtitle, 30, 57);
   ctx.fillStyle = 'rgba(5,11,37,0.86)';
   ctx.fillRect(32, 302, 448, 301);
-  ctx.strokeStyle = '#5b8af6';
+  ctx.strokeStyle = palette.accent;
   ctx.lineWidth = 3;
   ctx.strokeRect(32, 302, 448, 301);
 
   const colors = ['#ad66fb', '#41cde9', '#e7ac4c', '#f477c1', '#5c81f2'];
+  const reelCount = palette.id === 'slot-right-2' ? 3 : 5;
+  const cellWidth = 444 / reelCount;
   for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      const x = 36 + col * 148;
+    for (let col = 0; col < reelCount; col++) {
+      const x = 36 + col * cellWidth;
       const y = 306 + row * 98;
       ctx.fillStyle = row === 1 ? '#172757' : '#111c45';
-      ctx.fillRect(x + 2, y + 2, 144, 94);
-      drawGem(ctx, x + 74, y + 49, colors[(row * 2 + col) % colors.length]);
+      ctx.fillRect(x + 2, y + 2, cellWidth - 4, 94);
+      if (palette.id === 'slot-right-3' && (row + col) % 2 === 0) drawCoin(ctx, x + cellWidth / 2, y + 49, 27);
+      else drawGem(ctx, x + cellWidth / 2, y + 49, colors[(row * 2 + col) % colors.length]);
     }
   }
 
@@ -134,19 +168,20 @@ function addScreen(cabinet, materials, screen, width, height, y, z, tilt) {
   panel.add(glass);
 
   for (const side of [-1, 1]) {
-    addBox(panel, materials.purple, [0.017, height + 0.048, 0.022],
+    addBox(panel, materials.edge, [0.017, height + 0.048, 0.022],
       [side * (width / 2 + 0.039), 0, 0.035]);
   }
   cabinet.add(panel);
 }
 
-function makeCabinet() {
+function makeCabinet(id) {
   const cabinet = new THREE.Group();
+  const palette = { ...cabinetPalettes[id], accent: slotMachineThemes[id].accent, id };
   const materials = {
     black: new THREE.MeshStandardMaterial({ color: 0x16141c, metalness: 0.28, roughness: 0.42 }),
     trim: new THREE.MeshStandardMaterial({ color: 0x626170, metalness: 0.42, roughness: 0.32 }),
-    purple: new THREE.MeshBasicMaterial({ color: 0xbc49ff, toneMapped: false }),
-    cyan: new THREE.MeshBasicMaterial({ color: 0x2bdbef, toneMapped: false }),
+    edge: new THREE.MeshBasicMaterial({ color: palette.edge, toneMapped: false }),
+    button: new THREE.MeshBasicMaterial({ color: palette.light, toneMapped: false }),
   };
 
   const profile = new THREE.Shape();
@@ -164,21 +199,21 @@ function makeCabinet() {
   cabinet.add(new THREE.Mesh(bodyGeometry, materials.black));
 
   addBox(cabinet, materials.trim, [0.96, 0.062, 1.10], [0, 0.036, 0.035]);
-  addBox(cabinet, materials.purple, [0.93, 0.017, 0.017], [0, 0.065, 0.587]);
+  addBox(cabinet, materials.edge, [0.93, 0.017, 0.017], [0, 0.065, 0.587]);
   addBox(cabinet, materials.black, [0.81, 0.59, 0.036], [0, 0.46, 0.443]);
   addBox(cabinet, materials.trim, [0.91, 0.065, 0.45], [0, 1.025, 0.42]);
   addBox(cabinet, materials.black, [0.85, 0.034, 0.41], [0, 1.069, 0.42]);
 
-  addScreen(cabinet, materials, screenMaterial(680, drawReelDisplay), 0.75, 0.88, 1.58, 0.355, -0.192);
-  addScreen(cabinet, materials, screenMaterial(208, drawMarquee), 0.75, 0.31, 2.19, 0.23, -0.192);
+  addScreen(cabinet, materials, screenMaterial(680, drawReelDisplay, palette), 0.75, 0.88, 1.58, 0.355, -0.192);
+  addScreen(cabinet, materials, screenMaterial(208, drawMarquee, palette), 0.75, 0.31, 2.19, 0.23, -0.192);
 
   for (const x of [-0.30, -0.19, -0.08, 0.03]) {
-    addBox(cabinet, materials.cyan, [0.075, 0.022, 0.055], [x, 1.097, 0.55]);
+    addBox(cabinet, materials.button, [0.075, 0.022, 0.055], [x, 1.097, 0.55]);
   }
   const button = new THREE.Mesh(new THREE.CylinderGeometry(0.106, 0.114, 0.036, 24), materials.trim);
   button.position.set(0.27, 1.102, 0.53);
   cabinet.add(button);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.087, 0.092, 0.018, 24), materials.cyan);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.087, 0.092, 0.018, 24), materials.button);
   cap.position.set(0.27, 1.13, 0.53);
   cabinet.add(cap);
 
@@ -186,8 +221,10 @@ function makeCabinet() {
 }
 
 export function addDigitalSlotBank(group, placements) {
-  const cabinet = makeCabinet();
-  for (const { pos: [x, y, z], rotY } of placements) {
+  const cabinets = new Map();
+  for (const { id, pos: [x, y, z], rotY } of placements) {
+    if (!cabinets.has(id)) cabinets.set(id, makeCabinet(id));
+    const cabinet = cabinets.get(id);
     for (const offset of [-0.56, 0.56]) {
       const instance = cabinet.clone();
       instance.position.set(x, y, z + offset);

@@ -12,7 +12,7 @@
           <span v-for="payout in payouts" :key="payout">{{ payout }}</span>
         </div>
       </aside>
-      <button v-if="!fallback" type="button" class="machine-control"
+      <button v-if="!fallback" type="button" class="machine-control" data-slot-gesture-target
         :style="{ left: control.x + '%', top: control.y + '%' }"
         :disabled="playing" @click="$emit('spin')">
         <span>{{ actionLabel }}</span>
@@ -25,7 +25,7 @@
           <span v-for="(symbol, index) in displayReels" :key="index"
             :class="{ rolling: index >= stoppedCount }">{{ SLOT_ICONS[symbol] || symbol }}</span>
         </div>
-        <button type="button" :disabled="playing" @click="$emit('spin')">{{ actionLabel }}</button>
+        <button type="button" data-slot-gesture-target :disabled="playing" @click="$emit('spin')">{{ actionLabel }}</button>
       </div>
     </div>
     <div v-if="!theme.freeSpins" class="slot-readout">
@@ -88,7 +88,7 @@ function showFallback(event) {
 onMounted(() => {
   try {
     machine = createSlotCabinet(
-      viewport.value, digital.value, theme.value, (point) => { control.value = point; }, showFallback,
+      viewport.value, digital.value, theme.value, (point) => { control.value = point; },
     );
     canvas = viewport.value.querySelector('canvas');
     canvas.addEventListener('webglcontextlost', showFallback);
@@ -118,11 +118,11 @@ onUnmounted(() => {
   z-index: 28;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  padding: 96px max(232px, 13vw) clamp(115px, 13vh, 130px) 14px;
+  padding: 96px max(232px, 13vw) clamp(139px, 16vh, 156px) 14px;
   background: radial-gradient(ellipse at 45% 52%, #181810 5%, #090a06 58%, #050504 92%);
 }
 .machine-view { position: relative; min-width: 0; min-height: 0; }
-.machine-viewport { position: absolute; inset: 0; }
+.machine-viewport { position: fixed; inset: 0; pointer-events: none; }
 .machine-viewport :deep(canvas) {
   display: block;
   width: 100%;
@@ -163,6 +163,7 @@ onUnmounted(() => {
   text-shadow: 0 2px 12px #000;
 }
 .slot-readout {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

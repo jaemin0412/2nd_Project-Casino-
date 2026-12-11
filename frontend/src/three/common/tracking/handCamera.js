@@ -1,6 +1,6 @@
 export class HandCamera {
-  constructor(video, { onState, onResult, onError, preferGPU }) {
-    Object.assign(this, { video, onState, onResult, onError, preferGPU });
+  constructor(video, { onState, onResult, onError, preferGPU, handsOnly = false }) {
+    Object.assign(this, { video, onState, onResult, onError, preferGPU, handsOnly });
     this.serial = 0;
   }
   async start() {
@@ -59,7 +59,7 @@ export class HandCamera {
         });
       });
       if (id !== this.serial) return;
-      await this.startHeadWorker(id);
+      if (!this.handsOnly) await this.startHeadWorker(id);
       if (id !== this.serial) return;
       this.onState('on');
       this.handsSinceHead = 0;

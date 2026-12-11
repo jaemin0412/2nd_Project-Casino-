@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import cabinetImage from '../../../assets/slot/aureum-classic-cabinet.jpg';
+import { buildCabinetSet, cabinetPart, disposeCabinetMeshes, lightSlotCabinet } from './cabinetSet.js';
 
 const REEL_ARC = 1.72;
 const REEL_WIDTH = 0.84;
@@ -81,29 +81,132 @@ function makeReelGeometry() {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), 1 - uv.getX(i));
   return geometry;
 }
-export function createSlotCabinet(container, digital, theme, onControlPosition, onVisualError) {
+
+function buildClassicShell(machine, metal, theme) {
+  const grain = canvasTexture(makeSign(512, 512, (ctx) => {
+    ctx.fillStyle = '#807060';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let x = 0; x < 512; x++) {
+      const shade = 112 + 29 * Math.sin(x * 0.12) + 16 * Math.sin(x * 0.64);
+      ctx.strokeStyle = `rgba(${shade},${shade},${shade},0.52)`;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.bezierCurveTo(x + 12, 180, x - 16, 330, x + 2, 512);
+      ctx.stroke();
+    }
+  }));
+  grain.colorSpace = THREE.NoColorSpace;
+  const body = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(theme.paint ?? '#621620').multiplyScalar(0.64),
+    metalness: 0.20, roughness: 0.35, clearcoat: 0.93, clearcoatRoughness: 0.24,
+    bumpMap: grain, bumpScale: 0.025,
+  });
+  const outline = new THREE.Shape();
+  outline.moveTo(-1.98, -1.48);
+  outline.lineTo(-1.98, 0.24);
+  outline.bezierCurveTo(-1.98, 2.43, 1.98, 2.43, 1.98, 0.24);
+  outline.lineTo(1.98, -1.48);
+  outline.closePath();
+  const opening = new THREE.Path();
+  opening.moveTo(-1.42, -0.666);
+  opening.lineTo(1.37, -0.666);
+  opening.lineTo(1.37, 0.659);
+  opening.lineTo(-1.42, 0.659);
+  opening.closePath();
+  outline.holes.push(opening);
+  const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(outline, {
+    depth: 0.72, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.032, bevelThickness: 0.04, curveSegments: 32,
+  }), body);
+  shell.position.z = -0.95;
+  machine.add(shell);
+  for (const [inset, thickness] of [[0.013, 0.052], [0.25, 0.018]]) {
+    const span = 1.98 - inset;
+    const crown = 2.43 - inset * 1.41;
+    const arch = new THREE.CubicBezierCurve3(
+      new THREE.Vector3(-span, 0.24, -0.14), new THREE.Vector3(-span, crown, -0.14),
+      new THREE.Vector3(span, crown, -0.14), new THREE.Vector3(span, 0.24, -0.14),
+    );
+    machine.add(new THREE.Mesh(new THREE.TubeGeometry(arch, 56, thickness, 8, false), metal));
+    for (const x of [-span, span]) cabinetPart(machine, metal, thickness * 2, 1.51, 0.095, x, -0.50, -0.14);
+  }
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x1c1014, metalness: 0.36, roughness: 0.22, clearcoat: 1 });
+  cabinetPart(machine, glass, 2.88, 1.41, 0.12, -0.024, -0.005, -0.68);
+  cabinetPart(machine, metal, 4.35, 0.15, 1.39, 0, -1.75, -0.20, 0.07);
+  cabinetPart(machine, body, 4.13, 0.56, 1.18, 0, -1.40, -0.24, 0.22);
+  cabinetPart(machine, glass, 1.06, 0.17, 0.10, 0, -1.33, 0.39);
+  for (const x of [-1.37, 1.37]) {
+    cabinetPart(machine, metal, 0.95, 0.32, 0.05, x, -1.37, 0.36);
+    cabinetPart(machine, glass, 0.89, 0.26, 0.06, x, -1.37, 0.39);
+    for (let i = -4; i <= 4; i++) {
+      const rib = cabinetPart(machine, metal, 0.012, 0.23, 0.022, x + i * 0.085, -1.36, 0.43);
+      rib.rotation.z = -i * 0.10;
+    }
+  }
+  cabinetPart(machine, metal, 2.99, 0.09, 0.25, -0.024, 0.683, 0.33);
+  cabinetPart(machine, metal, 2.99, 0.09, 0.25, -0.024, -0.684, 0.33);
+  for (const x of [-1.46, 1.41]) cabinetPart(machine, metal, 0.09, 1.35, 0.27, x, 0, 0.32);
+  const marquee = canvasTexture(makeSign(1024, 256, (ctx) => {
+    const panel = ctx.createLinearGradient(0, 0, 0, 256);
+    panel.addColorStop(0, '#472024');
+    panel.addColorStop(1, '#160b14');
+    ctx.fillStyle = panel;
+    ctx.fillRect(0, 0, 1024, 256);
+    ctx.strokeStyle = '#d5a85e';
+    ctx.lineWidth = 9;
+    ctx.strokeRect(15, 15, 994, 226);
+    ctx.fillStyle = '#ffe2a1';
+    ctx.font = 'bold 94px Georgia';
+    ctx.fillText('AUREUM', 512, 111);
+    ctx.fillStyle = theme.accent;
+    ctx.font = 'bold 40px Georgia';
+    ctx.fillText(theme.name, 512, 185, 900);
+  }));
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.60), new THREE.MeshBasicMaterial({ map: marquee }));
+  cabinetPart(machine, metal, 2.52, 0.69, 0.085, 0, 1.13, -0.10, 0.042);
+  badge.position.set(0, 1.13, -0.053);
+  machine.add(badge);
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xffe4a4, emissive: 0xffb359, emissiveIntensity: 1.8 });
+  const bulb = new THREE.SphereGeometry(0.052, 14, 10);
+  const socket = new THREE.CylinderGeometry(0.073, 0.078, 0.037, 16);
+  for (let i = 0; i <= 12; i++) {
+    const angle = 0.12 + i * (Math.PI - 0.24) / 12;
+    const light = new THREE.Mesh(bulb, lamp);
+    light.position.set(1.84 * Math.cos(angle), 0.20 + 1.53 * Math.sin(angle), -0.15);
+    machine.add(light);
+    const housing = new THREE.Mesh(socket, metal);
+    housing.rotation.x = Math.PI / 2;
+    housing.position.copy(light.position).z -= 0.040;
+    machine.add(housing);
+  }
+  return lamp;
+}
+
+export function createSlotCabinet(container, digital, theme, onControlPosition) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.03;
+  renderer.toneMappingExposure = 0.95;
   container.append(renderer.domElement);
+  renderer.domElement.dataset.scene = 'slot-cabinet-3d';
 
   const scene = new THREE.Scene();
   const environment = new RoomEnvironment();
   const pmrem = new THREE.PMREMGenerator(renderer);
   const reflections = pmrem.fromScene(environment, 0.12);
   scene.environment = reflections.texture;
-  scene.environmentIntensity = 0.62;
+  scene.environmentIntensity = 0.79;
   environment.dispose();
   pmrem.dispose();
-  const camera = new THREE.OrthographicCamera();
-  camera.position.set(0, 0.03, 8.2);
-  camera.lookAt(0, 0.03, 0);
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+  const cameraDistance = 6.65;
+  camera.position.set(0.43, 0.23, cameraDistance);
+  camera.lookAt(0, -0.01, 0);
   const machine = new THREE.Group();
   scene.add(machine);
+  const set = buildCabinetSet(scene, theme.accent);
   const metal = new THREE.MeshStandardMaterial({
-    color: 0xe1a84f,
+    color: 0xc68e45,
     metalness: 0.9,
     roughness: 0.21,
   });
@@ -128,37 +231,9 @@ export function createSlotCabinet(container, digital, theme, onControlPosition, 
     return part(new RoundedBoxGeometry(width, height, depth, 3, radius), material, parent, x, y, z);
   }
 
-  // The artwork is a 3:2 optical front plate. The reel cylinders and controls sit in front of it.
   let dirty = true;
-  let disposed = false;
-  const shell = new THREE.MeshBasicMaterial({ color: 0x0e0c09, toneMapped: false });
-  shell.onBeforeCompile = (shader) => {
-    shader.uniforms.cabinetPaint = { value: new THREE.Color(theme.paint ?? '#ffffff') };
-    shader.uniforms.paintMix = { value: theme.paint ? 1 : 0 };
-    shader.fragmentShader = `uniform vec3 cabinetPaint;\nuniform float paintMix;\n${shader.fragmentShader}`;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-      #include <map_fragment>
-      vec3 base = diffuseColor.rgb;
-      float redPaint = smoothstep(0.55, 0.82, 1.0 - base.g / max(base.r, 0.001))
-        * smoothstep(0.035, 0.18, base.r - base.b) * paintMix;
-      vec3 tinted = cabinetPaint * (0.21 + 0.98 * base.r) + vec3(base.g * 0.14);
-      diffuseColor.rgb = mix(base, tinted, redPaint) * 1.13 + 0.009;
-    `);
-  };
-  part(new THREE.PlaneGeometry(6, 4), shell, machine, 0, 0, -0.12);
-  const artwork = new THREE.TextureLoader().load(cabinetImage, (texture) => {
-    if (disposed) return;
-    shell.color.setHex(0xffffff);
-    shell.map = texture;
-    shell.needsUpdate = true;
-    dirty = true;
-  }, undefined, () => {
-    if (!disposed) onVisualError();
-  });
-  artwork.colorSpace = THREE.SRGBColorSpace;
-  artwork.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-
-  // The shadowed opening in the front plate is x=404..1118, y=350..677 at 1536x1024.
+  const lamp = buildClassicShell(machine, metal, theme);
+  void set.ready.then(() => { dirty = true; }, () => {});
   const reelGeometry = makeReelGeometry();
   const reels = [-0.96, -0.025, 0.91].map((x) => {
     const material = new THREE.MeshStandardMaterial({
@@ -188,6 +263,17 @@ export function createSlotCabinet(container, digital, theme, onControlPosition, 
   part(new THREE.PlaneGeometry(2.78, 1.27), new THREE.MeshBasicMaterial({
     map: apertureShade, transparent: true, depthWrite: false, toneMapped: false,
   }), machine, -0.024, -0.006, 0.57);
+  const glassSheen = canvasTexture(makeSign(256, 128, (ctx) => {
+    const reflection = ctx.createLinearGradient(0, 0, 70, 128);
+    reflection.addColorStop(0, '#fff1cd00');
+    reflection.addColorStop(0.28, '#fff1cd28');
+    reflection.addColorStop(0.47, '#fff1cd00');
+    ctx.fillStyle = reflection;
+    ctx.fillRect(0, 0, 256, 128);
+  }));
+  part(new THREE.PlaneGeometry(2.75, 1.24), new THREE.MeshBasicMaterial({
+    map: glassSheen, transparent: true, depthWrite: false,
+  }), machine, -0.024, -0.006, 0.60);
 
   const control = new THREE.Group();
   const hit = new THREE.Object3D();
@@ -213,16 +299,13 @@ export function createSlotCabinet(container, digital, theme, onControlPosition, 
   }
   machine.add(hit);
 
-  scene.add(new THREE.HemisphereLight(0xffebd5, 0x281733, 1.32));
-  const key = new THREE.DirectionalLight(0xffdcaa, 2.45);
-  key.position.set(2, 5, 6);
-  scene.add(key);
-  const reelLight = new THREE.PointLight(theme.accent, 1.45, 3.2, 2);
+  const shadow = lightSlotCabinet(scene, renderer, machine);
+  const reelFill = new THREE.SpotLight(0xffead5, 10, 4, 0.53, 0.90);
+  reelFill.position.set(0, 0.6, 3);
+  scene.add(reelFill, reelFill.target);
+  const reelLight = new THREE.PointLight(theme.accent, 1.9, 3.2, 2);
   reelLight.position.set(0, 0.47, 1.29);
   scene.add(reelLight);
-  const rim = new THREE.DirectionalLight(0xd4975d, 2.3);
-  rim.position.set(-4, 1, -3);
-  scene.add(rim);
 
   let playing = false;
   let reelTexture;
@@ -230,23 +313,26 @@ export function createSlotCabinet(container, digital, theme, onControlPosition, 
   let motion = 0;
   const screenPoint = new THREE.Vector3();
   function resize() {
-    const { clientWidth: width, clientHeight: height } = container;
-    if (!width || !height) return;
-    const aspect = width / height;
-    const span = Math.max(2.00, 2.97 / aspect);
-    camera.left = -span * aspect;
-    camera.right = span * aspect;
-    camera.top = span;
-    camera.bottom = -span;
-    camera.updateProjectionMatrix();
+    const view = container.getBoundingClientRect();
+    const frame = container.parentElement.getBoundingClientRect();
+    if (!view.width || !view.height || !frame.width || !frame.height) return;
+    const halfHeight = Math.max(1.97, 2.57 * frame.height / frame.width);
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfHeight * view.height / frame.height / cameraDistance));
+    camera.setViewOffset(view.width, view.height,
+      view.width / 2 - (frame.left - view.left + frame.width / 2),
+      view.height / 2 - (frame.top - view.top + frame.height / 2), view.width, view.height);
     camera.updateMatrixWorld();
-    renderer.setSize(width, height, false);
+    renderer.setSize(view.width, view.height, false);
     hit.getWorldPosition(screenPoint).project(camera);
-    onControlPosition({ x: (screenPoint.x + 1) * 50, y: (1 - screenPoint.y) * 50 });
+    onControlPosition({
+      x: (view.left - frame.left + (screenPoint.x + 1) * view.width / 2) / frame.width * 100,
+      y: (view.top - frame.top + (1 - screenPoint.y) * view.height / 2) / frame.height * 100,
+    });
     dirty = true;
   }
   const observer = new ResizeObserver(resize);
   observer.observe(container);
+  observer.observe(container.parentElement);
   resize();
   renderer.setAnimationLoop((time) => {
     const delta = Math.min(Math.max((time - previousFrame) / 1000, 0), 0.05);
@@ -256,6 +342,8 @@ export function createSlotCabinet(container, digital, theme, onControlPosition, 
     motion = Math.abs(motion - target) < 0.003 ? target : THREE.MathUtils.lerp(motion, target, 0.17);
     if (digital) control.userData.cap.position.z = 0.095 - 0.065 * motion;
     else control.rotation.x = 1.05 * motion;
+    lamp.emissiveIntensity = 1.8 + 1.25 * motion;
+    reelLight.intensity = 1.9 + 1.35 * motion;
     for (let i = 0; i < reels.length; i++) {
       const reel = reels[i];
       if (reel.rolling) reel.phase = (reel.phase + delta * (1.95 + i * 0.22)) % 1;
@@ -287,17 +375,12 @@ export function createSlotCabinet(container, digital, theme, onControlPosition, 
       dirty = true;
     },
     dispose() {
-      disposed = true;
       observer.disconnect();
       renderer.setAnimationLoop(null);
-      machine.traverse((object) => {
-        object.geometry?.dispose();
-        object.material?.dispose();
-      });
-      artwork.dispose();
-      apertureShade.dispose();
+      set.detachAttendant();
+      disposeCabinetMeshes(scene);
+      shadow.dispose();
       reelTexture?.texture.dispose();
-      reels.forEach((reel) => reel.texture?.dispose());
       reflections.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

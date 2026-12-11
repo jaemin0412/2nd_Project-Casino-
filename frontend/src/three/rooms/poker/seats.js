@@ -1,21 +1,30 @@
-// Poker: 기존 seats 값과 배열 순서를 그대로 보존합니다.
+import { POKER_CHAIRS } from './layout.js';
 export const pokerSeats = [
-    {
-      id: 'poker-sofa-left',
-      type: 'seat',
-      name: '포커 관람 소파 (좌)',
-      pos: [-5.8, 0, -2.5],
-      sitPos: [-5.6, 1.15, -2.5],
-      lookAt: [0, 1.4, -0.8],
-      radius: 2.4,
-    },
-    {
-      id: 'poker-sofa-right',
-      type: 'seat',
-      name: '포커 관람 소파 (우)',
-      pos: [5.8, 0, -2.5],
-      sitPos: [5.6, 1.15, -2.5],
-      lookAt: [0, 1.4, -0.8],
-      radius: 2.4,
-    },
-  ];
+  ...POKER_CHAIRS.map((s) => ({
+    id: s.id,
+    type: 'seat',
+    name: '포커 관전 좌석 ' + s.id.split('-').pop(),
+    pos: [s.x, 0, s.z],
+    sitPos: [s.x, 1.22, s.z],
+    lookAt: [0, 1.45, 0.4],
+    radius: 1.0,
+  })),
+  {
+    id: 'poker-sofa-main',
+    type: 'seat',
+    name: '에메랄드 관전 살롱',
+    pos: [7.8, 0, 0.5],
+    sitPos: [7.7, 1.15, 0.5],
+    lookAt: [0, 1.4, 0.4],
+    radius: 1.4,
+  },
+  {
+    id: 'poker-secret-sofa',
+    type: 'seat',
+    name: '비밀 라운지 벨벳 소파',
+    pos: [-5, 0, -8.45],
+    sitPos: [-5, 1.15, -8.3],
+    lookAt: [0, 2.5, -9],
+    radius: 1.4,
+  },
+];

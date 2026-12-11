@@ -1,5 +1,5 @@
 <script setup>
-import {useGameSession} from '../composables/common/useGameSession.js';
+import { useGameSession } from '../composables/common/useGameSession.js';
 
 import { ref, shallowRef, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
 import BaccaratGameView from '../components/games/baccarat/BaccaratGameView.vue';
@@ -24,8 +24,10 @@ const slotMachineId = ref('slot-left-1');
 const roomRestore = ref(null);
 const baccaratController = shallowRef(null);
 const baccaratHud = ref(null);
-const baccaratBet = ref({unit:500,amount:0,option:null});
-function onChipPlaced(bet){baccaratHud.value?.placeChip(bet);}
+const baccaratBet = ref({ unit: 500, amount: 0, option: null });
+function onChipPlaced(bet) {
+  baccaratHud.value?.placeChip(bet);
+}
 let baccaratBoot, bootTimer;
 const baccarat = {
   capture() {
@@ -33,30 +35,120 @@ const baccarat = {
     sceneRef.value?.prepareForGameExit();
     baccaratController.value = null;
     baccaratBoot = {};
-    baccaratBoot.promise = new Promise((resolve,reject)=>{baccaratBoot.resolve=resolve;baccaratBoot.reject=reject;});
-    bootTimer=setTimeout(()=>baccaratBoot?.reject(new Error('바카라 로딩 시간이 초과되었습니다.')),90000);
+    baccaratBoot.promise = new Promise((resolve, reject) => {
+      baccaratBoot.resolve = resolve;
+      baccaratBoot.reject = reject;
+    });
+    bootTimer = setTimeout(
+      () => baccaratBoot?.reject(new Error('바카라 로딩 시간이 초과되었습니다.')),
+      90000,
+    );
   },
-  async enter(){await nextTick();return baccaratBoot.promise;},
-  get(){return baccaratController.value;},
-  leave(){clearTimeout(bootTimer);baccaratBoot?.reject(new Error('바카라 입장이 취소되었습니다.'));baccaratController.value?.cancel();baccaratController.value=null;},
+  async enter() {
+    await nextTick();
+    return baccaratBoot.promise;
+  },
+  get() {
+    return baccaratController.value;
+  },
+  leave() {
+    clearTimeout(bootTimer);
+    baccaratBoot?.reject(new Error('바카라 입장이 취소되었습니다.'));
+    baccaratController.value?.cancel();
+    baccaratController.value = null;
+  },
 };
-function onBaccaratReady(game){clearTimeout(bootTimer);baccaratController.value=game;baccaratBoot?.resolve(game);}
-function onBaccaratError(error){clearTimeout(bootTimer);baccaratBoot?.reject(error);}
-const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({
-  api, auth, sceneRef, notify, dispatchHudSync, sound, baccarat,
+function onBaccaratReady(game) {
+  clearTimeout(bootTimer);
+  baccaratController.value = game;
+  baccaratBoot?.resolve(game);
+}
+function onBaccaratError(error) {
+  clearTimeout(bootTimer);
+  baccaratBoot?.reject(error);
+}
+const {
+  baccaratTable,
+  handleBaccaratState,
+  activeGame,
+  activeRoom,
+  recentRounds,
+  playing,
+  lastResult,
+  refreshRoomState,
+  handleSelectTable,
+  handleStandUp,
+  handlePlay,
+} = useGameSession({
+  api,
+  auth,
+  sceneRef,
+  notify,
+  dispatchHudSync,
+  sound,
+  baccarat,
   presentSlotResult: (reels) => gameStageRef.value?.presentSlotResult(reels),
 });
 
-const BlackjackGameView=defineAsyncComponent(()=>import('../components/games/blackjack/BlackjackGameView.vue'));
-const activeBlackjack=ref(null),blackjackEntering=ref(false);
-async function enterBlackjack(){
-  if(blackjackEntering.value||activeBlackjack.value)return;blackjackEntering.value=true;
-  try{const captured=sceneRef.value?.captureView?.()||roomRestore.value;const match=/^bj-player-([1-6])$/.exec(captured?.seatId||'');const res=await api.post('/blackjack/join',{preferredSeat:match?Number(match[1]):3});roomRestore.value=captured;sceneRef.value?.prepareForGameExit();activeBlackjack.value=res.data.data;}
-  catch(e){notify(e.response?.data?.message||'블랙잭 입장에 실패했습니다.');sceneRef.value?.resumeWalk();}finally{blackjackEntering.value=false;}
+const BlackjackGameView = defineAsyncComponent(
+  () => import('../components/games/blackjack/BlackjackGameView.vue'),
+);
+const activeBlackjack = ref(null),
+  blackjackEntering = ref(false);
+async function enterBlackjack() {
+  if (blackjackEntering.value || activeBlackjack.value) return;
+  blackjackEntering.value = true;
+  try {
+    const captured = sceneRef.value?.captureView?.() || roomRestore.value;
+    const match = /^bj-player-([1-6])$/.exec(captured?.seatId || '');
+    const res = await api.post('/blackjack/join', { preferredSeat: match ? Number(match[1]) : 3 });
+    roomRestore.value = captured;
+    sceneRef.value?.prepareForGameExit();
+    activeBlackjack.value = res.data.data;
+  } catch (e) {
+    notify(e.response?.data?.message || '블랙잭 입장에 실패했습니다.');
+    sceneRef.value?.resumeWalk();
+  } finally {
+    blackjackEntering.value = false;
+  }
 }
-function onBlackjackBalance(balance){if(auth.user&&Number.isFinite(balance)){auth.user.chipBalance=balance;dispatchHudSync(balance);}}
-function onBlackjackSettled(){auth.fetchMe().then(()=>dispatchHudSync(auth.user?.chipBalance)).catch(()=>{});}
-function closeBlackjack(){activeBlackjack.value=null;}
+function onBlackjackBalance(balance) {
+  if (auth.user && Number.isFinite(balance)) {
+    auth.user.chipBalance = balance;
+    dispatchHudSync(balance);
+  }
+}
+function onBlackjackSettled() {
+  auth
+    .fetchMe()
+    .then(() => dispatchHudSync(auth.user?.chipBalance))
+    .catch(() => {});
+}
+function closeBlackjack() {
+  activeBlackjack.value = null;
+}
+const PokerGameView = defineAsyncComponent(
+  () => import('../components/games/poker/PokerGameView.vue'),
+);
+const activePoker = ref(null),
+  pokerEntering = ref(false);
+async function enterPoker() {
+  if (pokerEntering.value || activePoker.value) return;
+  pokerEntering.value = true;
+  try {
+    const captured = sceneRef.value?.captureView?.() || roomRestore.value;
+    const match = /^poker-chair-([1-8])$/.exec(captured?.seatId || '');
+    const r = await api.post('/poker/join', { preferredSeat: match ? Number(match[1]) : 1 });
+    roomRestore.value = captured;
+    sceneRef.value?.prepareForGameExit();
+    activePoker.value = r.data.data;
+  } catch (e) {
+    notify(e.response?.data?.message || '포커 입장에 실패했습니다.');
+    sceneRef.value?.resumeWalk();
+  } finally {
+    pokerEntering.value = false;
+  }
+}
 const activeCardGame = ref(null); // Legacy poker overlay; blackjack uses the shared server table.
 
 const statusToast = ref('');
@@ -82,7 +174,7 @@ function dispatchHudSync(chipBalance) {
       detail: {
         chipBalance: chipBalance ?? auth.user?.chipBalance,
       },
-    })
+    }),
   );
 }
 
@@ -112,7 +204,8 @@ function closeTablet() {
 }
 
 function openCardGame(gameCode) {
-  if(gameCode==='BLACKJACK')return enterBlackjack();
+  if (gameCode === 'BLACKJACK') return enterBlackjack();
+  if (gameCode === 'POKER') return enterPoker();
   activeCardGame.value = gameCode;
   sceneRef.value?.pauseWalk();
 }
@@ -132,7 +225,11 @@ function onGlobalKeyDown(e) {
 }
 
 onMounted(() => window.addEventListener('keydown', onGlobalKeyDown));
-onBeforeUnmount(() => { clearTimeout(bootTimer);baccarat.leave();window.removeEventListener('keydown', onGlobalKeyDown); });
+onBeforeUnmount(() => {
+  clearTimeout(bootTimer);
+  baccarat.leave();
+  window.removeEventListener('keydown', onGlobalKeyDown);
+});
 
 function notify(msg) {
   statusToast.value = msg;
@@ -216,7 +313,6 @@ async function handleOpenZone(zoneId) {
   if (gameCode === 'SLOT') slotMachineId.value = zoneId;
   await handleSelectTable(gameCode);
 }
-
 </script>
 
 <template>
@@ -226,21 +322,27 @@ async function handleOpenZone(zoneId) {
     </div>
 
     <CasinoScene
-      v-if="activeGame !== 'BACCARAT' && !activeBlackjack"
+      v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activePoker"
       :restore-view="roomRestore"
       ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
     />
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack" class="controls-guide">
+    <div
+      v-if="!activeGame && !activeCardGame && !activeBlackjack && !activePoker"
+      class="controls-guide"
+    >
       <span><strong>화면 클릭</strong> 1인칭 시점</span>
       <span><strong>WASD</strong> 이동</span>
       <span><strong>TAB</strong> VIP 태블릿</span>
       <span><strong>ESC</strong> 커서 해제</span>
     </div>
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack" class="quick-warp">
+    <div
+      v-if="!activeGame && !activeCardGame && !activeBlackjack && !activePoker"
+      class="quick-warp"
+    >
       <span class="warp-title">QUICK JUMP</span>
       <button @click="handleSelectTable('BACCARAT')">🃏 바카라</button>
       <button @click="handleSelectTable('ROULETTE')">🎡 룰렛</button>
@@ -251,8 +353,30 @@ async function handleOpenZone(zoneId) {
       <button class="tablet-btn" @click="openTablet('SHOP')">📱 VIP 태블릿</button>
     </div>
 
-    <BaccaratGameView v-if="activeGame === 'BACCARAT'" :playing="playing" :room-id="activeRoom?.roomId" :betting="baccaratBet" @table-state="handleBaccaratState" @place-chip="onChipPlaced" @select-chip="baccaratHud?.setChip($event)" @ready="onBaccaratReady" @error="onBaccaratError" @exit="handleStandUp" />
-    <BaccaratGameHud :table-state="baccaratTable" ref="baccaratHud" v-if="activeGame === 'BACCARAT'" @change="baccaratBet = $event" :room="activeRoom" :playing="playing" :last-result="lastResult" :recent-rounds="recentRounds" @play="handlePlay" @stand-up="handleStandUp" />
+    <BaccaratGameView
+      v-if="activeGame === 'BACCARAT'"
+      :playing="playing"
+      :room-id="activeRoom?.roomId"
+      :betting="baccaratBet"
+      @table-state="handleBaccaratState"
+      @place-chip="onChipPlaced"
+      @select-chip="baccaratHud?.setChip($event)"
+      @ready="onBaccaratReady"
+      @error="onBaccaratError"
+      @exit="handleStandUp"
+    />
+    <BaccaratGameHud
+      :table-state="baccaratTable"
+      ref="baccaratHud"
+      v-if="activeGame === 'BACCARAT'"
+      @change="baccaratBet = $event"
+      :room="activeRoom"
+      :playing="playing"
+      :last-result="lastResult"
+      :recent-rounds="recentRounds"
+      @play="handlePlay"
+      @stand-up="handleStandUp"
+    />
 
     <GameStageOverlay
       v-if="activeGame && activeGame !== 'BACCARAT'"
@@ -278,7 +402,19 @@ async function handleOpenZone(zoneId) {
       />
     </div>
 
-    <BlackjackGameView v-if="activeBlackjack" :room-id="activeBlackjack.roomId" @balance="onBlackjackBalance" @settled="onBlackjackSettled" @exit="closeBlackjack" />
+    <PokerGameView
+      v-if="activePoker"
+      :room-id="activePoker.roomId"
+      @balance="onBlackjackBalance"
+      @exit="activePoker = null"
+    />
+    <BlackjackGameView
+      v-if="activeBlackjack"
+      :room-id="activeBlackjack.roomId"
+      @balance="onBlackjackBalance"
+      @settled="onBlackjackSettled"
+      @exit="closeBlackjack"
+    />
 
     <CardTableOverlay
       v-if="activeCardGame"
@@ -314,7 +450,8 @@ async function handleOpenZone(zoneId) {
         <div class="exchange-panel">
           <h3>💱 AUREUM 칩 환전소</h3>
           <p class="exchange-sub">
-            현재 보유 칩: <strong>{{ (auth.user?.chipBalance ?? 0).toLocaleString() }}</strong> CHIPS
+            현재 보유 칩:
+            <strong>{{ (auth.user?.chipBalance ?? 0).toLocaleString() }}</strong> CHIPS
           </p>
 
           <div class="exchange-input-wrap">

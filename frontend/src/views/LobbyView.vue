@@ -44,7 +44,8 @@ function onBaccaratReady(game){clearTimeout(bootTimer);baccaratController.value=
 function onBaccaratError(error){clearTimeout(bootTimer);baccaratBoot?.reject(error);}
 const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({
   api, auth, sceneRef, notify, dispatchHudSync, sound, baccarat,
-  presentSlotResult: (reels) => gameStageRef.value?.presentSlotResult(reels),
+  getSlotMachineId: () => slotMachineId.value,
+  presentSlotResult: (result) => gameStageRef.value?.presentSlotResult(result),
 });
 
 const activeCardGame = ref(null); // 'BLACKJACK' | 'POKER' | null
@@ -63,6 +64,7 @@ const ZONE_TO_GAME = {
   'slot-left-2': 'SLOT',
   'slot-right-1': 'SLOT',
   'slot-right-2': 'SLOT',
+  'slot-right-3': 'SLOT',
 };
 
 // CasinoScene의 3D HUD에 최신 칩·스탯 동기화 신호 전송

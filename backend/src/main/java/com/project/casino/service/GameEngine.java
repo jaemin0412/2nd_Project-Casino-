@@ -100,6 +100,10 @@ public class GameEngine {
     }
 
     public RoundOutcome generateRoundOutcome(String gameCode) {
+        return generateRoundOutcome(gameCode, null);
+    }
+
+    RoundOutcome generateRoundOutcome(String gameCode, String slotMachineId) {
         String code = gameCode.trim().toUpperCase();
         Map<String, Object> resultMap;
 
@@ -108,7 +112,15 @@ public class GameEngine {
         } else if ("ROULETTE".equals(code)) {
             resultMap = rouletteRules.playRoulette();
         } else if ("SLOT".equals(code)) {
-            resultMap = slotRules.playSlot();
+            if ("slot-right-1".equals(slotMachineId)) {
+                resultMap = slotRules.playMultiline();
+            } else if ("slot-right-2".equals(slotMachineId)) {
+                resultMap = slotRules.playFreeSpins();
+            } else if ("slot-right-3".equals(slotMachineId)) {
+                resultMap = slotRules.playHoldAndSpin();
+            } else {
+                resultMap = slotRules.playSlot();
+            }
         } else {
             throw new IllegalArgumentException("서버 자동 판정을 지원하지 않는 게임입니다: " + code);
         }

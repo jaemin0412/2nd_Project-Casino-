@@ -49,6 +49,10 @@ export const sound = {
       playTone(320 + i * 90, 0.06, 'square', 0.05, i * 0.07);
     }
   },
+  slotStop(index) {
+    playTone(150 + 30 * index, 0.09, 'triangle', 0.20);
+    playTone(430 + 65 * index, 0.036, 'square', 0.06);
+  },
   win() {
     [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
       playTone(freq, 0.22, 'triangle', 0.14, i * 0.09);

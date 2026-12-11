@@ -18,6 +18,9 @@ import RankingModal from '../components/RankingModal.vue';
 
 const auth = useAuthStore();
 const sceneRef = ref(null);
+const tablePlayHudRef = ref(null);
+const gameStageRef = ref(null);
+const slotMachineId = ref('slot-left-1');
 const roomRestore = ref(null);
 const baccaratController = shallowRef(null);
 const baccaratHud = ref(null);
@@ -39,7 +42,10 @@ const baccarat = {
 };
 function onBaccaratReady(game){clearTimeout(bootTimer);baccaratController.value=game;baccaratBoot?.resolve(game);}
 function onBaccaratError(error){clearTimeout(bootTimer);baccaratBoot?.reject(error);}
-const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound,baccarat});
+const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({
+  api, auth, sceneRef, notify, dispatchHudSync, sound, baccarat,
+  presentSlotResult: (reels) => gameStageRef.value?.presentSlotResult(reels),
+});
 
 const activeCardGame = ref(null); // 'BLACKJACK' | 'POKER' | null
 
@@ -196,6 +202,7 @@ async function handleOpenZone(zoneId) {
     sceneRef.value?.resumeWalk();
     return;
   }
+  if (gameCode === 'SLOT') slotMachineId.value = zoneId;
   await handleSelectTable(gameCode);
 }
 
@@ -226,7 +233,7 @@ async function handleOpenZone(zoneId) {
       <span class="warp-title">QUICK JUMP</span>
       <button @click="handleSelectTable('BACCARAT')">🃏 바카라</button>
       <button @click="handleSelectTable('ROULETTE')">🎡 룰렛</button>
-      <button @click="handleSelectTable('SLOT')">🎰 슬롯</button>
+      <button @click="handleOpenZone('slot-left-1')">🎰 슬롯</button>
       <button @click="openCardGame('BLACKJACK')">🂡 블랙잭</button>
       <button @click="openCardGame('POKER')">♠️ 포커</button>
       <div class="warp-divider"></div>
@@ -238,14 +245,18 @@ async function handleOpenZone(zoneId) {
 
     <GameStageOverlay
       v-if="activeGame && activeGame !== 'BACCARAT'"
+      ref="gameStageRef"
       :gameCode="activeGame"
       :playing="playing"
       :lastResult="lastResult"
       :recentRounds="recentRounds"
+      :slot-machine-id="slotMachineId"
+      @slot-spin="tablePlayHudRef?.submitPlay()"
     />
 
     <div v-if="activeGame && activeGame !== 'BACCARAT'" class="hud-play-layer">
       <TablePlayHud
+        ref="tablePlayHudRef"
         :gameCode="activeGame"
         :room="activeRoom"
         :playing="playing"

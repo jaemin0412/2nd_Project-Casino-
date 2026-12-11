@@ -61,7 +61,25 @@ public final class SlotRules {
         return result;
     }
 
+    public Map<String, Object> playMultiline() {
+        return SlotMultilineRules.play(this::spinSymbol);
+    }
+
+    public Map<String, Object> playFreeSpins() {
+        return SlotFreeSpinRules.play(this::playSlot);
+    }
+
+    public Map<String, Object> playHoldAndSpin() {
+        return SlotHoldSpinRules.play(this::spinSymbol);
+    }
+
     public BetSettlement evaluateSlot(long betAmount, Map<String, Object> result) {
+        if (SlotMultilineRules.VARIANT.equals(result.get("variant"))) {
+            return SlotMultilineRules.settle(betAmount, result);
+        }
+        if (SlotHoldSpinRules.VARIANT.equals(result.get("variant"))) {
+            return SlotHoldSpinRules.settle(betAmount, result);
+        }
         long multiplier = ((Number) result.get("multiplier")).longValue();
         if (multiplier > 0) {
             return new BetSettlement(betAmount * multiplier, "WON");

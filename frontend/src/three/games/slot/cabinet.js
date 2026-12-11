@@ -81,7 +81,7 @@ function makeReelGeometry() {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), 1 - uv.getX(i));
   return geometry;
 }
-export function createSlotCabinet(container, digital, onControlPosition, onVisualError) {
+export function createSlotCabinet(container, digital, theme, onControlPosition, onVisualError) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -132,6 +132,19 @@ export function createSlotCabinet(container, digital, onControlPosition, onVisua
   let dirty = true;
   let disposed = false;
   const shell = new THREE.MeshBasicMaterial({ color: 0x0e0c09, toneMapped: false });
+  shell.onBeforeCompile = (shader) => {
+    shader.uniforms.cabinetPaint = { value: new THREE.Color(theme.paint ?? '#ffffff') };
+    shader.uniforms.paintMix = { value: theme.paint ? 1 : 0 };
+    shader.fragmentShader = `uniform vec3 cabinetPaint;\nuniform float paintMix;\n${shader.fragmentShader}`;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec3 base = diffuseColor.rgb;
+      float redPaint = smoothstep(0.55, 0.82, 1.0 - base.g / max(base.r, 0.001))
+        * smoothstep(0.035, 0.18, base.r - base.b) * paintMix;
+      vec3 tinted = cabinetPaint * (0.21 + 0.98 * base.r) + vec3(base.g * 0.14);
+      diffuseColor.rgb = mix(base, tinted, redPaint) * 1.13 + 0.009;
+    `);
+  };
   part(new THREE.PlaneGeometry(6, 4), shell, machine, 0, 0, -0.12);
   const artwork = new THREE.TextureLoader().load(cabinetImage, (texture) => {
     if (disposed) return;
@@ -158,6 +171,9 @@ export function createSlotCabinet(container, digital, onControlPosition, onVisua
   for (const x of [-0.493, 0.443]) {
     panel(machine, metal, 0.066, 1.27, 0.23, x, -0.006, 0.335);
   }
+  const led = new THREE.MeshBasicMaterial({ color: theme.accent, toneMapped: false });
+  panel(machine, led, 2.76, 0.014, 0.021, -0.024, 0.644, 0.59);
+  panel(machine, led, 2.76, 0.014, 0.021, -0.024, -0.647, 0.59);
   const apertureShade = canvasTexture(makeSign(16, 256, (ctx) => {
     const shade = ctx.createLinearGradient(0, 0, 0, 256);
     shade.addColorStop(0, 'rgba(9,5,2,0.94)');
@@ -201,6 +217,9 @@ export function createSlotCabinet(container, digital, onControlPosition, onVisua
   const key = new THREE.DirectionalLight(0xffdcaa, 2.45);
   key.position.set(2, 5, 6);
   scene.add(key);
+  const reelLight = new THREE.PointLight(theme.accent, 1.45, 3.2, 2);
+  reelLight.position.set(0, 0.47, 1.29);
+  scene.add(reelLight);
   const rim = new THREE.DirectionalLight(0xd4975d, 2.3);
   rim.position.set(-4, 1, -3);
   scene.add(rim);

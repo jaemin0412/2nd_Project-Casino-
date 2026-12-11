@@ -102,7 +102,9 @@ public class GameController {
 
         requireLegacyGame(gameCode);
         if(roomId!=null)requireLegacyGame(baccaratRoomLookup.getRoom(roomId).getGameCode());
-        Object played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta);
+        String slotMachineId = req.get("slotMachineId") instanceof String
+                ? (String) req.get("slotMachineId") : null;
+        Object played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta, slotMachineId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(played, "게임 플레이 및 정산이 완료되었습니다."));
     }

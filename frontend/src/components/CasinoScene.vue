@@ -331,8 +331,20 @@ const pauseWalk = () => {
   controls?.unlock();
 };
 
+<<<<<<< Updated upstream
 const goToRoom = (roomId) =>
   loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
+=======
+const onSwitchRoomEvent = (e) => {
+  const targetRoomId = e?.detail?.roomId;
+  if (targetRoomId) {
+    goToRoom(targetRoomId);
+  }
+};
+
+const goToRoom = (roomId) => loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
+const switchRoom = (roomId) => goToRoom(roomId);
+>>>>>>> Stashed changes
 
 function captureView() {
   return currentRoom && camera
@@ -529,8 +541,16 @@ const handleResize = () => {
 };
 
 onMounted(() => {
+
+  const onSwitchRoomEvent = (e) => {
+  const targetRoomId = e?.detail?.roomId;
+  if (targetRoomId) {
+    goToRoom(targetRoomId);
+  }
+  };
   refreshHud();
   window.addEventListener('casino:hud-sync', onExternalHudSync);
+  window.addEventListener('casino:switch-room', onSwitchRoomEvent);
 
   const width = containerRef.value.clientWidth;
   const height = containerRef.value.clientHeight;
@@ -815,6 +835,7 @@ onUnmounted(() => {
   cancelAnimationFrame(animationId);
   cleanupHudTimers();
   window.removeEventListener('casino:hud-sync', onExternalHudSync);
+  window.removeEventListener('casino:switch-room', onSwitchRoomEvent);
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
   window.removeEventListener('blur', exitThirdPerson);

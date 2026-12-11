@@ -150,9 +150,14 @@ function normalizeClipTracksForTarget(clip, root) {
 
 /**
  * NPC 댄스 연결:
+<<<<<<< Updated upstream
  * 1) 내장 GLB 애니메이션이 있으면 우선 재생
  * 2) SkinnedMesh + FBX 본 매칭 성공 시 실제 FBX 모션 재생
  * 3) 정적 GLB이거나 본 매칭이 안 되면 리듬 댄스 폴백 실행
+=======
+ * 1) SkinnedMesh + FBX 본 매칭 성공 시 실제 FBX 모션 재생
+ * 2) 정적 GLB이거나 본 매칭이 안 되면 눈에 띄는 리듬 댄스 폴백 실행
+>>>>>>> Stashed changes
  */
 function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
   let firstMesh = null;
@@ -181,12 +186,16 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
     const builtInClip = instance.animations.find((c) => c.tracks?.length > 0);
     if (builtInClip) {
       mixer = new THREE.AnimationMixer(instance);
+<<<<<<< Updated upstream
       const action = mixer.clipAction(builtInClip);
       if (animCfg?.loop === false) {
         action.setLoop(THREE.LoopOnce);
         action.clampWhenFinished = true;
       }
       action.play();
+=======
+      mixer.clipAction(builtInClip).play();
+>>>>>>> Stashed changes
       hasValidClip = true;
     }
   }
@@ -230,6 +239,32 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
     }
   };
 }
+// modelLoader.js 내부에 추가할 쇼걸 머티리얼 스타일링 헬퍼
+function applyShowgirlPalette(root, cfg = {}) {
+  const isShowgirl =
+    cfg.showgirlStyle ||
+    /백댄서|댄서/.test(cfg.file || '');
+  if (!isShowgirl) return;
+
+  const showgirlMat = new THREE.MeshStandardMaterial({
+    color: 0xf5c84c,        // 골드 쇼걸 톤
+    emissive: 0x3b2806,     // 어두운 무대에서도 묻히지 않도록 은은한 골드 발광
+    emissiveIntensity: 0.45,
+    roughness: 0.32,
+    metalness: 0.55,
+  });
+
+  root.traverse((node) => {
+    if (!node.isMesh) return;
+    const clonedMat = showgirlMat.clone();
+    if (node.isSkinnedMesh) {
+      clonedMat.skinning = true;
+    }
+    node.material = clonedMat;
+    node.material.needsUpdate = true;
+  });
+}
+
 
 export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress) => {
   if (!modelConfigs.length) {
@@ -305,7 +340,12 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
         child.frustumCulled = false;
       }
     });
+     applyShowgirlPalette(instance, cfg);  
 
+<<<<<<< Updated upstream
+=======
+
+>>>>>>> Stashed changes
     if (cfg.anim?.type === 'dance' || cfg.anim?.type === 'fbx' || cfg.animFile) {
       attachNpcDance(instance, cfg.anim || {}, cfg.animFile);
     } else if (cfg.anim) {

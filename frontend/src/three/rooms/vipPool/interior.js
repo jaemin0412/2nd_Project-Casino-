@@ -87,6 +87,71 @@ function createSunbed(x, z, rotY = Math.PI / 2) {
   return bed;
 }
 
+function addDjStageNeonSign(group) {
+  const neonGroup = new THREE.Group();
+  neonGroup.position.set(0, 4.3, -16.2); // DJ 부스 상단/후면 위치
+
+  // 1. 네온 아치/프레임 라인 (시안 + 마젠타 앰버 포인트)
+  const frameGeo = new THREE.BoxGeometry(7.6, 0.12, 0.12);
+  const cyanNeonMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x00e5ff,
+    emissiveIntensity: 2.2,
+    roughness: 0.2,
+  });
+  const pinkNeonMat = new THREE.MeshStandardMaterial({
+    color: 0xf472b6,
+    emissive: 0xff2a85,
+    emissiveIntensity: 2.0,
+    roughness: 0.2,
+  });
+
+  const topBar = new THREE.Mesh(frameGeo, cyanNeonMat);
+  topBar.position.set(0, 1.4, 0);
+  const bottomBar = new THREE.Mesh(frameGeo, pinkNeonMat);
+  bottomBar.position.set(0, -1.4, 0);
+
+  neonGroup.add(topBar, bottomBar);
+
+  // 2. "VIP POOL" 네온 사인 캔버스 텍스처
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#070b18';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#ff2a85';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(16, 16, canvas.width - 32, canvas.height - 32);
+
+  ctx.font = 'bold 92px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#00e5ff';
+  ctx.shadowBlur = 28;
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillText('VIP POOL CLUB', canvas.width / 2, canvas.height / 2);
+
+  const signTex = new THREE.CanvasTexture(canvas);
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  const signMat = new THREE.MeshBasicMaterial({ map: signTex });
+  const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.7), signMat);
+  signMesh.position.set(0, 0, 0.08);
+  neonGroup.add(signMesh);
+
+  // 3. DJ 부스 & 백댄서 비추는 포인트 라이트 보강
+  const stageLightLeft = new THREE.PointLight(0x00e5ff, 18, 22, 1.5);
+  stageLightLeft.position.set(-4.5, 4.2, -13.5);
+
+  const stageLightRight = new THREE.PointLight(0xff2a85, 18, 22, 1.5);
+  stageLightRight.position.set(4.5, 4.2, -13.5);
+
+  const ambientBoost = new THREE.HemisphereLight(0x93c5fd, 0x1e1b4b, 0.85);
+
+  group.add(neonGroup, stageLightLeft, stageLightRight, ambientBoost);
+}
+
 function createPottedPlant(x, z) {
   const plant = new THREE.Group();
   plant.position.set(x, 0, z);
@@ -230,7 +295,7 @@ export function buildVipPoolInterior(group) {
 
   // 7. VIP 라운지로 돌아가는 출구 포탈 (앞벽 중앙)
   addPortalDoor(poolGroup, {
-    pos: [0, 0, 15.82],
+    pos: [0, 0, 18.5],
     rotY: Math.PI,
     title: 'BACK TO VIP LOUNGE',
     subtitle: 'VIP 라운지로 돌아가기',

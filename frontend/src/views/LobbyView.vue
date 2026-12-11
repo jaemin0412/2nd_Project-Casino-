@@ -48,6 +48,37 @@ const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,play
   presentSlotResult: (result) => gameStageRef.value?.presentSlotResult(result),
 });
 
+async function handleJumpVipPool() {
+  if (typeof sceneRef.value?.goToRoom === 'function') {
+  sceneRef.value.goToRoom('vip-pool-room');
+  return;
+  }
+  if (activeGame.value) {
+    await handleStandUp();
+  }
+  closeTablet();
+  closeCardGame();
+  closeBlackjack();
+
+  // CasinoScene 내부에 방 전환 메서드가 있는 경우 호출
+  if (typeof sceneRef.value?.switchRoom === 'function') {
+    sceneRef.value.switchRoom('vip-pool-room');
+    return;
+  }
+  if (typeof sceneRef.value?.enterRoom === 'function') {
+    sceneRef.value.enterRoom('vip-pool-room');
+    return;
+  }
+
+  // 폴백: 전역 커스텀 이벤트로 방 전환 신호 전달
+  window.dispatchEvent(
+    new CustomEvent('casino:switch-room', {
+      detail: { roomId: 'vip-pool-room' },
+    })
+  );
+  notify('VIP 수영장으로 이동을 요청했습니다.');
+}
+
 const BlackjackGameView=defineAsyncComponent(()=>import('../components/games/blackjack/BlackjackGameView.vue'));
 const activeBlackjack=ref(null),blackjackEntering=ref(false);
 async function enterBlackjack(){
@@ -249,6 +280,7 @@ async function handleOpenZone(zoneId) {
       <button @click="handleOpenZone('slot-left-1')">🎰 슬롯</button>
       <button @click="openCardGame('BLACKJACK')">🂡 블랙잭</button>
       <button @click="openCardGame('POKER')">♠️ 포커</button>
+      <button class="vip-btn" @click="handleJumpVipPool">🏊 VIP 수영장</button>
       <div class="warp-divider"></div>
       <button class="tablet-btn" @click="openTablet('SHOP')">📱 VIP 태블릿</button>
     </div>
@@ -344,6 +376,12 @@ async function handleOpenZone(zoneId) {
 </template>
 
 <style scoped>
+.quick-warp button.vip-btn {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
 .quick-warp {
   position: fixed;
   right: 22px;

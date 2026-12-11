@@ -3,7 +3,7 @@ import { buildVipPoolInterior } from './interior.js';
 export const vipPoolRoom = {
   id: 'vip-pool-room',
   bannerName: 'VIP INDOOR POOL · 프라이빗 실내 수영장',
-  size: { width: 30, height: 7.5, depth: 32 },
+  size: { width: 30, height: 7.5, depth: 38 },
   theme: {
     floorColor: 0x161922,   // 어두운 다크 슬레이트 데크
     wallColor: 0x0d1018,    // 딥 나이트 네이비-블랙 벽면
@@ -17,6 +17,95 @@ export const vipPoolRoom = {
   waterZone: { minX: -7.0, maxX: 7.0, minZ: -12.5, maxZ: 9.5, waterY: 0.07 },
 
   models: [
+
+    {
+      file: 'DJ부스.glb',
+      pos: [0, 0, -15.6],
+      rotY: 0,
+      targetHeight: 3.6,
+      snapBottomY: 0,
+    },
+    {
+      file: '스피커.glb',
+      pos: [-4.6, 0, -15.2],
+      rotY: 0.2,
+      targetHeight: 2.8,
+      snapBottomY: 0,
+    },
+    {
+      file: '스피커.glb',
+      pos: [4.6, 0, -15.2],
+      rotY: -0.2,
+      targetHeight: 2.8,
+      snapBottomY: 0,
+    },
+    {
+      file: '네온장식.glb',
+      pos: [0, 3.6, -18.6],
+      rotY: 0,
+      targetHeight: 2.6,
+    },
+
+    // 2. 스테이지 + 스피커 양옆: 백댄서 (섹시댄스.fbx 적용)
+    {
+      file: '댄스리깅.fbx',
+      anim: { type: 'dance', loop: true },
+      pos: [-2.8, 0, -14.2],
+      rotY: 0.15,
+      targetHeight: 1.72,
+      snapBottomY: 0,
+    },
+    {
+      file: '댄스리깅.fbx',
+      anim: { type: 'dance', loop: true },
+      pos: [2.8, 0, -14.2],
+      rotY: -0.15,
+      targetHeight: 1.72,
+      snapBottomY: 0,
+    },
+
+
+    // 3. 북동·우측 데크: 카지노바 + 바스툴 + 칵테일 잔
+    {
+      file: '카지노바.glb',
+      pos: [10.8, 0, -13.5],
+      rotY: -Math.PI / 3,
+      targetHeight: 2.2,
+      snapBottomY: 0,
+    },
+    {
+      file: '바스툴.glb',
+      pos: [9.3, 0, -12.3],
+      rotY: Math.PI / 6,
+      targetHeight: 0.85,
+      snapBottomY: 0,
+    },
+    {
+      file: '바스툴.glb',
+      pos: [10.4, 0, -11.6],
+      rotY: Math.PI / 6,
+      targetHeight: 0.85,
+      snapBottomY: 0,
+    },
+    {
+      file: '바스툴.glb',
+      pos: [11.5, 0, -10.9],
+      rotY: Math.PI / 6,
+      targetHeight: 0.85,
+      snapBottomY: 0,
+    },
+    {
+      file: '체리칵테일.glb',
+      pos: [10.1, 1.05, -13.0],
+      rotY: 0.4,
+      targetHeight: 0.28,
+    },
+    {
+      file: '피치칵테일.glb',
+      pos: [11.0, 1.05, -12.4],
+      rotY: -0.5,
+      targetHeight: 0.28,
+    },
     // 1. 4개 코너 대형 야자수 (기존 3.4 -> 4.8)
     { file: '야자수.glb', pos: [-12.8, 0, -13.2], rotY: 0.4, targetHeight: 4.8, snapBottomY: 0, noCastShadow: true },
     { file: '야자수.glb', pos: [-12.8, 0, 10.8], rotY: 1.8, targetHeight: 4.8, snapBottomY: 0, noCastShadow: true },
@@ -43,10 +132,10 @@ export const vipPoolRoom = {
     { file: '수영장안의여자들.glb', pos: [0.0, 0, -8.5], rotY: 0.2, targetHeight: 1.85, snapBottomY: -0.35, anim: { type: 'idle' } },
 
     // 5. 물 밖 데크 NPC — 댄스 FBX(또는 리듬 댄스 폴백) 적용
-    { file: '검정비키니여자.glb', pos: [-9.2, 0, -1.8], rotY: Math.PI / 2, targetHeight: 1.85, snapBottomY: 0, anim: { type: 'dance', fbx: '춤추기.fbx' } },
-    { file: '빨간비키니여자.glb', pos: [9.6, 0, -9.8], rotY: -Math.PI / 3, targetHeight: 1.85, snapBottomY: 0, anim: { type: 'dance', fbx: '힙합댄스.fbx' } },
+    { file: '검정비키니여자.glb', pos: [-9.2, 0, -1.8], rotY: Math.PI / 2, targetHeight: 1.85, snapBottomY: 0, anim: { type: 'dance', fbx: '댄스리깅.fbx' } },
+    { file: '빨간비키니여자.glb', pos: [9.6, 0, -9.8], rotY: -Math.PI / 3, targetHeight: 1.85, snapBottomY: 0, anim: { type: 'dance', fbx: '댄스리깅.fbx' } },
     { file: '라이프가드.glb', pos: [9.2, 0, 8.2], rotY: -2.4, targetHeight: 1.95, snapBottomY: 0, anim: { type: 'dance', fbx: '춤추기.fbx' } },
-    { file: '수영장가드.glb', pos: [-6.5, 0, 12.2], rotY: 0.4, targetHeight: 1.95, snapBottomY: 0, anim: { type: 'dance', fbx: '힙합댄스.fbx' } },
+    { file: '수영장가드.glb', pos: [-6.5, 0, 12.2], rotY: 0.4, targetHeight: 1.95, snapBottomY: 0, anim: { type: 'dance', fbx: '댄스리깅.fbx' } },
     {
       file: '수영장직원.glb',
       pos: [9.2, 0, -1.5],
@@ -82,4 +171,7 @@ export const vipPoolRoom = {
     { type: 'point', color: 0xa855f7, intensity: 24, distance: 16, pos: [11.2, 3.2, 4.5] },
   ],
   buildInterior: buildVipPoolInterior,
+
+  
 };
+

@@ -1,3 +1,5 @@
+import { POKER_SIZE } from './layout.js';
+import { createPokerRuntime } from './runtime.js';
 import { pokerModels } from './models.js';
 import { pokerMovement } from './movement.js';
 import { pokerSeats } from './seats.js';
@@ -6,12 +8,12 @@ import { buildPokerInterior } from './interior.js';
 
 export const pokerRoom = {
   id: 'poker-room',
-  bannerName: 'POKER ROOM · 하이롤러 포커실',
-  size: { width: 16, height: 6.5, depth: 16 },
+  bannerName: 'THE EMERALD SOCIETY · POKER CLUB',
+  size: POKER_SIZE,
   theme: {
-    floorColor: 0x260c11,
-    wallColor: 0x191014,
-    ceilingColor: 0x100a0d,
+    floorColor: 0x101b18,
+    wallColor: 0x0b1815,
+    ceilingColor: 0x0d1210,
     accentColor: 0xf59e0b,
   },
   ...pokerMovement,
@@ -19,8 +21,16 @@ export const pokerRoom = {
   interactables: pokerInteractables,
   seats: pokerSeats,
   lights: [
-    { type: 'point', color: 0xffd58a, intensity: 80, distance: 22, pos: [0, 4.6, -0.8], castShadow: true },
+    {
+      type: 'point',
+      color: 0xffd58a,
+      intensity: 80,
+      distance: 22,
+      pos: [0, 5, 0.4],
+      castShadow: false,
+    },
     { type: 'point', color: 0xf59e0b, intensity: 40, distance: 16, pos: [0, 4.2, 4.2] },
   ],
   buildInterior: buildPokerInterior,
+  createRuntime: createPokerRuntime,
 };

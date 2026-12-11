@@ -53,6 +53,7 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
   };
 
   const visit = (obj) => {
+    if (obj.userData?.ignoreCollision) return;
     if (!obj.visible && !obj.userData?.forceCollider) return;
 
     // 강제 충돌체(계단 측면 벽 등)는 isInStairZone / 크기 필터를 건너뛰고 바로 등록

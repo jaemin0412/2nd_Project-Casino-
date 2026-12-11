@@ -113,32 +113,14 @@ export const vipLoungeSeats = [
     radius: 1.5,
   },
 
-  // 4. 와인바 스툴 3석 (z: -10.0)
-  {
-    id: 'vip-bar-stool-1',
+  // 4. 와인바 스툴 5석 (bar.js 스툴 x: -2.4, -1.2, 0, 1.2, 2.4 와 1:1 정렬)
+  ...[-2.4, -1.2, 0, 1.2, 2.4].map((x, idx) => ({
+    id: `vip-bar-stool-${idx + 1}`,
     type: 'seat',
-    name: 'VIP 와인바 좌석 #1',
-    pos: [-1.6, 0, -10.0],
-    sitPos: [-1.6, 1.35, -10.0],
-    lookAt: [0, 1.5, -13.4],
-    radius: 1.4,
-  },
-  {
-    id: 'vip-bar-stool-2',
-    type: 'seat',
-    name: 'VIP 와인바 좌석 #2',
-    pos: [0, 0, -10.0],
-    sitPos: [0, 1.35, -10.0],
-    lookAt: [0, 1.5, -13.4],
-    radius: 1.4,
-  },
-  {
-    id: 'vip-bar-stool-3',
-    type: 'seat',
-    name: 'VIP 와인바 좌석 #3',
-    pos: [1.6, 0, -10.0],
-    sitPos: [1.6, 1.35, -10.0],
-    lookAt: [0, 1.5, -13.4],
-    radius: 1.4,
-  },
+    name: `VIP 와인바 좌석 #${idx + 1}`,
+    pos: [x, 0, -10.0],
+    sitPos: [x, 1.35, -10.0],
+    lookAt: [x, 1.45, -13.4],
+    radius: 1.3,
+  })),
 ];

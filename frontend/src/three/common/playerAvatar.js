@@ -282,13 +282,10 @@ export function createPlayerAvatarController({ scene }) {
   let activeOneShot = null;
 
   const actions = {
-    idle: null,
-    walk: null,
-    run: null,
-    jump: null,
-    climb: null,
-    punch: null,
-    kick: null,
+  idle: null, walk: null, run: null, jump: null, sit: null, climb: null,
+  punch: null, kick: null,
+  swim: null, treadWater: null, lay: null,
+  dance: null, hiphop: null, talk: null,
   };
 
   const fbxLoader = new FBXLoader();
@@ -484,6 +481,12 @@ export function createPlayerAvatarController({ scene }) {
       loadRetargetedClip('계단오르기.fbx', 'climb', THREE.LoopRepeat, true);
       loadRetargetedClip('펀치.fbx', 'punch', THREE.LoopOnce, true);
       loadRetargetedClip('킥.fbx', 'kick', THREE.LoopOnce, true);
+      loadRetargetedClip('수영.fbx', 'swim', THREE.LoopRepeat, true);
+      loadRetargetedClip('물위대기.fbx', 'treadWater', THREE.LoopRepeat, true);
+      loadRetargetedClip('눕기남성.fbx', 'lay', THREE.LoopRepeat, true);
+      loadRetargetedClip('춤추기.fbx', 'dance', THREE.LoopOnce, true);
+      loadRetargetedClip('힙합댄스.fbx', 'hiphop', THREE.LoopOnce, true);
+      loadRetargetedClip('대화하기.fbx', 'talk', THREE.LoopOnce, true);
     },
     undefined,
     (err) => console.warn(`${CHARACTER_FILE} 로드 실패:`, err)
@@ -535,46 +538,56 @@ export function createPlayerAvatarController({ scene }) {
     modelPivot.rotation.y = currentYaw;
 
     const {
-      isMoving = false,
-      isRunning = false,
-      isJumping = false,
-      isSeated = false,
-      isClimbingStairs = false,
-      walkTimeScale = 1.0,
-      runTimeScale = 1.0,
-      climbTimeScale = 1.0,
+  isMoving = false,
+  isRunning = false,
+  isJumping = false,
+  isSeated = false,
+  seatPose = 'sit',     // 'sit' | 'lay'
+  isSwimming = false,
+  isClimbingStairs = false,
+  walkTimeScale = 1.0,
+  runTimeScale = 1.0,
+  climbTimeScale = 1.0,
     } = typeof state === 'boolean' ? { isMoving: state } : state;
 
-    if (!isSeated && targetSkinnedMesh?.skeleton) {
-      const hipBone = targetSkinnedMesh.skeleton.bones.find(
-        (b) => normalizeBoneKey(b.name) === 'hips'
-      );
-      const baseHip = hipBone && restPose.get(hipBone);
-      if (hipBone && baseHip) {
-        hipBone.position.copy(baseHip.position);
+    // 착석 해제 시 sit / lay 정리
+    if (!isSeated) {
+      ['sit', 'lay'].forEach((k) => {
+        if (actions[k]?.isRunning()) {
+          actions[k].stop();
+          if (activeAction === actions[k]) {
+            activeAction = null;
+            activeState = null;
+          }
+        }
+      });
+    }
+
+    // 착석(앉기 또는 선베드 눕기)
+    if (isSeated) {
+      activeOneShot = null;
+      const poseKey = seatPose === 'lay' && actions.lay ? 'lay' : 'sit';
+      if (actions[poseKey]) {
+        fadeToAction(poseKey, 0.2, 1.0);
+        if (mixer) mixer.update(dt);
+        return;
       }
     }
 
-    if (!isSeated && actions.sit?.isRunning()) {
-      actions.sit.stop();
-      if (activeAction === actions.sit) {
-        activeAction = null;
-        activeState = null;
-      }
-    }
-
-    if (isSeated && actions.sit) {
-      fadeToAction('sit', 0.2, 1.0);
+    // 1회성 액션(펀치·킥·춤·대화) 우선 재생
+    if (activeOneShot && actions[activeOneShot]) {
       if (mixer) mixer.update(dt);
+      return;
+    }
 
-      const hipBone = targetSkinnedMesh?.skeleton?.bones.find(
-        (b) => normalizeBoneKey(b.name) === 'hips'
-      );
-      const baseHip = hipBone && restPose.get(hipBone);
-      if (hipBone && baseHip) {
-        hipBone.position.y = baseHip.position.y - 0.08;
-        targetSkinnedMesh.updateMatrixWorld(true);
+    // 수영장 물속 이동/대기
+    if (isSwimming) {
+      if (isMoving && actions.swim) {
+        fadeToAction('swim', 0.2, isRunning ? 1.35 : 1.0);
+      } else if (actions.treadWater) {
+        fadeToAction('treadWater', 0.2, 1.0);
       }
+      if (mixer) mixer.update(dt);
       return;
     }
 

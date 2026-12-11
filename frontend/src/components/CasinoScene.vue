@@ -125,6 +125,7 @@ let velocityY = 0;
 let isGrounded = true;
 
 const WALK_SPEED = 3.4;   // 기본 걷기 속도 (기존 7.2에서 하향)
+const SWIM_SPEED = 2.4;
 const RUN_SPEED = 6.5;    // Shift 달리기 속도
 const SEAT_AVATAR_EYE_OFFSET = 1.48; // sitPos[1] 기준 착석 아바타 발 높이 보정값
 const STAIR_SPEED = 2.6; // 계단 오를 때 발 디딤과 속도를 맞추기 위한 속도
@@ -465,6 +466,9 @@ const onKeyDown = (e) => {
   if (e.code === 'KeyE' && !e.repeat && nearbyZone.value) {
     handleInteract(nearbyZone.value);
   }
+  if (e.code === 'Digit1' && !e.repeat && controls?.isLocked) playerAvatar?.triggerAction('dance', 1.0);
+  if (e.code === 'Digit2' && !e.repeat && controls?.isLocked) playerAvatar?.triggerAction('hiphop', 1.0);
+  if (e.code === 'Digit3' && !e.repeat && controls?.isLocked) playerAvatar?.triggerAction('talk', 1.0);
 };
 
 const onKeyUp = (e) => {
@@ -555,6 +559,12 @@ onMounted(() => {
     let isRunning = false;
     let isClimbingStairs = false;
     const isSeatedNow = Boolean(seatedZone.value);
+    const wz = currentRoom?.waterZone;
+    const isSwimming = Boolean(
+      wz && !isSeatedNow &&
+      playerEyePos.x >= wz.minX && playerEyePos.x <= wz.maxX &&
+      playerEyePos.z >= wz.minZ && playerEyePos.z <= wz.maxZ
+    );
 
     if (isSeatedNow) {
       playerEyePos.lerp(seatTargetPos, Math.min(1, delta * 12));
@@ -568,9 +578,11 @@ onMounted(() => {
         isMoving = moveZ !== 0 || moveX !== 0;
         isRunning = isMoving && moveState.sprint && isGrounded;
         const isOnClimbNow = climbHoldTimer > 0 && isMoving;
-        const moveSpeed = isOnClimbNow
-          ? (isRunning ? STAIR_SPEED * 1.35 : STAIR_SPEED)
-          : (isRunning ? RUN_SPEED : WALK_SPEED);
+        const moveSpeed = isSwimming
+          ? (isRunning ? SWIM_SPEED * 1.35 : SWIM_SPEED)
+          : isOnClimbNow
+            ? (isRunning ? STAIR_SPEED * 1.35 : STAIR_SPEED)
+            : (isRunning ? RUN_SPEED : WALK_SPEED);
 
         if (!isThirdPerson) {
           controls.moveForward(moveZ * moveSpeed * delta);
@@ -653,7 +665,9 @@ onMounted(() => {
     // 소파(1.15), 흔들의자(1.2), 바 스툴(1.35) 높이에 맞춰 자동으로 착석 높이 계산
     const feetYPos = isSeatedNow
       ? sitEyeY - SEAT_AVATAR_EYE_OFFSET
-      : Math.max(0, playerEyePos.y - EYE_HEIGHT);
+      : isSwimming
+        ? (wz.waterY - 1.15) // 물속에 몸통이 잠기도록 보정
+        : Math.max(0, playerEyePos.y - EYE_HEIGHT);
 
     feetPosVec.set(playerEyePos.x, feetYPos, playerEyePos.z);
     playerAvatar?.syncTransform(feetPosVec, yaw);
@@ -661,7 +675,9 @@ onMounted(() => {
       isMoving,
       isRunning,
       isSeated: isSeatedNow,
-      isJumping: !isGrounded,
+      seatPose: seatedZone.value?.pose || 'sit',
+      isSwimming,
+      isJumping: !isGrounded && !isSwimming,
       isClimbingStairs,
       climbTimeScale: isRunning ? 1.35 : 1.0,
     });

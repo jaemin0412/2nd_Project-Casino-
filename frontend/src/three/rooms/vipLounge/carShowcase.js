@@ -56,5 +56,53 @@ export function buildCarShowcase(group, pos = [9.2, 0, 9.2]) {
   spotLight.target = spotTarget;
   showcase.add(spotLight);
 
+  // 5. 하이퍼카 제원 안내 스탠드 (단상 전방 좌측)
+  const specCanvas = document.createElement('canvas');
+  specCanvas.width = 512;
+  specCanvas.height = 256;
+  const sCtx = specCanvas.getContext('2d');
+
+  sCtx.fillStyle = 'rgba(12, 14, 20, 0.94)';
+  sCtx.fillRect(0, 0, 512, 256);
+  sCtx.strokeStyle = '#d4af37';
+  sCtx.lineWidth = 6;
+  sCtx.strokeRect(8, 8, 496, 240);
+
+  sCtx.fillStyle = '#fde047';
+  sCtx.font = 'bold 26px sans-serif';
+  sCtx.textAlign = 'center';
+  sCtx.fillText('AUREUM EDITION HYPERCAR', 256, 56);
+
+  sCtx.fillStyle = '#e2e8f0';
+  sCtx.font = '600 20px sans-serif';
+  sCtx.fillText('V12 6.5L NATURALLY ASPIRATED · 780 HP', 256, 114);
+  sCtx.fillText('0-100 KM/H : 2.8s  |  TOP SPEED : 355 KM/H', 256, 158);
+
+  sCtx.fillStyle = '#f5d78e';
+  sCtx.font = 'bold 18px sans-serif';
+  sCtx.fillText('VIP SEASON #1 PRIZE · PRESS E FOR INFO', 256, 212);
+
+  const specTex = new THREE.CanvasTexture(specCanvas);
+  specTex.colorSpace = THREE.SRGBColorSpace;
+
+  const standGroup = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.25 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.95, 12), poleMat);
+  pole.position.y = 0.475;
+  const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.04, 16), poleMat);
+  basePlate.position.y = 0.02;
+
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.58),
+    new THREE.MeshBasicMaterial({ map: specTex, side: THREE.DoubleSide })
+  );
+  board.position.set(0, 1.05, 0);
+  board.rotation.x = -0.35;
+
+  standGroup.add(pole, basePlate, board);
+  standGroup.position.set(-2.45, 0, -2.05);
+  standGroup.rotation.y = Math.PI * 0.72;
+  showcase.add(standGroup);
+
   group.add(showcase);
 }

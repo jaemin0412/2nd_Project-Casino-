@@ -39,4 +39,9 @@ export const lobbyModels = [
 
   // 로비 군중 & 순찰 NPC (전개 연산자 적용)
   ...lobbyCrowdModels,
+
+  { file: '로비화분.glb', pos: [-6.8, 0, -11.8], rotY: 0, targetHeight: 1.8, snapBottomY: 0 },
+  { file: '로비화분.glb', pos: [6.8, 0, -11.8], rotY: 0, targetHeight: 1.8, snapBottomY: 0 },
+  { file: '로비화분.glb', pos: [-11.8, 0, -7.2], rotY: Math.PI / 2, targetHeight: 1.8, snapBottomY: 0 },
+  { file: '로비화분.glb', pos: [11.8, 0, -7.2], rotY: -Math.PI / 2, targetHeight: 1.8, snapBottomY: 0 },
 ];

@@ -114,34 +114,46 @@ export function buildVipPoolInterior(group) {
   const poolGroup = new THREE.Group();
   poolGroup.name = 'vip-indoor-pool';
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc8bba6, roughness: 0.48, metalness: 0.08 });
-  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x3b352e, roughness: 0.5 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x1e222d, roughness: 0.35, metalness: 0.25 });
+  const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x0f1117, roughness: 0.4, metalness: 0.3 });
 
-  // 1. 중앙 수영장 수조 (폭 10m x 길이 18m)
-  const poolW = 10.0;
-  const poolD = 18.0;
+  const poolW = 14.0;
+  const poolD = 22.0;
+  const poolX = 0;
+  const poolZ = -1.5;
 
-  // 수조 바닥 타일 (수면 아래 깊이 -0.45)
+  // 수조 바닥 타일
   const poolFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(poolW, poolD),
     new THREE.MeshStandardMaterial({ map: createPoolTileTexture(), roughness: 0.3 })
   );
   poolFloor.rotation.x = -Math.PI / 2;
-  poolFloor.position.set(0.8, 0.02, -1.0);
+  poolFloor.position.set(poolX, 0.02, poolZ);
   poolGroup.add(poolFloor);
 
   // 수조 테두리 대리석 턱
   const rimH = 0.08;
-  const rimThickness = 0.45;
+  const rimThickness = 0.5;
   const topRim = new THREE.Mesh(new THREE.BoxGeometry(poolW + rimThickness * 2, rimH, rimThickness), stoneMat);
-  topRim.position.set(0.8, rimH / 2, -1.0 - poolD / 2 - rimThickness / 2);
+  topRim.position.set(poolX, rimH / 2, poolZ - poolD / 2 - rimThickness / 2);
   const bottomRim = topRim.clone();
-  bottomRim.position.z = -1.0 + poolD / 2 + rimThickness / 2;
+  bottomRim.position.z = poolZ + poolD / 2 + rimThickness / 2;
   const leftRim = new THREE.Mesh(new THREE.BoxGeometry(rimThickness, rimH, poolD), stoneMat);
-  leftRim.position.set(0.8 - poolW / 2 - rimThickness / 2, rimH / 2, -1.0);
+  leftRim.position.set(poolX - poolW / 2 - rimThickness / 2, rimH / 2, poolZ);
   const rightRim = leftRim.clone();
-  rightRim.position.x = 0.8 + poolW / 2 + rimThickness / 2;
+  rightRim.position.x = poolX + poolW / 2 + rimThickness / 2;
   poolGroup.add(topRim, bottomRim, leftRim, rightRim);
+
+  const poolNeonMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const neonTop = new THREE.Mesh(new THREE.BoxGeometry(poolW + 0.1, 0.04, 0.06), poolNeonMat);
+  neonTop.position.set(poolX, rimH + 0.02, poolZ - poolD / 2);
+  const neonBottom = neonTop.clone();
+  neonBottom.position.z = poolZ + poolD / 2;
+  const neonLeft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, poolD), poolNeonMat);
+  neonLeft.position.set(poolX - poolW / 2, rimH + 0.02, poolZ);
+  const neonRight = neonLeft.clone();
+  neonRight.position.x = poolX + poolW / 2;
+  poolGroup.add(neonTop, neonBottom, neonLeft, neonRight);
 
   // 2. 실시간 일렁이는 에메랄드빛 수면
   const waterGeo = new THREE.PlaneGeometry(poolW, poolD, 24, 36);
@@ -152,17 +164,17 @@ export function buildVipPoolInterior(group) {
   }
 
   const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x2dd4bf,
-    emissive: 0x0d4f4c,
-    emissiveIntensity: 0.45,
-    transparent: true,
-    opacity: 0.72,
-    roughness: 0.12,
-    metalness: 0.35,
+  color: 0x0b3b59,
+  emissive: 0x062038,
+  emissiveIntensity: 0.35,
+  transparent: true,
+  opacity: 0.78,
+  roughness: 0.08,
+  metalness: 0.55,
   });
 
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-  waterMesh.position.set(0.8, 0.07, -1.0);
+  waterMesh.position.set(0, 0.07, -1.5);
   waterMesh.onBeforeRender = () => {
     const t = performance.now() * 0.0018;
     const pos = waterGeo.attributes.position;
@@ -178,59 +190,47 @@ export function buildVipPoolInterior(group) {
 
   // 3. 우물천장 우드 패널 + 골드 간접 LED 테두리
   const ceilingWood = new THREE.Mesh(
-    new THREE.PlaneGeometry(11.6, 19.6),
+    new THREE.PlaneGeometry(16.0, 24.0),
     new THREE.MeshStandardMaterial({ map: createWoodCeilingTexture(), roughness: 0.6 })
   );
   ceilingWood.rotation.x = Math.PI / 2;
-  ceilingWood.position.set(0.8, 6.45, -1.0);
+  ceilingWood.position.set(poolX, 7.45, poolZ);
   poolGroup.add(ceilingWood);
 
-  const ledMat = new THREE.MeshBasicMaterial({ color: 0xffd27d });
-  const ledNorth = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.08, 0.12), ledMat);
-  ledNorth.position.set(0.8, 6.38, -10.8);
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+  const leftSconceMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  const rightSconceMat = new THREE.MeshBasicMaterial({ color: 0xa855f7 });
+  [-10.0, -4.0, 2.0, 8.0].forEach((z) => {
+    const leftSconce = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.65, 0.16), leftSconceMat);
+    leftSconce.position.set(-14.85, 3.2, z);
+    const rightSconce = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.65, 0.16), rightSconceMat);
+    rightSconce.position.set(14.85, 3.2, z);
+    poolGroup.add(leftSconce, rightSconce);
+  });
+
+  const ledNorth = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.08, 0.14), ledMat);
+  ledNorth.position.set(poolX, 7.38, poolZ - 12.0);
   const ledSouth = ledNorth.clone();
-  ledSouth.position.z = 8.8;
-  const ledWest = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 19.6), ledMat);
-  ledWest.position.set(-5.0, 6.38, -1.0);
+  ledSouth.position.z = poolZ + 12.0;
+  const ledWest = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 24.0), ledMat);
+  ledWest.position.set(poolX - 8.0, 7.38, poolZ);
   const ledEast = ledWest.clone();
-  ledEast.position.x = 6.6;
+  ledEast.position.x = poolX + 8.0;
   poolGroup.add(ledNorth, ledSouth, ledWest, ledEast);
 
-  // 4. 대형 원형 대리석 기둥 6개 (참고 사진 스타일)
-  const pillarPositions = [
-    [-5.2, -9.5], [-5.2, -1.0], [-5.2, 7.5],
-    [6.8, -9.5], [6.8, -1.0], [6.8, 7.5],
-  ];
-  pillarPositions.forEach(([px, pz]) => {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 6.5, 24), stoneMat);
-    pillar.position.set(px, 3.25, pz);
-    pillar.castShadow = true;
-    pillar.receiveShadow = true;
-    const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.7, 0.25, 24), darkTrimMat);
-    baseRing.position.set(px, 0.125, pz);
-    poolGroup.add(pillar, baseRing);
-  });
-
-  // 5. 좌측 데크 선베드 4개 & 대형 화분
-  [-6.8, -3.2, 0.4, 4.0].forEach((z) => {
-    poolGroup.add(createSunbed(-8.2, z, Math.PI / 2));
-  });
-  poolGroup.add(createPottedPlant(-8.8, -9.2));
-  poolGroup.add(createPottedPlant(-8.8, 6.8));
-  poolGroup.add(createPottedPlant(8.6, -9.2));
-  poolGroup.add(createPottedPlant(8.6, 6.8));
-
-  // 6. 좌측 벽면 은은한 벽등(스콘스) 4개
+  // 6. 좌·우 벽면 벽등
   const sconceMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
-  [-7.5, -3.0, 1.5, 6.0].forEach((z) => {
-    const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.18), sconceMat);
-    sconce.position.set(-10.85, 2.8, z);
-    poolGroup.add(sconce);
+  [-10.0, -4.0, 2.0, 8.0].forEach((z) => {
+    const leftSconce = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.6, 0.2), sconceMat);
+    leftSconce.position.set(-14.85, 3.2, z);
+    const rightSconce = leftSconce.clone();
+    rightSconce.position.x = 14.85;
+    poolGroup.add(leftSconce, rightSconce);
   });
 
   // 7. VIP 라운지로 돌아가는 출구 포탈 (앞벽 중앙)
   addPortalDoor(poolGroup, {
-    pos: [0, 0, 11.82],
+    pos: [0, 0, 15.82],
     rotY: Math.PI,
     title: 'BACK TO VIP LOUNGE',
     subtitle: 'VIP 라운지로 돌아가기',

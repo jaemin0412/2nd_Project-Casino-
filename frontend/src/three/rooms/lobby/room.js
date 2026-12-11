@@ -3,6 +3,7 @@ import { lobbyMovement } from './movement.js';
 import { lobbySeats } from './seats.js';
 import { lobbyInteractables } from './interactions.js';
 import { buildLobbyInterior } from './interior.js';
+import { createLobbyFountainRuntime } from './fountainEffects.js';
 
 export const lobbyRoom = {
   id: 'lobby-room',
@@ -27,4 +28,5 @@ export const lobbyRoom = {
     { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [11.5, 4.6, 8.8] },
   ],
   buildInterior: buildLobbyInterior,
+  createRuntime: createLobbyFountainRuntime,
 };

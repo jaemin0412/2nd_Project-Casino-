@@ -48,18 +48,18 @@ export const vipPoolRoom = {
 
     // 2. 스테이지 + 스피커 양옆: 백댄서 (섹시댄스.fbx 적용)
     {
-      file: '댄스리깅.fbx',
+      file: '백댄서.glb', // 기존 '댄스리깅.fbx'에서 변경
       anim: { type: 'dance', loop: true },
       pos: [-2.8, 0, -14.2],
-      rotY: 0.15,
+      rotY: -Math.PI / 2 + 0.15,
       targetHeight: 1.72,
       snapBottomY: 0,
     },
     {
-      file: '댄스리깅.fbx',
+      file: '백댄서.glb', // 기존 '댄스리깅.fbx'에서 변경
       anim: { type: 'dance', loop: true },
       pos: [2.8, 0, -14.2],
-      rotY: -0.15,
+      rotY: -Math.PI / 2 + 0.15,
       targetHeight: 1.72,
       snapBottomY: 0,
     },

@@ -331,20 +331,8 @@ const pauseWalk = () => {
   controls?.unlock();
 };
 
-<<<<<<< Updated upstream
 const goToRoom = (roomId) =>
   loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
-=======
-const onSwitchRoomEvent = (e) => {
-  const targetRoomId = e?.detail?.roomId;
-  if (targetRoomId) {
-    goToRoom(targetRoomId);
-  }
-};
-
-const goToRoom = (roomId) => loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
-const switchRoom = (roomId) => goToRoom(roomId);
->>>>>>> Stashed changes
 
 function captureView() {
   return currentRoom && camera

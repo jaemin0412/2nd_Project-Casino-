@@ -1,14 +1,8 @@
 import * as THREE from 'three';
 
-/**
- * 로드된 NPC 그룹에 자동 움직임(idle / patrol) 부여
- * @param {THREE.Object3D} modelGroup - 로드된 GLB 루트 그룹
- * @param {Object} animConfig - { type: 'idle' | 'patrol', points?: [[x,z], ...], speed?: number }
- */
 export function attachNpcMotion(modelGroup, animConfig) {
   if (!modelGroup || !animConfig) return;
 
-  // onBeforeRender는 Mesh에서만 호출되므로 내부 첫 번째 Mesh에 훅을 건다
   let anchorMesh = null;
   modelGroup.traverse((child) => {
     if (!anchorMesh && child.isMesh) anchorMesh = child;
@@ -17,7 +11,24 @@ export function attachNpcMotion(modelGroup, animConfig) {
 
   const baseY = modelGroup.position.y;
   const baseRotY = modelGroup.rotation.y;
-  const phase = Math.random() * Math.PI * 2; // NPC마다 움직임 박자 다르게
+  const phase = Math.random() * Math.PI * 2;
+
+  let mixer = null;
+  let motionAction = null;
+  if (modelGroup.animations?.length > 0) {
+    const rawClip = modelGroup.animations.find((c) => c.tracks?.length > 0);
+    if (rawClip) {
+      const clip = rawClip.clone();
+      // 루트 본 위치 트랙 제거 (월드 좌표 이동과 겹쳐 끝 지점/루프에서 순간이동하는 현상 방지)
+      clip.tracks = clip.tracks.filter(
+        (tr) => !tr.name.endsWith('.position') || !/(hips|armature)/i.test(tr.name)
+      );
+      mixer = new THREE.AnimationMixer(modelGroup);
+      motionAction = mixer.clipAction(clip);
+      motionAction.setLoop(THREE.LoopRepeat, Infinity);
+      motionAction.play();
+    }
+  }
 
   let lastTime = performance.now() * 0.001;
   let wpIndex = 0;
@@ -31,15 +42,30 @@ export function attachNpcMotion(modelGroup, animConfig) {
     lastTime = now;
 
     if (animConfig.type === 'idle') {
-      // 제자리 숨쉬기(미세 상하) + 천천히 좌우 둘러보기
       modelGroup.position.y = baseY + Math.sin(now * 2.2 + phase) * 0.018;
       modelGroup.rotation.y = baseRotY + Math.sin(now * 0.7 + phase) * 0.18;
+      if (motionAction) motionAction.paused = true;
     } else if (animConfig.type === 'patrol' && animConfig.points?.length >= 2) {
-      const speed = animConfig.speed ?? 1.1;
+      if (motionAction) motionAction.paused = false;
+
+      const speed = animConfig.speed ?? 0.9;
       const target = animConfig.points[wpIndex];
       const dx = target[0] - modelGroup.position.x;
       const dz = target[1] - modelGroup.position.z;
       const dist = Math.hypot(dx, dz);
+
+      // 전시용차 [10.4, 8.8] 구역 침범 방지 (안전 반경 밖으로 밀어냄)
+        const carX = 10.4;
+        const carZ = 8.8;
+        const minCarRadius = 2.9;
+        const cdx = modelGroup.position.x - carX;
+        const cdz = modelGroup.position.z - carZ;
+        const cDist = Math.hypot(cdx, cdz);
+        if (cDist < minCarRadius) {
+          const pushAngle = cDist > 0.0001 ? Math.atan2(cdz, cdx) : Math.PI;
+          modelGroup.position.x = carX + Math.cos(pushAngle) * minCarRadius;
+          modelGroup.position.z = carZ + Math.sin(pushAngle) * minCarRadius;
+        }
 
       if (dist < 0.15) {
         wpIndex = (wpIndex + 1) % animConfig.points.length;
@@ -48,27 +74,28 @@ export function attachNpcMotion(modelGroup, animConfig) {
         modelGroup.position.x += (dx / dist) * step;
         modelGroup.position.z += (dz / dist) * step;
 
-        // 이동 방향으로 부드럽게 회전
         const targetAngle = Math.atan2(dx, dz);
         let diff = targetAngle - modelGroup.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         modelGroup.rotation.y += diff * Math.min(dt * 5, 1);
 
-        // 걸을 때 자연스러운 상하 바운스
-        modelGroup.position.y = baseY + Math.abs(Math.sin(now * 6.5 + phase)) * 0.045;
+        // 내장 애니메이션이 없을 때만 상하 바운스 보조
+        if (!motionAction) {
+          modelGroup.position.y = baseY + Math.abs(Math.sin(now * 6.5 + phase)) * 0.045;
+        }
       }
     } else if (animConfig.type === 'spin') {
-      // 전시용 차량 등 턴테이블 천천히 회전
       const speed = animConfig.speed ?? 0.28;
       modelGroup.rotation.y += speed * dt;
     }
 
-    
+    if (mixer) {
+      mixer.update(dt);
+    }
   };
 }
 
-// 기존 CasinoScene.vue 호환용 (에러 방지)
 export function collectRoomNpcs() {
   return [];
 }

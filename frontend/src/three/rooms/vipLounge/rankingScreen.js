@@ -164,8 +164,8 @@ export function buildVipRankingScreen(group) {
   displayMesh.position.z = 0.08;
   screenGroup.add(displayMesh);
 
-  // 우측 벽면(x: 15.85), 와인바와 당구대 사이 빈 벽에 배치 (실내 -X 방향 바라보기)
-  screenGroup.position.set(15.85, 4.1, -7.2);
+  // 우측 확장 벽면(x: 21.82)에 밀착 배치 (실내 -X 방향 바라보기)
+  screenGroup.position.set(21.82, 4.2, -9.5);
   screenGroup.rotation.y = -Math.PI / 2;
 
   group.add(screenGroup);

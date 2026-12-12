@@ -232,12 +232,15 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
 }
 
 export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress) => {
-  if (!modelConfigs.length) {
+  const validConfigs = modelConfigs.filter(
+    (c) => c && typeof c.file === 'string' && c.file.length > 0
+  );
+  if (!validConfigs.length) {
     onProgress?.(100);
     return;
   }
 
-  const uniqueFiles = [...new Set(modelConfigs.map((c) => c.file))];
+  const uniqueFiles = [...new Set(validConfigs.map((c) => c.file))];
   let completed = 0;
 
   await Promise.all(
@@ -248,7 +251,7 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
     })
   );
 
-  for (const cfg of modelConfigs) {
+  for (const cfg of validConfigs) {
     const baseModel = modelCache.get(cfg.file);
     if (!baseModel) continue;
 

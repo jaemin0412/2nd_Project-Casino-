@@ -39,10 +39,18 @@
     @interact="handleInteract"
   />
   <PokerGuideDialog v-if="showPokerGuide" @close="closePokerGuide" />
+  <DevDebugHud
+    :player-state="devPlayerState"
+    :rooms="devRoomList"
+    @switch-room="goToRoom"
+    @teleport="handleDevTeleport"
+    @chip-updated="refreshHud"
+    @toggle-open="handleDevHudToggle"
+  />
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -56,6 +64,7 @@ import { useCasinoHud } from '../composables/useCasinoHud.js';
 import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
 import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
+import DevDebugHud from './DevDebugHud.vue';
 
 const props = defineProps({ restoreView: Object });
 const emit = defineEmits(['open-game', 'hud-updated']);
@@ -334,6 +343,39 @@ const pauseWalk = () => {
 const goToRoom = (roomId) =>
   loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
 
+const devRoomList = Object.values(ROOMS).map((r) => ({
+  id: r.id,
+  label: r.bannerName || r.id,
+}));
+
+const devPlayerState = reactive({
+  x: 0,
+  y: EYE_HEIGHT,
+  z: 0,
+  feetY: 0,
+  yaw: 0,
+  roomId: '',
+  roomName: '',
+});
+
+const handleDevTeleport = ({ x, y, z }) => {
+  if (!camera) return;
+  seatedZone.value = null;
+  velocityY = 0;
+  isGrounded = true;
+  playerEyePos.set(x, y, z);
+  if (!isThirdPerson) camera.position.copy(playerEyePos);
+  feetPosVec.set(x, Math.max(0, y - EYE_HEIGHT), z);
+  playerAvatar?.syncTransform(feetPosVec, getCameraYaw());
+};
+
+const handleDevHudToggle = (open) => {
+  if (open) {
+    resetMoveState();
+    controls?.unlock();
+  }
+};
+
 function captureView() {
   return currentRoom && camera
     ? {
@@ -607,10 +649,18 @@ onMounted(() => {
     let isClimbingStairs = false;
     const isSeatedNow = Boolean(seatedZone.value);
     const wz = currentRoom?.waterZone;
+    const actualFeetY = playerEyePos.y - EYE_HEIGHT;
     const isSwimming = Boolean(
-      wz && !isSeatedNow &&
-      playerEyePos.x >= wz.minX && playerEyePos.x <= wz.maxX &&
-      playerEyePos.z >= wz.minZ && playerEyePos.z <= wz.maxZ
+      currentRoom?.id === 'vip-pool-room' &&
+      wz &&
+      !isSeatedNow &&
+      isGrounded &&
+      actualFeetY <= (wz.waterY ?? 0.07) + 0.1 &&
+      actualFeetY >= -0.2 &&
+      playerEyePos.x >= wz.minX &&
+      playerEyePos.x <= wz.maxX &&
+      playerEyePos.z >= wz.minZ &&
+      playerEyePos.z <= wz.maxZ
     );
 
     if (isSeatedNow) {
@@ -717,6 +767,16 @@ onMounted(() => {
         : Math.max(0, playerEyePos.y - EYE_HEIGHT);
 
     feetPosVec.set(playerEyePos.x, feetYPos, playerEyePos.z);
+    if (import.meta.env.DEV) {
+      devPlayerState.x = playerEyePos.x;
+      devPlayerState.y = playerEyePos.y;
+      devPlayerState.z = playerEyePos.z;
+      devPlayerState.feetY = feetPosVec.y;
+      devPlayerState.yaw = yaw;
+      devPlayerState.roomId = currentRoom?.id || '';
+      devPlayerState.roomName = currentRoom?.bannerName || '';
+    }
+
     playerAvatar?.syncTransform(feetPosVec, yaw);
     playerAvatar?.update(delta, {
       isMoving,

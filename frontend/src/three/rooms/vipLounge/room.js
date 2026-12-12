@@ -1,40 +1,41 @@
-import { vipLoungeModels } from './models.js';
-import { vipLoungeMovement } from './movement.js';
-import { vipLoungeSeats } from './seats.js';
-import { vipLoungeInteractables } from './interactions.js';
 import { buildVipLoungeInterior } from './interior.js';
-import { createVipStageRuntime } from './stageEffects.js';
+import { vipLoungeModels } from './models.js';
+import { vipLoungeInteractions } from './interactions.js';
+import { vipLoungeSeats } from './seats.js';
 
 export const vipLoungeRoom = {
   id: 'vip-lounge-room',
   bannerName: 'VIP LOUNGE · 프라이빗 VIP 라운지',
-  size: { width: 32, height: 8.5, depth: 28 },
+  size: { width: 44, height: 8.5, depth: 36 },
   theme: {
-    floorColor: 0x1e1b24,
-    wallColor: 0x161219,
-    ceilingColor: 0x0e0b10,
-    accentColor: 0xfde047,
+    floorColor: 0x11131a,
+    wallColor: 0x0a0c12,
+    ceilingColor: 0x06070b,
+    accentColor: 0xd4af37,
   },
-  ...vipLoungeMovement,
+  spawnPos: [0, 1.7, 13.8],
+  spawnRotY: 0,
+
   models: vipLoungeModels,
-  interactables: vipLoungeInteractables,
+  interactables: vipLoungeInteractions,
   seats: vipLoungeSeats,
+
   lights: [
-    // 중앙 대형 소파 메인 조명
-    { type: 'point', color: 0xffd58a, intensity: 110, distance: 34, pos: [-0.8, 6.2, -1.5], castShadow: true },
-    // 우측 당구대 & 1인 소파 존 조명
-    { type: 'point', color: 0xfbbf24, intensity: 85, distance: 26, pos: [9.2, 5.8, -2.5] },
-    // 좌측 소공연장 무대 스포트 무드 조명
-    { type: 'point', color: 0xffc4d6, intensity: 85, distance: 24, pos: [-11.0, 6.0, -1.5] },
-    // 뒷벽 와인바 간접 조명
-    { type: 'point', color: 0xffc870, intensity: 65, distance: 18, pos: [0, 4.2, -11.8] },
-    // 좌측 벽난로 & 흔들의자 존 무드 조명
-    { type: 'point', color: 0xff7b3a, intensity: 45, distance: 16, pos: [-13.2, 2.0, 6.5] },
-    // 우측 벽난로 존 무드 조명
-    { type: 'point', color: 0xff7b3a, intensity: 45, distance: 16, pos: [13.2, 2.0, -1.5] },
-    // 우측 전방 전시용차 & 레이싱 모델 쇼케이스 조명
-    { type: 'point', color: 0xfff3d6, intensity: 70, distance: 20, pos: [8.8, 5.8, 8.8] },
+    // 중앙 홀 & 샹들리에 메인 조명
+    { type: 'point', color: 0xfde68a, intensity: 36, distance: 34, pos: [0, 7.2, -2.0], castShadow: true },
+    { type: 'point', color: 0xfde047, intensity: 28, distance: 26, pos: [-9.5, 6.8, -4.0] },
+    { type: 'point', color: 0xfde047, intensity: 28, distance: 26, pos: [9.5, 6.8, -4.0] },
+    { type: 'point', color: 0xf59e0b, intensity: 26, distance: 24, pos: [-9.5, 6.8, 6.5] },
+    { type: 'point', color: 0xf59e0b, intensity: 26, distance: 24, pos: [9.5, 6.8, 6.5] },
+    // 좌측 공연장 스테이지 스포트
+    { type: 'point', color: 0x38bdf8, intensity: 26, distance: 22, pos: [-16.5, 5.2, -2.0] },
+    { type: 'point', color: 0xf472b6, intensity: 24, distance: 22, pos: [-16.5, 5.2, 4.0] },
+    // 뒷벽 와인바 & 우측 프라이빗 게임존 포인트
+    { type: 'point', color: 0xfbbf24, intensity: 28, distance: 22, pos: [0, 4.2, -14.2] },
+    { type: 'point', color: 0x34d399, intensity: 24, distance: 22, pos: [15.5, 4.5, -5.5] },
+    // 전방 슈퍼카 쇼케이스 조명
+    { type: 'point', color: 0xfef08a, intensity: 28, distance: 20, pos: [14.5, 4.8, 10.5] },
   ],
+
   buildInterior: buildVipLoungeInterior,
-  createRuntime: createVipStageRuntime,
 };

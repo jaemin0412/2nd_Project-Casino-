@@ -163,6 +163,13 @@ function createPottedPlant(x, z) {
   pot.position.y = 0.31;
   plant.add(pot);
 
+  // 출구 문 양옆 화분 및 은은한 조명 추가
+  const leftExitPlant = createPottedPlant(-3.2, 20.4);
+  const rightExitPlant = createPottedPlant(3.2, 20.4);
+  const exitLight = new THREE.PointLight(0xfde047, 18, 16, 1.5);
+  exitLight.position.set(0, 3.8, 18.8);
+  poolGroup.add(leftExitPlant, rightExitPlant, exitLight);
+
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x1f4d2e, roughness: 0.7 });
   for (let i = 0; i < 7; i++) {
     const angle = (i / 7) * Math.PI * 2;
@@ -173,6 +180,73 @@ function createPottedPlant(x, z) {
     plant.add(leaf);
   }
   return plant;
+}
+
+function addPoolExitStructures(group) {
+  const exitDecorGroup = new THREE.Group();
+  exitDecorGroup.name = 'pool-exit-structures';
+
+  const pillarMat = new THREE.MeshStandardMaterial({
+    color: 0x161b28,
+    roughness: 0.35,
+    metalness: 0.45,
+  });
+  const goldTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xd4af37,
+    roughness: 0.3,
+    metalness: 0.7,
+  });
+  const cyanNeonMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+  const towelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b472a, roughness: 0.65 });
+
+  // 1. 출구 문 좌·우 수직 리조트 기둥 + 네온 라인 (z: 20.8 라인)
+  [-4.6, 4.6].forEach((xPos) => {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.4, 0.9), pillarMat);
+    pillar.position.set(xPos, 2.7, 20.8);
+
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.22, 1.06), goldTrimMat);
+    cap.position.set(xPos, 5.45, 20.8);
+
+    const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 4.8, 0.08), cyanNeonMat);
+    neonStrip.position.set(xPos + (xPos < 0 ? 0.48 : -0.48), 2.5, 20.32);
+
+    exitDecorGroup.add(pillar, cap, neonStrip);
+  });
+
+  // 2. 좌·우 타월 랙 (선반 + 돌돌 말린 타월)
+  [-8.2, 8.2].forEach((xPos) => {
+    const rackGroup = new THREE.Group();
+    rackGroup.position.set(xPos, 0, 20.2);
+
+    const shelf1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.65), woodMat);
+    shelf1.position.y = 1.05;
+    const shelf2 = shelf1.clone();
+    shelf2.position.y = 1.85;
+
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.1, 0.6), pillarMat);
+    legL.position.set(-1.0, 1.05, 0);
+    const legR = legL.clone();
+    legR.position.x = 1.0;
+
+    rackGroup.add(shelf1, shelf2, legL, legR);
+
+    [-0.55, 0, 0.55].forEach((tx, idx) => {
+      const towel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.48, 12), towelMat);
+      towel.rotation.z = Math.PI / 2;
+      towel.position.set(tx, idx % 2 === 0 ? 1.18 : 1.98, 0.02);
+      rackGroup.add(towel);
+    });
+
+    exitDecorGroup.add(rackGroup);
+  });
+
+  // 3. 바닥 가로 네온 가이드 라인
+  const floorNeon = new THREE.Mesh(new THREE.BoxGeometry(18.0, 0.04, 0.08), cyanNeonMat);
+  floorNeon.position.set(0, 0.02, 19.2);
+  exitDecorGroup.add(floorNeon);
+
+  group.add(exitDecorGroup);
 }
 
 export function buildVipPoolInterior(group) {
@@ -283,6 +357,27 @@ export function buildVipPoolInterior(group) {
   ledEast.position.x = poolX + 8.0;
   poolGroup.add(ledNorth, ledSouth, ledWest, ledEast);
 
+  // 천장 추가 네온 라인 & 네온 조명
+  const cyanCeilingMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+  const pinkCeilingMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+
+  const neonCrossZ = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 28.0), cyanCeilingMat);
+  neonCrossZ.position.set(poolX, 7.86, poolZ);
+
+  const neonCrossX1 = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.08, 0.12), pinkCeilingMat);
+  neonCrossX1.position.set(poolX, 7.86, poolZ - 6.5);
+
+  const neonCrossX2 = neonCrossX1.clone();
+  neonCrossX2.position.z = poolZ + 6.5;
+
+  const ceilingNeonLightLeft = new THREE.PointLight(0x22d3ee, 24, 34, 1.4);
+  ceilingNeonLightLeft.position.set(-7.5, 7.1, -1.0);
+
+  const ceilingNeonLightRight = new THREE.PointLight(0xf472b6, 24, 34, 1.4);
+  ceilingNeonLightRight.position.set(7.5, 7.1, -1.0);
+
+  poolGroup.add(neonCrossZ, neonCrossX1, neonCrossX2, ceilingNeonLightLeft, ceilingNeonLightRight);
+
   // 6. 좌·우 벽면 벽등
   const sconceMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
   [-10.0, -4.0, 2.0, 8.0].forEach((z) => {
@@ -291,17 +386,79 @@ export function buildVipPoolInterior(group) {
     const rightSconce = leftSconce.clone();
     rightSconce.position.x = 14.85;
     poolGroup.add(leftSconce, rightSconce);
+
+    // interior.js — addInnerStageBackdrop 내부 크기 확대 예시
+function addInnerStageBackdrop(group) {
+  const stageGroup = new THREE.Group();
+  stageGroup.position.set(0, 0, -19.8);
+
+  const platformMat = new THREE.MeshStandardMaterial({
+    color: 0x121622,
+    roughness: 0.35,
+    metalness: 0.4,
+  });
+  const platform = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.32, 5.6), platformMat);
+  platform.position.set(0, 0.16, 1.2);
+  stageGroup.add(platform);
+
+  const cyanNeonMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x00e5ff,
+    emissiveIntensity: 2.1,
+    roughness: 0.2,
+  });
+  const pinkNeonMat = new THREE.MeshStandardMaterial({
+    color: 0xf472b6,
+    emissive: 0xff2a85,
+    emissiveIntensity: 2.0,
+    roughness: 0.2,
+  });
+
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.16, 0.16), cyanNeonMat);
+  topBar.position.set(0, 6.2, 0);
+  const bottomBar = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.16, 0.16), pinkNeonMat);
+  bottomBar.position.set(0, 2.8, 0);
+  stageGroup.add(topBar, bottomBar);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#070b18';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#ff2a85';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(16, 16, canvas.width - 32, canvas.height - 32);
+  ctx.font = 'bold 92px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#00e5ff';
+  ctx.shadowBlur = 28;
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillText('VIP POOL STAGE', canvas.width / 2, canvas.height / 2);
+
+  const signTex = new THREE.CanvasTexture(canvas);
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  const signMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(11.0, 2.5),
+    new THREE.MeshBasicMaterial({ map: signTex })
+  );
+  signMesh.position.set(0, 4.5, 0.08);
+  stageGroup.add(signMesh);
+
+  group.add(stageGroup);
+}
   });
 
   // 7. VIP 라운지로 돌아가는 출구 포탈 (앞벽 중앙)
   addPortalDoor(poolGroup, {
-    pos: [0, 0, 18.5],
+    pos: [0, 0, 21.85],
     rotY: Math.PI,
     title: 'BACK TO VIP LOUNGE',
     subtitle: 'VIP 라운지로 돌아가기',
     accentColor: '#fde047',
     accentHex: 0xd4af37,
   });
-
+  addPoolExitStructures(poolGroup);
   group.add(poolGroup);
 }

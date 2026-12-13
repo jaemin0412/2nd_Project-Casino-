@@ -13,11 +13,11 @@ export function buildVipLoungeStage(group) {
   targetRight.position.copy(stageCenter);
   stageGroup.add(targetLeft, targetRight);
 
-  const spotLeft = new THREE.SpotLight(0xffd27d, 55, 18, Math.PI / 5.5, 0.65, 1.5);
+  const spotLeft = new THREE.SpotLight(0xffd27d, 34, 18, Math.PI / 6.2, 0.75, 1.6);
   spotLeft.position.set(-14.5, 6.4, -4.0);
   spotLeft.target = targetLeft;
 
-  const spotRight = new THREE.SpotLight(0xff9eb5, 45, 18, Math.PI / 5.5, 0.65, 1.5);
+  const spotRight = new THREE.SpotLight(0xff9eb5, 28, 18, Math.PI / 6.2, 0.75, 1.6);
   spotRight.position.set(-14.5, 6.4, 1.0);
   spotRight.target = targetRight;
 

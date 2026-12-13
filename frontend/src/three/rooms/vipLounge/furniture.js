@@ -28,10 +28,14 @@ export const vipLoungeFurnitureModels = {
     snapBottomY: -0.60,
     noCastShadow: true,
   },
-  item9: { file: '공연장마이크.glb', pos: [-16.2, 0, -1.3], rotY: Math.PI / 2, targetHeight: 1.75, snapBottomY: 0.56 },
+  item9: {
+    file: '공연장마이크.glb',
+    pos: [-16.55, 0, -1.35],
+    rotY: -Math.PI / 2,
+    targetHeight: 1.95,
+    snapBottomY: 0.96,
+  },
   stageNeon: { file: '네온장식.glb', pos: [-21.3, 4.6, -1.5], rotY: Math.PI / 2, targetHeight: 2.6 },
-  stageSideSofa1: { file: '1인용 소파.glb', pos: [-18.2, 0, -9.8], rotY: Math.PI / 3, targetHeight: 1.0, snapBottomY: 0 },
-  stageSideSofa2: { file: '1인용 소파.glb', pos: [-18.2, 0, 1.8], rotY: Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
   stageChampagneCart: { file: '샴페인카트.glb', pos: [-13.4, 0, -10.8], rotY: -0.3, targetHeight: 1.0, snapBottomY: 0 },
 
   // 3. 뒷벽 대형 와인바 존
@@ -50,7 +54,7 @@ export const vipLoungeFurnitureModels = {
   cocktailPeach: { file: '피치칵테일.glb', pos: [2.5, 0, -12.2], rotY: -0.4, targetHeight: 0.30, snapBottomY: 1.11 },
   item15: { file: '샴페인카트.glb', pos: [-7.6, 0, -12.4], rotY: 0.4, targetHeight: 1.0, snapBottomY: 0 },
 
-  // 4. 남서쪽 벽난로 & 흔들의자 존
+  // 4. 남서쪽 벽난로 & 흔들의자 존 (벽난로 x: -21.2, 흔들의자 x: -17.8, 테이블 x: -16.1)
   fireplace1: { file: '벽난로.glb', pos: [-21.2, 0, 5.5], rotY: Math.PI / 2, targetHeight: 2.5, snapBottomY: 0, noCastShadow: true },
   fireplace2: { file: '벽난로.glb', pos: [-21.2, 0, 8.5], rotY: Math.PI / 2, targetHeight: 2.5, snapBottomY: 0, noCastShadow: true },
   fireplace3: { file: '벽난로.glb', pos: [-21.2, 0, 11.5], rotY: Math.PI / 2, targetHeight: 2.5, snapBottomY: 0, noCastShadow: true },
@@ -58,6 +62,10 @@ export const vipLoungeFurnitureModels = {
   swing2: { file: '동그란 흔들의자.glb', pos: [-17.8, 0, 8.0], rotY: Math.PI, targetHeight: 1.95, snapBottomY: 0 },
   swing3: { file: '동그란 흔들의자.glb', pos: [-17.8, 0, 10.5], rotY: Math.PI, targetHeight: 1.95, snapBottomY: 0 },
   swing4: { file: '동그란 흔들의자.glb', pos: [-17.8, 0, 13.0], rotY: Math.PI, targetHeight: 1.95, snapBottomY: 0 },
+  fireplaceTable1: { file: 'table.glb', pos: [-16.1, 0, 5.5], rotY: Math.PI / 2, targetHeight: 0.72, snapBottomY: 0 },
+  fireplaceTable2: { file: 'table.glb', pos: [-16.1, 0, 8.0], rotY: Math.PI / 2, targetHeight: 0.72, snapBottomY: 0 },
+  fireplaceTable3: { file: 'table.glb', pos: [-16.1, 0, 10.5], rotY: Math.PI / 2, targetHeight: 0.72, snapBottomY: 0 },
+  fireplaceTable4: { file: 'table.glb', pos: [-16.1, 0, 13.0], rotY: Math.PI / 2, targetHeight: 0.72, snapBottomY: 0 },
 
   // 5. 홀 좌·우 1인 가죽 소파 & 사이드 여백 소파 추가
   sofaSingle1: { file: '1인용 소파.glb', pos: [-7.2, 0, -4.5], rotY: Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
@@ -68,7 +76,8 @@ export const vipLoungeFurnitureModels = {
   sofaSingle6: { file: '1인용 소파.glb', pos: [7.4, 0, 1.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
   rightWallSofa1: { file: '1인용 소파.glb', pos: [19.8, 0, -12.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
   rightWallSofa2: { file: '1인용 소파.glb', pos: [19.8, 0, -6.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
-  rightChampagneCart: { file: '샴페인카트.glb', pos: [19.6, 0, -9.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
+  // furniture.js — 좌측 공연장 존 주변 소품 정리
+  stageChampagneCart: { file: '샴페인카트.glb', pos: [-11.2, 0, -13.2], rotY: -0.3, targetHeight: 1.0, snapBottomY: 0 },
 
   // 6. 리프레시먼트 & 우측 전방 전시용차
   item4: { file: '자판기.glb', pos: [9.2, 0, -17.2], rotY: 0, targetHeight: 2.1, snapBottomY: 0, noCastShadow: true },
@@ -76,16 +85,52 @@ export const vipLoungeFurnitureModels = {
   item17: { file: '전시용차.glb', pos: [14.5, 0, 10.5], rotY: -Math.PI / 4, targetHeight: 1.5, snapBottomY: 0.16 },
 
   // 7. 출구 포탈 양옆 대형 조각상 & 로비화분 (코너/벽면 여백 보강)
-  statueLeft: { file: '조각상.glb', pos: [-4.4, 0, 16.8], rotY: Math.PI, targetHeight: 3.3, snapBottomY: 0 },
-  statueRight: { file: '조각상.glb', pos: [4.4, 0, 16.8], rotY: Math.PI, targetHeight: 3.3, snapBottomY: 0 },
-  plant1: { file: '로비화분.glb', pos: [-8.2, 0, 16.8], rotY: 0, targetHeight: 1.6, snapBottomY: 0, noCastShadow: true },
-  plant2: { file: '로비화분.glb', pos: [8.2, 0, 16.8], rotY: 0, targetHeight: 1.6, snapBottomY: 0, noCastShadow: true },
   plant3: { file: '로비화분.glb', pos: [-12.5, 0, -16.8], rotY: 0, targetHeight: 1.6, snapBottomY: 0, noCastShadow: true },
   plant4: { file: '로비화분.glb', pos: [16.8, 0, -16.8], rotY: 0, targetHeight: 1.6, snapBottomY: 0, noCastShadow: true },
   plant5: { file: '로비화분.glb', pos: [-20.4, 0, -16.2], rotY: 0, targetHeight: 1.6, snapBottomY: 0, noCastShadow: true },
   plant6: { file: '로비화분.glb', pos: [-20.4, 0, 16.2], rotY: 0, targetHeight: 1.6, snapBottomY: 0, noCastShadow: true },
   plant7: { file: '로비화분.glb', pos: [20.4, 0, -16.2], rotY: 0, targetHeight: 1.6, snapBottomY: 0, noCastShadow: true },
   plant8: { file: '로비화분.glb', pos: [20.4, 0, 16.2], rotY: 0, targetHeight: 1.6, snapBottomY: 0, noCastShadow: true },
-  plant9: { file: '로비화분.glb', pos: [-12.2, 0, -11.5], rotY: 0, targetHeight: 1.5, snapBottomY: 0, noCastShadow: true },
   plant10: { file: '로비화분.glb', pos: [20.4, 0, -3.5], rotY: 0, targetHeight: 1.5, snapBottomY: 0, noCastShadow: true },
+
+  christmasTree1: { file: 'christmastree.glb', pos: [-14.7, 0, 5.5], rotY: 0, targetHeight: 2.65, snapBottomY: 0 },
+  christmasTree2: { file: 'christmastree.glb', pos: [-14.7, 0, 8.0], rotY: 0.4, targetHeight: 2.65, snapBottomY: 0 },
+  christmasTree3: { file: 'christmastree.glb', pos: [-14.7, 0, 10.5], rotY: 0.8, targetHeight: 2.65, snapBottomY: 0 },
+  christmasTree4: { file: 'christmastree.glb', pos: [-14.7, 0, 13.0], rotY: 1.2, targetHeight: 2.65, snapBottomY: 0 },
+
+  // 8. 트리 앞 향수 진열대(3개), 문 앞 쥬얼리 디스플레이(2개), 수영장 문 앞 가죽 디스플레이(2개)
+  // furniture.js — 대형 진열대(향수 3개, 쥬얼리 2개, 레더 2개) 설정 예시
+  perfumeDisplay1: {
+    file: 'perfumestand.glb',pos: [0, 0, 8.5],rotY: 0,targetHeight: 3.0,snapBottomY: 0 },
+
+  // 중앙 진입 통로(x: 0) 비우고 z: 8.5 라인 좌·우 대칭 진열대 배치
+  leatherDisplay1: {
+    file: 'leatherdisplay.glb',
+    pos: [-3.4, 0, 8.5],
+    rotY: Math.PI / 6,
+    targetHeight: 3.0,
+    snapBottomY: 0,
+  },
+  perfumeDisplay1: {
+    file: 'perfumestand.glb',
+    pos: [3.4, 0, 8.5],
+    rotY: -Math.PI / 6,
+    targetHeight: 3.0,
+    snapBottomY: 0,
+  },
+
+  jewelryDisplay1: {
+    file: 'jewelrydisplay.glb',
+    pos: [-4.6, 0, 16.4],
+    rotY: Math.PI,
+    targetHeight: 3.2,
+    snapBottomY: 0,
+  },
+  jewelryDisplay2: {
+    file: 'jewelrydisplay.glb',
+    pos: [4.6, 0, 16.4],
+    rotY: Math.PI,
+    targetHeight: 3.2,
+    snapBottomY: 0,
+  },
 };

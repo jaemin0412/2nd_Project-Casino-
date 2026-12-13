@@ -10,7 +10,7 @@ export const vipLoungeModels = [
   vipLoungeFurnitureModels.item12,
   vipLoungeFurnitureModels.champagneBucket2,
 
-  // 2. 좌측 확장 공연장 존 & 주변 여백 소품
+  // 2. 좌측 확장 공연장 존 (카리나 가수, 피아노 연주자, 밴드 세션, 코러스 4명)
   vipLoungeFurnitureModels.item2,
   vipLoungeFurnitureModels.item9,
   vipLoungeFurnitureModels.stageNeon,
@@ -19,6 +19,12 @@ export const vipLoungeModels = [
   vipLoungeFurnitureModels.stageChampagneCart,
   vipLoungeStaffModels.singer,
   vipLoungeStaffModels.pianist,
+  vipLoungeStaffModels.bandSession1,
+  vipLoungeStaffModels.bandSession2,
+  vipLoungeStaffModels.chorus1,
+  vipLoungeStaffModels.chorus2,
+  vipLoungeStaffModels.chorus3,
+  vipLoungeStaffModels.chorus4,
 
   // 3. 뒷벽 대형 와인바 존
   vipLoungeFurnitureModels.item3,
@@ -57,7 +63,7 @@ export const vipLoungeModels = [
   vipLoungeFurnitureModels.item4,
   vipLoungeFurnitureModels.item5,
 
-  // 6. 남서쪽 벽난로 & 흔들의자 존
+  // 6. 남서쪽 벽난로 & 흔들의자 & 테이블 존
   vipLoungeFurnitureModels.fireplace1,
   vipLoungeFurnitureModels.fireplace2,
   vipLoungeFurnitureModels.fireplace3,
@@ -65,6 +71,10 @@ export const vipLoungeModels = [
   vipLoungeFurnitureModels.swing2,
   vipLoungeFurnitureModels.swing3,
   vipLoungeFurnitureModels.swing4,
+  vipLoungeFurnitureModels.fireplaceTable1,
+  vipLoungeFurnitureModels.fireplaceTable2,
+  vipLoungeFurnitureModels.fireplaceTable3,
+  vipLoungeFurnitureModels.fireplaceTable4,
 
   // 7. 전방 전시용차 & 레이싱 모델 / 전역 워킹 모델 6명
   { ...vipLoungeFurnitureModels.item17, snapBottomY: 0.16, anim: { type: 'spin', speed: 0.25 } },
@@ -87,7 +97,6 @@ export const vipLoungeModels = [
   vipLoungeFurnitureModels.plant6,
   vipLoungeFurnitureModels.plant7,
   vipLoungeFurnitureModels.plant8,
-  vipLoungeFurnitureModels.plant9,
   vipLoungeFurnitureModels.plant10,
 
   // 9. 컨시어지 스태프, 순찰 웨이터, 가드, 어텐더, VIP 게스트
@@ -107,4 +116,22 @@ export const vipLoungeModels = [
   vipLoungeLightingModels.fixture2,
   vipLoungeLightingModels.fixture3,
   vipLoungeLightingModels.fixture4,
+
+  vipLoungeFurnitureModels.christmasTree1,
+  vipLoungeFurnitureModels.christmasTree2,
+  vipLoungeFurnitureModels.christmasTree3,
+  vipLoungeFurnitureModels.christmasTree4,
+// 8. 출구 포탈 양옆 조각상 & 코너/벽면 로비화분 & 신규 디스플레이 장식
+  vipLoungeFurnitureModels.plant3,
+  vipLoungeFurnitureModels.plant4,
+  vipLoungeFurnitureModels.plant5,
+  vipLoungeFurnitureModels.plant6,
+  vipLoungeFurnitureModels.plant7,
+  vipLoungeFurnitureModels.plant8,
+  vipLoungeFurnitureModels.plant10,
+
+  vipLoungeFurnitureModels.perfumeDisplay1,
+  vipLoungeFurnitureModels.jewelryDisplay1,
+  vipLoungeFurnitureModels.jewelryDisplay2,
+  vipLoungeFurnitureModels.leatherDisplay1,
 ];

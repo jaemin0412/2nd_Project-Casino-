@@ -54,6 +54,35 @@ export function attachNpcMotion(modelGroup, animConfig) {
       const dz = target[1] - modelGroup.position.z;
       const dist = Math.hypot(dx, dz);
 
+      // 중앙 분수대 및 대형 진열대(향수/쥬얼리/레더) 원형 충돌 회피
+        const obstacles = [
+          { x: -3.4, z: 8.5, r: 1.75 },   // 좌측 가죽 진열대
+          { x: 3.4, z: 8.5, r: 1.75 },    // 우측 향수 진열대
+          { x: -4.6, z: 16.4, r: 1.65 },  // 문 앞 쥬얼리 진열대 1
+          { x: 4.6, z: 16.4, r: 1.65 },   // 문 앞 쥬얼리 진열대 2
+        ];
+
+        for (const obs of obstacles) {
+          const dx = modelGroup.position.x - obs.x;
+          const dz = modelGroup.position.z - obs.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < obs.r) {
+            const angle = dist > 0.0001 ? Math.atan2(dz, dx) : Math.PI / 2;
+            modelGroup.position.x = obs.x + Math.cos(angle) * obs.r;
+            modelGroup.position.z = obs.z + Math.sin(angle) * obs.r;
+          }
+        }
+
+        // 와인바 카운터 & 바 스툴 구역 침범 방지
+        if (
+          modelGroup.position.x > -4.4 &&
+          modelGroup.position.x < 4.4 &&
+          modelGroup.position.z > -14.5 &&
+          modelGroup.position.z < -10.3
+        ) {
+          modelGroup.position.z = -10.15;
+        }
+
       // 전시용차 [10.4, 8.8] 구역 침범 방지 (안전 반경 밖으로 밀어냄)
         const carX = 10.4;
         const carZ = 8.8;

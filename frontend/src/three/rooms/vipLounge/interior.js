@@ -186,7 +186,6 @@ function addVipLoungeExpansionStructures(group) {
   const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.3, 16), goldMat);
   tier2.position.y = 1.55;
   fountainGroup.add(basin, basinRim, waterPool, tier1, tier2);
-  expGroup.add(fountainGroup);
 
   // 5. 천장 골드 네온 빔 라인
   [-9.5, 0, 9.5].forEach((bx) => {

@@ -699,8 +699,14 @@ onMounted(() => {
         }
       }
 
-      // 2. 가구·기둥·NPC 충돌 해소 및 방 외벽 제한
+      // 2. 가구·기둥·NPC 충돌 해소 + 충돌 효과(반동 & 쿨다운 알림)
+      const beforeColX = playerEyePos.x;
+      const beforeColZ = playerEyePos.z;
       resolvePlayerCollision(playerEyePos, roomColliders);
+      const colDelta = Math.hypot(playerEyePos.x - beforeColX, playerEyePos.z - beforeColZ);
+      if (colDelta > 0.035 && !isThirdPerson) {
+        camera.position.y += Math.min(0.08, colDelta * 0.45);
+      }
 
       const wallMargin = 0.6;
       const halfW = currentRoom.size.width / 2 - wallMargin;

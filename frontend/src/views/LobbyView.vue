@@ -91,7 +91,31 @@ async function enterBlackjack(){
 function onBlackjackBalance(balance){if(auth.user&&Number.isFinite(balance)){auth.user.chipBalance=balance;dispatchHudSync(balance);}}
 function onBlackjackSettled(){auth.fetchMe().then(()=>dispatchHudSync(auth.user?.chipBalance)).catch(()=>{});}
 function closeBlackjack(){activeBlackjack.value=null;}
-const activeCardGame = ref(null); // Legacy poker overlay; blackjack uses the shared server table.
+const PokerGameView = defineAsyncComponent(() => import('../components/games/poker/PokerGameView.vue'));
+const activePoker = ref(null);
+const pokerEntering = ref(false);
+
+async function enterPoker() {
+  if (pokerEntering.value || activePoker.value || activeBlackjack.value || activeGame.value) return;
+  pokerEntering.value = true;
+  try {
+    const captured = sceneRef.value?.captureView?.() || roomRestore.value;
+    const seat = /^poker-chair-([1-8])$/.exec(captured?.seatId || '');
+    const response = await api.post('/poker/join', { preferredSeat: seat ? Number(seat[1]) : 1 });
+    const room = response.data.data;
+    if (!room?.roomId) throw new Error('포커 테이블 번호를 받지 못했습니다.');
+    roomRestore.value = captured;
+    sceneRef.value?.prepareForGameExit();
+    activePoker.value = room;
+  } catch (error) {
+    notify(error.response?.data?.message || error.message || '포커 입장에 실패했습니다.');
+    sceneRef.value?.resumeWalk();
+  } finally {
+    pokerEntering.value = false;
+  }
+}
+
+const activeCardGame = ref(null);
 
 const statusToast = ref('');
 
@@ -148,6 +172,7 @@ function closeTablet() {
 
 function openCardGame(gameCode) {
   if(gameCode==='BLACKJACK')return enterBlackjack();
+  if (gameCode === 'POKER') return enterPoker();
   activeCardGame.value = gameCode;
   sceneRef.value?.pauseWalk();
 }
@@ -261,21 +286,21 @@ async function handleOpenZone(zoneId) {
     </div>
 
     <CasinoScene
-      v-if="activeGame !== 'BACCARAT' && !activeBlackjack"
+      v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activePoker"
       :restore-view="roomRestore"
       ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
     />
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack" class="controls-guide">
+    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activePoker" class="controls-guide">
       <span><strong>화면 클릭</strong> 1인칭 시점</span>
       <span><strong>WASD</strong> 이동</span>
       <span><strong>TAB</strong> VIP 태블릿</span>
       <span><strong>ESC</strong> 커서 해제</span>
     </div>
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack" class="quick-warp">
+    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activePoker" class="quick-warp">
       <span class="warp-title">QUICK JUMP</span>
       <button @click="handleSelectTable('BACCARAT')">🃏 바카라</button>
       <button @click="handleSelectTable('ROULETTE')">🎡 룰렛</button>
@@ -321,6 +346,13 @@ async function handleOpenZone(zoneId) {
     </div>
 
     <BlackjackGameView v-if="activeBlackjack" :room-id="activeBlackjack.roomId" @balance="onBlackjackBalance" @settled="onBlackjackSettled" @exit="closeBlackjack" />
+
+    <PokerGameView
+      v-if="activePoker"
+      :room-id="activePoker.roomId"
+      @balance="onBlackjackBalance"
+      @exit="activePoker = null"
+    />
 
     <CardTableOverlay
       v-if="activeCardGame"

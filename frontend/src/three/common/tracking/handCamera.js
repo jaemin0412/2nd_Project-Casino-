@@ -99,17 +99,17 @@ export class HandCamera {
           this.faceReady &&
           !this.headBusy &&
           !this.busy &&
-          (this.paused || this.handsSinceHead >= 2) &&
+          (this.paused || this.handsSinceHead >= 1) &&
           now - (this.lastHeadTime || 0) >
-            (this.paused ? 130 : Math.max(220, (this.inferenceMs || 35) * 4)) &&
+            (this.paused ? 75 : Math.max(85, (this.inferenceMs || 35) * 2.5)) &&
           this.trackHead !== false
         ) {
           this.headBusy = true;
           this.handsSinceHead = 0;
           this.lastHeadTime = now;
           createImageBitmap(this.video, {
-            resizeWidth: 320,
-            resizeHeight: Math.round((320 * this.video.videoHeight) / this.video.videoWidth),
+            resizeWidth: 256,
+            resizeHeight: Math.round((256 * this.video.videoHeight) / this.video.videoWidth),
             resizeQuality: 'low',
           })
             .then((bitmap) => {

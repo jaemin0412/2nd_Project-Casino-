@@ -86,13 +86,11 @@ export class HeadLook {
       }
       return true;
     }
-    this.history.push(raw);
-    if (this.history.length > 3) this.history.shift();
-    const x = median(this.history.map((s) => s.x)) - this.neutral.x,
-      y = median(this.history.map((s) => s.y)) - this.neutral.y;
+    const x = raw.x - this.neutral.x;
+    const y = raw.y - this.neutral.y;
     for (const [axis, value, on, off, gain, limit] of [
-      ['yaw', x, 0.09, 0.05, this.gain, 1.35],
-      ['pitch', y, 0.075, 0.04, this.gain * 0.6, 0.32],
+      ['yaw', x, 0.038, 0.021, this.gain, 1.35],
+      ['pitch', y, 0.032, 0.018, this.gain * 0.6, 0.32],
     ]) {
       if (!this.active[axis] && Math.abs(value) >= on) this.active[axis] = true;
       if (this.active[axis] && Math.abs(value) <= off) this.active[axis] = false;
@@ -104,11 +102,12 @@ export class HeadLook {
     return true;
   }
   update(delta) {
-    const dt = Math.min(delta, 0.15),
-      a = 1 - Math.exp(-dt * 11);
+    const dt = clamp(delta, 0, 0.1);
     for (const axis of ['yaw', 'pitch']) {
       const desired = this.enabled && this.calibrated ? this.target[axis] : 0;
-      this.value[axis] += clamp((desired - this.value[axis]) * a, -dt * 1.8, dt * 1.8);
+      const error = desired - this.value[axis];
+      const response = 6 + Math.min(15, Math.abs(error) * 34);
+      this.value[axis] += error * (1 - Math.exp(-dt * response));
       if (Math.abs(this.value[axis]) < 0.00005) this.value[axis] = 0;
     }
     return this.value;

@@ -27,8 +27,8 @@
       </aside>
       <section class="game-instructions" aria-live="polite">
         <strong>{{tableError || (cameraState==='on' && !playing ? commandHint : status)}}</strong>
-        <div v-if="cameraState==='on' && !playing" class="command-step"><b>{{commandState.stage==='CHIP'?'① 칩 선택':'② 베팅 구역 선택'}}</b><span>{{commandState.chip.toLocaleString()}} 칩 {{commandState.stage==='ZONE'?'→ '+commandState.zone:''}}</span><em>{{commandState.pose==='fist'?'주먹':commandState.pose==='open'?'손 펼침':'오른손을 펴주세요'}}</em></div>
-        <span>손 펼쳐 좌우 선택 → 주먹으로 집기 → 좌우 구역 선택 → 다시 주먹으로 놓기</span>
+        <div v-if="cameraState==='on' && !playing" class="command-step"><b>{{commandState.stage==='CHIP'?'① 칩 선택':'② 베팅 구역 선택'}}</b><span>{{commandState.chip.toLocaleString()}} 칩 {{commandState.stage==='ZONE'?'→ '+commandState.zone:''}}</span><em>{{commandState.pose==='fist'?'주먹':commandState.pose==='index'?'검지 이동':'검지를 보여주세요'}}</em></div>
+        <span>검지로 좌우 이동 → 손바닥 → 주먹으로 집기 → 검지로 구역 이동 → 손바닥 → 주먹으로 놓기</span>
         <small>아래 손짓: 들고 있던 칩 취소 · 마지막 확정은 베팅 완료 버튼 · 마우스 드래그도 가능</small>
 
       </section>
@@ -51,7 +51,7 @@ const emit=defineEmits(['ready','error','exit','place-chip','select-chip','table
 const host=ref(null),video=ref(null),loaded=ref(false),progress=ref(0),error=ref('');
 const showHelp=ref(false),showPreview=ref(false),headEnabled=ref(true),headGain=ref(2.6),headReverse=ref(false),swapHand=ref(false),facePresent=ref(false),handPoints=ref([]),fps=ref(0);
 const commandState=ref({stage:'CHIP',chip:500,zone:'PLAYER',pose:'none'});
-const commandHint=computed(()=>commandState.value.returnToCenter?'손을 처음 위치로 돌려주세요':commandState.value.stage==='ZONE'?'좌우로 구역 선택 · 펼쳤다 주먹으로 놓기 · 아래로 취소':'손을 펴 좌우로 칩 선택 · 주먹으로 집기');
+const commandHint=computed(()=>commandState.value.stage==='ZONE'?'검지로 구역 이동 · 손바닥 → 주먹으로 놓기 · 아래로 취소':'검지로 좌우 칩 이동 · 손바닥 → 주먹으로 집기');
 const headCalibrated=ref(false);
 const status=ref(''),cameraState=ref('off'),cameraError=ref(''),handPresent=ref(false);
 let game,handCamera,dead=false,lastSeen=0,presenceTimer,pollTimer,table;

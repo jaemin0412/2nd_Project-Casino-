@@ -5,14 +5,34 @@
 
 <mapper namespace="com.project.casino.mapper.UserMapper">
 
+    <resultMap id="UserResultMap" type="com.project.casino.dto.UserDto">
+        <id property="userId" column="user_id"/>
+        <result property="email" column="email"/>
+        <result property="birthDate" column="birth_date" javaType="java.time.LocalDate"/>
+        <result property="adultVerified" column="adult_verified" javaType="java.lang.Boolean"/>
+        <result property="adultVerifiedAt" column="adult_verified_at" javaType="java.time.LocalDateTime"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="nickname" column="nickname"/>
+        <result property="role" column="role"/>
+        <result property="chipBalance" column="chip_balance"/>
+        <result property="totalWagered" column="total_wagered"/>
+        <result property="totalProfit" column="total_profit"/>
+        <result property="vipTierLevel" column="vip_tier_level"/>
+        <result property="vipTierCode" column="vip_tier_code"/>
+        <result property="vipTierName" column="vip_tier_name"/>
+        <result property="badgeColor" column="badge_color"/>
+        <result property="status" column="status"/>
+    </resultMap>
+
     <insert id="insertUser" parameterType="com.project.casino.dto.UserDto"
             useGeneratedKeys="true" keyProperty="userId">
-        INSERT INTO users (email, password_hash, nickname)
-        VALUES (#{email}, #{passwordHash}, #{nickname})
+        INSERT INTO users (email, password_hash, nickname, birth_date, adult_verified, adult_verified_at)
+        VALUES (#{email}, #{passwordHash}, #{nickname}, #{birthDate}, #{adultVerified}, #{adultVerifiedAt})
     </insert>
 
-    <select id="findByEmail" parameterType="string" resultType="com.project.casino.dto.UserDto">
-        SELECT u.user_id, u.email, u.password_hash, u.nickname, u.role,
+    <select id="findByEmail" parameterType="string" resultMap="UserResultMap">
+        SELECT u.user_id, u.email, u.birth_date, u.adult_verified, u.adult_verified_at,
+               u.password_hash, u.nickname, u.role,
                u.chip_balance, u.total_wagered, u.total_profit, u.vip_tier_level,
                vt.tier_code AS vip_tier_code, vt.tier_name AS vip_tier_name, vt.badge_color,
                u.status
@@ -21,8 +41,9 @@
         WHERE u.email = #{email}
     </select>
 
-    <select id="findById" parameterType="long" resultType="com.project.casino.dto.UserDto">
-        SELECT u.user_id, u.email, u.nickname, u.role,
+    <select id="findById" parameterType="long" resultMap="UserResultMap">
+        SELECT u.user_id, u.email, u.birth_date, u.adult_verified, u.adult_verified_at,
+               u.nickname, u.role,
                u.chip_balance, u.total_wagered, u.total_profit, u.vip_tier_level,
                vt.tier_code AS vip_tier_code, vt.tier_name AS vip_tier_name, vt.badge_color,
                u.status
@@ -46,6 +67,14 @@
     <update id="updateLastLogin" parameterType="long">
         UPDATE users
         SET last_login_at = NOW()
+        WHERE user_id = #{userId}
+    </update>
+
+    <update id="updateAdultVerification">
+        UPDATE users
+        SET birth_date = #{birthDate},
+            adult_verified = #{adultVerified},
+            adult_verified_at = #{adultVerifiedAt}
         WHERE user_id = #{userId}
     </update>
 

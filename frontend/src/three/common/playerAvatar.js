@@ -580,8 +580,8 @@ export function createPlayerAvatarController({ scene }) {
       return;
     }
 
-    // 수영장 물속 이동/대기
-    if (isSwimming) {
+    // 수영장 물속 이동/대기 (점프 중이 아니고 실제 수면 높이 근처일 때만 진입)
+    if (isSwimming && !isJumping && playerRoot.position.y >= -1.3 && playerRoot.position.y <= 0.25) {
       if (isMoving && actions.swim) {
         fadeToAction('swim', 0.2, isRunning ? 1.35 : 1.0);
       } else if (actions.treadWater) {

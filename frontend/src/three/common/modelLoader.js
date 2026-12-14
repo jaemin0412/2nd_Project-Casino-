@@ -191,7 +191,7 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
     }
   }
 
-  // FBX 댄스 클립 시도
+  // FBX 댄스 클립 시도 (본 이름이 달라도 Hips/Spine/Arm 등 주요 본 키워드 부분 매칭 추가)
   if (!hasValidClip && skinnedMesh && targetFbx) {
     loadFbxClip(targetFbx).then((rawClip) => {
       const validClip = normalizeClipTracksForTarget(rawClip, instance);
@@ -232,12 +232,15 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
 }
 
 export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress) => {
-  if (!modelConfigs.length) {
+  const validConfigs = modelConfigs.filter(
+    (c) => c && typeof c.file === 'string' && c.file.length > 0
+  );
+  if (!validConfigs.length) {
     onProgress?.(100);
     return;
   }
 
-  const uniqueFiles = [...new Set(modelConfigs.map((c) => c.file))];
+  const uniqueFiles = [...new Set(validConfigs.map((c) => c.file))];
   let completed = 0;
 
   await Promise.all(
@@ -248,7 +251,7 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
     })
   );
 
-  for (const cfg of modelConfigs) {
+  for (const cfg of validConfigs) {
     const baseModel = modelCache.get(cfg.file);
     if (!baseModel) continue;
 
@@ -303,6 +306,25 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
         child.castShadow = !cfg.noCastShadow;
         child.receiveShadow = true;
         child.frustumCulled = false;
+
+        // 공연장 마이크/악보대 메시의 과도한 광채(하얀 반사 번짐) 억제
+        if (/공연장마이크|마이크|악보|music|stand/i.test(cfg.file)) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((m) => {
+            if (!m) return;
+            if (m.emissive) {
+              m.emissive.setHex(0x000000);
+              m.emissiveIntensity = 0;
+            }
+            if (typeof m.roughness === 'number') {
+              m.roughness = Math.max(m.roughness, 0.72);
+            }
+            if (typeof m.metalness === 'number') {
+              m.metalness = Math.min(m.metalness, 0.25);
+            }
+            m.needsUpdate = true;
+          });
+        }
       }
     });
 

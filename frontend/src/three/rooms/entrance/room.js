@@ -19,7 +19,7 @@ export const entranceRoom = {
   interactables: entranceInteractables,
   seats: entranceSeats,
   lights: [
-    { type: 'point', color: 0xffddaa, intensity: 95, distance: 26, pos: [0, 5.8, 9.0], castShadow: true },
+    { type: 'point', color: 0xffddaa, intensity: 82, distance: 26, pos: [0, 5.8, 9.0], castShadow: true },
     { type: 'point', color: 0xffd58a, intensity: 95, distance: 26, pos: [0, 5.8, 0.0] },
     { type: 'point', color: 0xffd58a, intensity: 90, distance: 24, pos: [0, 5.8, -9.0] },
     { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [0, 4.5, -13.2] },

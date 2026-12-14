@@ -1,5 +1,7 @@
 package com.project.casino.mapper;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -14,6 +16,11 @@ public interface UserMapper {
     int countByEmail(String email);
     int countByNickname(String nickname);
     int updateLastLogin(Long userId);
+
+    int updateAdultVerification(@Param("userId") Long userId,
+                                @Param("birthDate") LocalDate birthDate,
+                                @Param("adultVerified") Boolean adultVerified,
+                                @Param("adultVerifiedAt") LocalDateTime adultVerifiedAt);
 
     int updateUserStats(@Param("userId") Long userId,
                         @Param("wageredDelta") Long wageredDelta,

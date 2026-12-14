@@ -15,7 +15,9 @@ import CardTableOverlay from '../components/CardTableOverlay.vue';
 import CasinoTablet from '../components/CasinoTablet.vue';
 import ShopModal from '../components/ShopModal.vue';
 import RankingModal from '../components/RankingModal.vue';
+import { useRouter } from 'vue-router';
 
+const router = useRouter();
 const auth = useAuthStore();
 const sceneRef = ref(null);
 const tablePlayHudRef = ref(null);
@@ -308,6 +310,12 @@ async function handleOpenZone(zoneId) {
       <button class="vip-btn" @click="handleJumpVipPool">🏊 VIP 수영장</button>
       <div class="warp-divider"></div>
       <button class="tablet-btn" @click="openTablet('SHOP')">📱 VIP 태블릿</button>
+      <button
+        v-if="auth.user?.role === 'ADMIN'"
+        class="admin-btn"
+        @click="router.push('/admin')">
+        🛠 관리자 콘솔
+      </button>
     </div>
 
     <BaccaratGameView v-if="activeGame === 'BACCARAT'" :playing="playing" :room-id="activeRoom?.roomId" :betting="baccaratBet" @table-state="handleBaccaratState" @place-chip="onChipPlaced" @select-chip="baccaratHud?.setChip($event)" @ready="onBaccaratReady" @error="onBaccaratError" @exit="handleStandUp" />
@@ -408,6 +416,11 @@ async function handleOpenZone(zoneId) {
 </template>
 
 <style scoped>
+.quick-warp button.admin-btn {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+}
 .quick-warp button.vip-btn {
   border-color: rgba(56, 189, 248, 0.55);
   background: rgba(56, 189, 248, 0.14);

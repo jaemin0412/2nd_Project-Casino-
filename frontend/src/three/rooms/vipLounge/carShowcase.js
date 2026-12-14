@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /**
- * VIP 라운지 하이퍼카 전용 원형 턴테이블 + LED 언더글로우 + 상단 스포트라이트
+ * VIP 라운지 하이퍼카 전용 원형 턴테이블 + LED 언더글로우
  * @param {THREE.Group} group - VIP 라운지 그룹
  * @param {Array<number>} pos - 전시용 차량의 [x, y, z] 좌표
  */
@@ -21,7 +21,7 @@ export function buildCarShowcase(group, pos = [9.2, 0, 9.2]) {
   podium.receiveShadow = true;
   showcase.add(podium);
 
-  // 2. 단상 외곽 로즈골드/골드 발광 LED 링 (Bloom 후처리와 결합해 은은하게 빛남)
+  // 2. 단상 외곽 로즈골드/골드 발광 LED 링
   const ledRingMat = new THREE.MeshBasicMaterial({ color: 0xffd27d });
   const upperRing = new THREE.Mesh(new THREE.TorusGeometry(2.76, 0.032, 12, 64), ledRingMat);
   upperRing.rotation.x = Math.PI / 2;
@@ -46,17 +46,7 @@ export function buildCarShowcase(group, pos = [9.2, 0, 9.2]) {
   centerPlate.receiveShadow = true;
   showcase.add(centerPlate);
 
-  // 4. 천장 전용 스포트라이트 (차량 차체에 반사광 강조)
-  const spotTarget = new THREE.Object3D();
-  spotTarget.position.set(0, 0.6, 0);
-  showcase.add(spotTarget);
-
-  const spotLight = new THREE.SpotLight(0xfff1d6, 95, 14, Math.PI / 4.2, 0.55, 1.4);
-  spotLight.position.set(0, 6.2, 0);
-  spotLight.target = spotTarget;
-  showcase.add(spotLight);
-
-  // 5. 하이퍼카 제원 안내 스탠드 (단상 전방 좌측)
+  // 4. 하이퍼카 제원 안내 스탠드 (단상 전방 좌측)
   const specCanvas = document.createElement('canvas');
   specCanvas.width = 512;
   specCanvas.height = 256;

@@ -148,12 +148,6 @@ function normalizeClipTracksForTarget(clip, root) {
   return clonedClip.tracks.length > 0 ? clonedClip : null;
 }
 
-/**
- * NPC 댄스 연결:
- * 1) 내장 GLB 애니메이션이 있으면 우선 재생
- * 2) SkinnedMesh + FBX 본 매칭 성공 시 실제 FBX 모션 재생
- * 3) 정적 GLB이거나 본 매칭이 안 되면 리듬 댄스 폴백 실행
- */
 function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
   let firstMesh = null;
   let skinnedMesh = null;
@@ -176,7 +170,6 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
   let hasValidClip = false;
   let lastTime = performance.now();
 
-  // 내장 GLB 애니메이션이 있는 경우 우선 활용
   if (skinnedMesh && instance.animations?.length > 0) {
     const builtInClip = instance.animations.find((c) => c.tracks?.length > 0);
     if (builtInClip) {
@@ -191,7 +184,6 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
     }
   }
 
-  // FBX 댄스 클립 시도 (본 이름이 달라도 Hips/Spine/Arm 등 주요 본 키워드 부분 매칭 추가)
   if (!hasValidClip && skinnedMesh && targetFbx) {
     loadFbxClip(targetFbx).then((rawClip) => {
       const validClip = normalizeClipTracksForTarget(rawClip, instance);
@@ -209,19 +201,27 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
   }
 
   const prevBeforeRender = firstMesh.onBeforeRender;
-  firstMesh.onBeforeRender = function (...args) {
+  firstMesh.onBeforeRender = function (renderer, scene, camera, ...rest) {
     if (typeof prevBeforeRender === 'function') {
-      prevBeforeRender.apply(this, args);
+      prevBeforeRender.call(this, renderer, scene, camera, ...rest);
     }
     const now = performance.now();
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
-    if (dt < 0.004) return;
+    const rawDt = (now - lastTime) / 1000;
+    if (rawDt < 0.008) return;
+
+    // 카메라에서 20m 이상 떨어진 원거리 NPC는 갱신 간격을 넓혀 스키닝/행렬 부하 완화
+    if (camera) {
+      const dx = camera.position.x - instance.position.x;
+      const dz = camera.position.z - instance.position.z;
+      if (dx * dx + dz * dz > 400 && rawDt < 0.045) return;
+    }
+
+    const dt = Math.min(0.08, rawDt);
     lastTime = now;
 
     if (hasValidClip && mixer) {
       mixer.update(dt);
     } else {
-      // 정적 GLB 폴백: 리듬 바운스 + 그루브 회전 + 좌우 스웨이
       const t = now * 0.0065 + phase;
       instance.position.y = baseY + Math.abs(Math.sin(t * 1.4)) * 0.14;
       instance.rotation.z = Math.sin(t) * 0.11;
@@ -229,6 +229,80 @@ function attachNpcDance(instance, animCfg = {}, fallbackAnimFile = null) {
       instance.rotation.y = baseRotY + Math.sin(t * 0.7) * 0.35;
     }
   };
+}
+
+function applyMeshMaterialTweaks(child, file, noCastShadow) {
+  child.castShadow = !noCastShadow;
+  child.receiveShadow = true;
+  child.frustumCulled = true;
+  if (child.isSkinnedMesh && child.geometry && !child.geometry.boundingSphere) {
+    child.geometry.computeBoundingSphere();
+  }
+
+  if (/공연장마이크|마이크|악보|music|stand/i.test(file)) {
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    mats.forEach((m) => {
+      if (!m) return;
+      if (m.emissive) {
+        m.emissive.setHex(0x000000);
+        m.emissiveIntensity = 0;
+      }
+      if (typeof m.roughness === 'number') {
+        m.roughness = Math.max(m.roughness, 0.72);
+      }
+      if (typeof m.metalness === 'number') {
+        m.metalness = Math.min(m.metalness, 0.25);
+      }
+      m.needsUpdate = true;
+    });
+  }
+}
+
+function flushStaticInstances(targetGroup, staticEntries) {
+  if (!staticEntries.length) return;
+
+  const buckets = new Map();
+
+  for (const { instance, file, noCastShadow } of staticEntries) {
+    instance.updateMatrixWorld(true);
+    instance.traverse((child) => {
+      if (!child.isMesh || !child.geometry || !child.material) return;
+      applyMeshMaterialTweaks(child, file, noCastShadow);
+
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((mat, idx) => {
+        if (!mat) return;
+        const key = `${child.geometry.uuid}_${mat.uuid}_${idx}_${noCastShadow ? 1 : 0}`;
+        if (!buckets.has(key)) {
+          buckets.set(key, {
+            geometry: child.geometry,
+            material: mat,
+            noCastShadow,
+            matrices: [],
+          });
+        }
+        buckets.get(key).matrices.push(child.matrixWorld.clone());
+      });
+    });
+  }
+
+  for (const bucket of buckets.values()) {
+    const count = bucket.matrices.length;
+    const instMesh = new THREE.InstancedMesh(bucket.geometry, bucket.material, count);
+    instMesh.name = 'static-instanced-mesh';
+    instMesh.castShadow = !bucket.noCastShadow;
+    instMesh.receiveShadow = true;
+    instMesh.frustumCulled = true;
+    instMesh.userData.isCachedModel = true;
+    instMesh.userData.isInstancedBatch = true;
+
+    for (let i = 0; i < count; i++) {
+      instMesh.setMatrixAt(i, bucket.matrices[i]);
+    }
+    instMesh.instanceMatrix.needsUpdate = true;
+    instMesh.computeBoundingSphere();
+    targetGroup.add(instMesh);
+  }
 }
 
 export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress) => {
@@ -251,6 +325,8 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
     })
   );
 
+  const staticEntries = [];
+
   for (const cfg of validConfigs) {
     const baseModel = modelCache.get(cfg.file);
     if (!baseModel) continue;
@@ -259,17 +335,17 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
     baseModel.traverse((node) => {
       if (node.isSkinnedMesh) skinned = true;
     });
+
+    const isNpc = Boolean(
+      cfg.anim ||
+        cfg.animFile ||
+        /웨이터|여직원|바텐더|레이싱모델|가수|피아노|비키니|라이프가드|수영장가드|수영장직원|댄서/.test(cfg.file)
+    );
+
     const instance = skinned ? cloneSkeleton(baseModel) : baseModel.clone();
     instance.animations = baseModel.animations || [];
     instance.userData.isCachedModel = true;
-
-    if (
-      cfg.anim ||
-      cfg.animFile ||
-      /웨이터|여직원|바텐더|레이싱모델|가수|피아노|비키니|라이프가드|수영장가드|수영장직원|댄서/.test(cfg.file)
-    ) {
-      instance.userData.isNpc = true;
-    }
+    if (isNpc) instance.userData.isNpc = true;
 
     instance.rotation.y = cfg.rotY || 0;
 
@@ -301,30 +377,19 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
       instance.position.y += cfg.pos[1] - center.y;
     }
 
+    const canInstance = !skinned && !isNpc && (!instance.animations || instance.animations.length === 0);
+    if (canInstance) {
+      staticEntries.push({
+        instance,
+        file: cfg.file,
+        noCastShadow: Boolean(cfg.noCastShadow),
+      });
+      continue;
+    }
+
     instance.traverse((child) => {
       if (child.isMesh) {
-        child.castShadow = !cfg.noCastShadow;
-        child.receiveShadow = true;
-        child.frustumCulled = false;
-
-        // 공연장 마이크/악보대 메시의 과도한 광채(하얀 반사 번짐) 억제
-        if (/공연장마이크|마이크|악보|music|stand/i.test(cfg.file)) {
-          const mats = Array.isArray(child.material) ? child.material : [child.material];
-          mats.forEach((m) => {
-            if (!m) return;
-            if (m.emissive) {
-              m.emissive.setHex(0x000000);
-              m.emissiveIntensity = 0;
-            }
-            if (typeof m.roughness === 'number') {
-              m.roughness = Math.max(m.roughness, 0.72);
-            }
-            if (typeof m.metalness === 'number') {
-              m.metalness = Math.min(m.metalness, 0.25);
-            }
-            m.needsUpdate = true;
-          });
-        }
+        applyMeshMaterialTweaks(child, cfg.file, Boolean(cfg.noCastShadow));
       }
     });
 
@@ -338,4 +403,6 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
 
     targetGroup.add(instance);
   }
+
+  flushStaticInstances(targetGroup, staticEntries);
 };

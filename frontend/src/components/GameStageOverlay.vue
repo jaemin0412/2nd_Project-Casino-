@@ -58,3 +58,5 @@ async function presentSlotResult(result) {
 defineExpose({ presentSlotResult });
 </script>
 <style scoped src="./games/common/stage.css"></style>
+
+<!-- 프로젝트 화이팅  -->

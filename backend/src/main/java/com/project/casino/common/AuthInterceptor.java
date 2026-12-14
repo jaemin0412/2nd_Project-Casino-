@@ -49,11 +49,7 @@ public class AuthInterceptor implements HandlerInterceptor {
                 ? uri.substring(contextPath.length())
                 : uri;
 
-        if ("/api/games".equals(path) || "/api/rooms".equals(path) || "/api/items".equals(path)) {
-            return true;
-        }
-        // 단일 아이템 상세 조회(/api/items/{itemCode})는 공개, 인벤토리(/api/items/inventory/...)는 보호
-        if (path.startsWith("/api/items/") && !path.startsWith("/api/items/inventory/")) {
+        if ("/api/games".equals(path) || "/api/rooms".equals(path)) {
             return true;
         }
         return false;

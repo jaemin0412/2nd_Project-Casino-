@@ -13,6 +13,16 @@
     <div v-if="!isThirdPersonView" class="crosshair"></div>
   </div>
 
+  <RoomLoadingView
+    v-if="roomTransitionAd"
+    :key="roomTransitionAd.id"
+    :room-id="roomTransitionAd.roomId"
+    :label="loadingLabel"
+    :progress="loadingProgress"
+    :ready="roomTransitionAd.ready"
+    @complete="finishRoomTransitionAd"
+  />
+
   <CasinoHudOverlay
     :is-logged-in="isLoggedIn"
     :hud-profile="hudProfile"
@@ -47,11 +57,13 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ROOMS, DEFAULT_ROOM_ID } from '../three/rooms';
-import { buildRoomShell, disposeRoomGroup } from '../three/common/roomHelpers';
-import { loadRoomModels, clearRoomModelCache } from '../three/common/modelLoader';
-import { collectRoomNpcs, updateRoomNpcs } from '../three/common/npcMotion.js';
-import { collectRoomColliders, resolvePlayerCollision } from '../three/common/collision.js';
-import { createPostProcessing, enhanceRoomGraphics } from '../three/common/graphicsEnhance.js';
+import { disposeRoomGroup } from '../three/common/roomHelpers';
+import { prepareRoomScene } from '../three/common/prepareRoomScene.js';
+import RoomLoadingView from '../views/RoomLoadingView.vue';
+import { clearRoomModelCache } from '../three/common/modelLoader';
+import { updateRoomNpcs } from '../three/common/npcMotion.js';
+import { resolvePlayerCollision } from '../three/common/collision.js';
+import { createPostProcessing } from '../three/common/graphicsEnhance.js';
 import { useCasinoHud } from '../composables/useCasinoHud.js';
 import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
@@ -118,12 +130,20 @@ let currentRoom = null;
 let currentRoomGroup = null;
 let currentRoomRuntime = null;
 let roomLoadSeq = 0;
+const roomTransitionAd = ref(null);
+
+function finishRoomTransitionAd() {
+  const ad = roomTransitionAd.value;
+  if (ad?.id !== roomLoadSeq || !ad.ready) return;
+  roomTransitionAd.value = null;
+  isTransitioning.value = false;
+}
 let playerAvatar = null;
 let isThirdPerson = false;
 let roomColliders = null;
 
-const walkableMeshes = [];
-const roomNpcs = [];
+let walkableMeshes = [];
+let roomNpcs = [];
 
 const EYE_HEIGHT = 1.7;
 const GRAVITY = 38.0;
@@ -220,64 +240,60 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   const mySeq = ++roomLoadSeq;
   const keepThirdPerson = isThirdPerson; // 방 이동 전 3인칭 상태 기억
   resetMoveState();
-  seatedZone.value = null;
   nearbyZone.value = null;
   stairFadeOpacity.value = 0;
+  loadingLabel.value = nextRoom.bannerName + ' 로딩 중...';
+  loadingProgress.value = 0;
+  isTransitioning.value = useFade;
+
+  roomTransitionAd.value = useFade && fromRoomId && fromRoomId !== nextRoom.id
+    ? { id: mySeq, roomId: nextRoom.id, ready: false }
+    : null;
 
   if (useFade) {
     transitionLabel.value = nextRoom.bannerName;
-    isTransitioning.value = true;
+    if (roomTransitionAd.value) controls?.unlock();
     await wait(220);
+    if (mySeq !== roomLoadSeq) return;
   }
 
-  currentRoomRuntime?.dispose();
-  currentRoomRuntime = null;
-
-  if (currentRoomGroup) {
-    scene.remove(currentRoomGroup);
-    disposeRoomGroup(currentRoomGroup);
-    currentRoomGroup = null;
-  }
-  walkableMeshes.length = 0;
-  roomNpcs.length = 0;
-
-  const roomGroup = new THREE.Group();
-  roomGroup.name = nextRoom.id;
-
-  buildRoomShell(roomGroup, walkableMeshes, {
-    ...nextRoom.size,
-    ...(nextRoom.theme || {}),
-  });
-
-  (nextRoom.lights || []).forEach((l) => {
-    const light = new THREE.PointLight(l.color, l.intensity, l.distance || 24);
-    light.position.set(...l.pos);
-    if (l.castShadow) light.castShadow = true;
-    roomGroup.add(light);
-  });
-
-  nextRoom.buildInterior?.(roomGroup, walkableMeshes);
-
-  loadingLabel.value = `${nextRoom.bannerName} 로딩 중...`;
-  loadingProgress.value = 0;
-  await loadRoomModels(roomGroup, nextRoom.models || [], (pct) => {
-    if (mySeq === roomLoadSeq) loadingProgress.value = pct;
-  });
-
-  if (mySeq !== roomLoadSeq) {
-    disposeRoomGroup(roomGroup);
+  let prepared;
+  let runtime;
+  try {
+    prepared = await prepareRoomScene(nextRoom, renderer, (progress) => {
+      if (mySeq === roomLoadSeq) loadingProgress.value = Math.min(99, progress);
+    });
+    if (mySeq !== roomLoadSeq) {
+      disposeRoomGroup(prepared.group);
+      return;
+    }
+    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders }) || null;
+  } catch (error) {
+    if (prepared) disposeRoomGroup(prepared.group);
+    if (mySeq === roomLoadSeq) {
+      loadingProgress.value = 100;
+      roomTransitionAd.value = null;
+      isTransitioning.value = false;
+      showHudNotice('방을 불러오지 못했습니다. 다시 시도해 주세요.');
+    }
+    console.warn('Room preparation failed', error);
     return;
   }
 
-  collectRoomNpcs(roomGroup, roomNpcs);
-  roomColliders = collectRoomColliders(roomGroup, walkableMeshes, nextRoom);
-  enhanceRoomGraphics(roomGroup, renderer);
+  currentRoomRuntime?.dispose();
+  if (currentRoomGroup) {
+    scene.remove(currentRoomGroup);
+    disposeRoomGroup(currentRoomGroup);
+  }
 
-  scene.add(roomGroup);
-  currentRoomGroup = roomGroup;
+  seatedZone.value = null;
+  scene.add(prepared.group);
+  currentRoomGroup = prepared.group;
   currentRoom = nextRoom;
-  currentRoomRuntime =
-    nextRoom.createRuntime?.({ group: roomGroup, camera, colliders: roomColliders }) || null;
+  currentRoomRuntime = runtime;
+  walkableMeshes = prepared.walkable;
+  roomNpcs = prepared.npcs;
+  roomColliders = prepared.colliders;
   currentZoneBanner.value = nextRoom.bannerName;
 
   if (nextRoom.id.toLowerCase().includes('vip')) {
@@ -311,7 +327,9 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
 
   if (useFade) {
     await wait(120);
-    isTransitioning.value = false;
+    if (mySeq !== roomLoadSeq) return;
+    if (roomTransitionAd.value?.id === mySeq) roomTransitionAd.value.ready = true;
+    else isTransitioning.value = false;
   }
 };
 

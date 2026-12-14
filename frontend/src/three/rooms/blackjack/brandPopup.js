@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { addRoomGuideDisplay } from '../../common/roomGuideDisplay.js';
 import { buildBlackjackPortals } from './portals.js';
+import { addProductDisplay, addGallerySpot } from './productDisplay.js';
+import { addBoutique, startBoutiquePhotos } from './boutique.js';
 
 const products = [
   ['01_saucebag', '소스백 01 가방'],
@@ -11,6 +13,7 @@ const products = [
 ];
 
 export function createBrandPopup(group, camera) {
+  const stopPhotos = startBoutiquePhotos(group, products);
   const display = new THREE.Group();
   display.name = 'blackjack-aguccim-popup';
   display.position.set(0, 3.1, -11.55);
@@ -23,9 +26,19 @@ export function createBrandPopup(group, camera) {
     return mesh;
   }
 
-  panel(9.6, 5.7, new THREE.MeshBasicMaterial({ color: 0x171012 }), 0, 0);
+  panel(9.6, 6.0, new THREE.MeshBasicMaterial({ color: 0x171012 }), 0, 0);
   panel(8.88, 5.03, new THREE.MeshBasicMaterial({ color: 0xbe9358 }), 0.18, 0.02);
   const screenMaterial = new THREE.MeshBasicMaterial({ color: 0x161215, toneMapped: false });
+  // The display emits its own image, so the stock room lights do not brighten its pixels.
+  screenMaterial.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      #ifdef USE_MAP
+        diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(0.77));
+        diffuseColor.rgb = 1.0 - exp(-diffuseColor.rgb * 1.65);
+      #endif
+    `);
+  };
   const screen = panel(8.8, 8.8 * 9 / 16, screenMaterial, 0.18, 0.04);
 
   const label = document.createElement('canvas');
@@ -34,7 +47,11 @@ export function createBrandPopup(group, camera) {
   const ctx = label.getContext('2d');
   const labelMap = new THREE.CanvasTexture(label);
   labelMap.colorSpace = THREE.SRGBColorSpace;
-  panel(8.8, 0.55, new THREE.MeshBasicMaterial({ map: labelMap, toneMapped: false }), -2.42, 0.04);
+  panel(8.8, 0.55, new THREE.MeshBasicMaterial({ map: labelMap, toneMapped: false }), -2.62, 0.06);
+
+  for (const x of [-3, 0, 3]) {
+    addGallerySpot(display, [x, 2.73, 1.4], [x, 0.85, 0], 31, 0xffebca);
+  }
 
   const video = document.createElement('video');
   video.muted = true;
@@ -111,6 +128,7 @@ export function createBrandPopup(group, camera) {
     },
     dispose() {
       disposed = true;
+      stopPhotos();
       window.removeEventListener('pointerdown', unlockPlayback);
       video.removeEventListener('ended', next);
       video.removeEventListener('playing', showVideo);
@@ -135,13 +153,18 @@ export function buildBlackjackPopupInterior(group) {
   box([3.2, 0.018, 10.2], [0, 0.012, 5.8], cherry);
   // Low furnishings keep the route from the entrance to the table open.
   addRoomGuideDisplay(group, {
-    x: 7.8, z: 7.55, color: 0x422317, title: '블랙잭 안내',
-    lines: ['중앙 테이블에서 참가를 선택하세요.', '21에 가까울수록 유리하고 넘으면 버스트입니다.', '내 카드를 확인한 뒤 히트 또는 스탠드를 선택하세요.', '왼쪽 관전석과 정면 aGUCCIm 전시를 이용하세요.'],
+    x: 1.9, z: 10.95, color: 0x422317, title: '블랙잭 안내',
+    compact: true, staffLight: 13, staffYaw: -Math.PI / 2, speakingRange: 1.25,
+    gestures: [
+      ['👆 ↔', '검지로 메뉴 이동', '검지를 좌우로 움직여 칩이나 행동을 고르세요.'],
+      ['✋ → ✊', '손바닥을 보인 뒤 주먹', '선택한 칩이나 행동을 확정하세요.'],
+      ['🤏', '두 번째 카드 들춰보기', '카드를 집은 뒤 엄지와 검지 간격으로 천천히 펼칩니다. V로 한 번에 공개할 수 있습니다.'],
+      ['👆 ↓', '직전 칩 취소', '베팅 중 검지를 아래로 내려 직전에 놓은 칩을 취소하세요.'],
+    ],
+    lines: ['중앙 테이블에서 참가를 선택하세요.', '21에 가까울수록 유리하고 넘으면 버스트입니다.', '내 카드를 확인한 뒤 히트 또는 스탠드를 선택하세요.', '정면 aGUCCIm 전시를 둘러보세요.'],
   });
-  box([2.8, 0.22, 0.92], [-7.6, 0.46, 7.4], cherry);
-  box([2.8, 0.66, 0.16], [-7.6, 0.8, 7.86], cherry);
-  box([2.7, 0.34, 0.77], [-7.6, 0.18, 7.4], walnut);
-  box([2.7, 0.05, 0.82], [-7.6, 0.06, 7.4], brass);
+  addProductDisplay(group, products.map(([, title]) => title));
+  addBoutique(group, products.map(([, title]) => title));
   for (const side of [-1, 1]) {
     box([3.8, 4.9, 0.16], [side * 7.55, 2.45, -11.58], walnut);
     for (const level of [0.65, 1.7, 2.75, 3.8]) {

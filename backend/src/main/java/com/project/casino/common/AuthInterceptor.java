@@ -37,6 +37,15 @@ public class AuthInterceptor implements HandlerInterceptor {
             response.getWriter().write(OBJECT_MAPPER.writeValueAsString(failBody));
             return false;
         }
+        
+     // AuthInterceptor.preHandle 내부에 관리자 경로 체크 추가 예시
+        String uri = request.getRequestURI();
+        if (uri.contains("/api/admin/")) {
+            Object role = session.getAttribute(SESSION_USER_ROLE);
+            if (!"ADMIN".equals(String.valueOf(role))) {
+                throw new SecurityException("관리자 권한이 필요한 요청입니다.");
+            }
+        }
 
         request.setAttribute("loginUserId", userIdObj);
         return true;
@@ -49,11 +58,7 @@ public class AuthInterceptor implements HandlerInterceptor {
                 ? uri.substring(contextPath.length())
                 : uri;
 
-        if ("/api/games".equals(path) || "/api/rooms".equals(path) || "/api/items".equals(path)) {
-            return true;
-        }
-        // 단일 아이템 상세 조회(/api/items/{itemCode})는 공개, 인벤토리(/api/items/inventory/...)는 보호
-        if (path.startsWith("/api/items/") && !path.startsWith("/api/items/inventory/")) {
+        if ("/api/games".equals(path) || "/api/rooms".equals(path)) {
             return true;
         }
         return false;

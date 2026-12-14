@@ -6,26 +6,44 @@ import { useAuthStore } from '../stores/auth';
 const router = useRouter();
 const auth = useAuthStore();
 
-const mode = ref('login'); // 'login' | 'register'
+const mode = ref('login'); // 'login' | 'register' | 'verify'
 const email = ref('');
 const password = ref('');
 const showPassword = ref(false);
 const nickname = ref('');
+const birthDate = ref('');
 const errorMsg = ref('');
+const statusMsg = ref('');
 const loading = ref(false);
+
+function switchMode(nextMode) {
+  mode.value = nextMode;
+  errorMsg.value = '';
+  statusMsg.value = '';
+  showPassword.value = false;
+}
 
 async function handleSubmit() {
   errorMsg.value = '';
+  statusMsg.value = '';
   loading.value = true;
   try {
     if (mode.value === 'login') {
       await auth.login(email.value, password.value);
-    } else {
-      await auth.register(email.value, password.value, nickname.value);
+      router.push('/lobby');
+    } else if (mode.value === 'register') {
+      await auth.register(email.value, password.value, nickname.value, birthDate.value);
+      router.push('/lobby');
+    } else if (mode.value === 'verify') {
+      await auth.verifyAdult(email.value, password.value, birthDate.value);
+      statusMsg.value = '성인인증이 완료되었습니다. 로비로 이동합니다.';
+      router.push('/lobby');
     }
-    router.push('/lobby');
   } catch (err) {
-    errorMsg.value = err.response?.data?.message || '요청 처리 중 오류가 발생했습니다.';
+    errorMsg.value =
+      err.response?.data?.message ||
+      err.message ||
+      '요청 처리 중 오류가 발생했습니다.';
   } finally {
     loading.value = false;
   }
@@ -35,7 +53,9 @@ async function handleSubmit() {
 <template>
   <section class="login-screen">
     <form class="login-panel" @submit.prevent="handleSubmit">
-      <h1 class="login-title">{{ mode === 'login' ? 'LOGIN' : 'SIGN UP' }}</h1>
+      <h1 class="login-title">
+        {{ mode === 'login' ? 'LOGIN' : mode === 'register' ? 'SIGN UP' : 'ADULT VERIFY' }}
+      </h1>
 
       <label class="login-field">
         <span aria-hidden="true">✉</span>
@@ -79,23 +99,47 @@ async function handleSubmit() {
         />
       </label>
 
+      <label v-if="mode === 'register' || mode === 'verify'" class="login-field">
+        <span aria-hidden="true">🎂</span>
+        <input
+          v-model="birthDate"
+          type="date"
+          aria-label="생년월일"
+          placeholder="YYYY-MM-DD"
+          required
+        />
+      </label>
+
       <button type="submit" class="sign-in" :disabled="loading">
-        {{ loading ? '처리 중…' : mode === 'login' ? 'Sign in' : '가입 후 입장' }}
+        {{
+          loading
+            ? '처리 중…'
+            : mode === 'login'
+              ? 'Sign in'
+              : mode === 'register'
+                ? '가입 후 입장'
+                : '성인 인증 완료'
+        }}
       </button>
+
+      <p v-if="statusMsg" class="login-status">{{ statusMsg }}</p>
       <p v-if="errorMsg" class="login-error" role="alert">{{ errorMsg }}</p>
 
-      <div v-if="mode === 'login'" class="social-login">
-        <button type="button" disabled>Google</button>
-        <button type="button" disabled>Kakao</button>
-        <button type="button" disabled>Naver</button>
-      </div>
+      <button
+        v-if="mode !== 'verify'"
+        type="button"
+        class="verification-btn"
+        :disabled="loading"
+        @click="switchMode('verify')"
+      >
+        기존 회원 성인 인증하기 (만 19세 이상)
+      </button>
 
-      <p class="verification">성인 인증 준비 중</p>
       <button
         type="button"
         class="mode-toggle"
         :disabled="loading"
-        @click="mode = mode === 'login' ? 'register' : 'login'; errorMsg = ''; showPassword = false"
+        @click="switchMode(mode === 'login' ? 'register' : 'login')"
       >
         {{ mode === 'login' ? '회원가입' : '로그인으로 돌아가기' }}
       </button>
@@ -114,6 +158,7 @@ async function handleSubmit() {
   color: #f5ead4;
   background: #17110c url('/login-lounge.png') center / cover no-repeat;
 }
+
 .login-panel {
   box-sizing: border-box;
   display: grid;
@@ -191,26 +236,22 @@ async function handleSubmit() {
   cursor: pointer;
 }
 
-.social-login {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.social-login button {
-  padding: 10px 4px;
-  border: 1px solid #6e5535;
-  border-radius: 6px;
-  background: #17120e;
-  color: #b8a68b;
-}
-
-.verification {
-  margin: 8px 0 0;
+.verification-btn {
+  margin-top: 6px;
   padding-top: 14px;
+  border: 0;
   border-top: 1px solid #6e5535;
-  color: #d0c0a6;
+  background: transparent;
+  color: #e8c889;
+  font: inherit;
   text-align: center;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.login-status {
+  margin: 0;
+  color: #a7f3d0;
 }
 
 .login-error {
@@ -230,6 +271,7 @@ async function handleSubmit() {
 }
 
 .sign-in:disabled,
+.verification-btn:disabled,
 .mode-toggle:disabled {
   opacity: 0.6;
   cursor: not-allowed;

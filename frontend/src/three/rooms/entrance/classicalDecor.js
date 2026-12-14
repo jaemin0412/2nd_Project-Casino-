@@ -165,27 +165,26 @@ function createFireBowlPillar(x, z, stoneMat, trimMat) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
 
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.15, 0.75), stoneMat);
-  base.position.y = 0.575;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.35, 0.92), stoneMat);
+  base.position.y = 0.675;
   group.add(base);
 
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.26, 0.24, 16), trimMat);
-  bowl.position.y = 1.26;
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.32, 0.28, 16), trimMat);
+  bowl.position.y = 1.49;
   group.add(bowl);
 
-  // 발광 불꽃 코어
   const flameOuter = new THREE.Mesh(
-    new THREE.ConeGeometry(0.24, 0.46, 12),
+    new THREE.ConeGeometry(0.32, 0.62, 12),
     new THREE.MeshBasicMaterial({ color: 0xff7b29 })
   );
-  flameOuter.position.y = 1.56;
+  flameOuter.position.y = 1.92;
   group.add(flameOuter);
 
   const flameInner = new THREE.Mesh(
-    new THREE.ConeGeometry(0.14, 0.3, 10),
+    new THREE.ConeGeometry(0.18, 0.4, 10),
     new THREE.MeshBasicMaterial({ color: 0xfff3b0 })
   );
-  flameInner.position.y = 1.52;
+  flameInner.position.y = 1.86;
   group.add(flameInner);
 
   return group;
@@ -225,24 +224,24 @@ function createWelcomeDesk(x, z) {
   desk.position.set(x, 0, z);
 
   const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 1.08, 3.4),
+    new THREE.BoxGeometry(1.3, 1.22, 4.0),
     new THREE.MeshStandardMaterial({ color: 0x1a1518, roughness: 0.35, metalness: 0.25 })
   );
-  body.position.y = 0.54;
+  body.position.y = 0.61;
   desk.add(body);
 
   const top = new THREE.Mesh(
-    new THREE.BoxGeometry(1.25, 0.09, 3.55),
+    new THREE.BoxGeometry(1.48, 0.11, 4.18),
     new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.7 })
   );
-  top.position.y = 1.12;
+  top.position.y = 1.27;
   desk.add(top);
 
   const frontLed = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, 0.06, 3.2),
+    new THREE.BoxGeometry(0.06, 0.08, 3.8),
     new THREE.MeshBasicMaterial({ color: 0xffdf9e })
   );
-  frontLed.position.set(-0.56, 0.16, 0);
+  frontLed.position.set(-0.68, 0.18, 0);
   desk.add(frontLed);
 
   return desk;

@@ -1,11 +1,17 @@
 package com.project.casino.dto;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 public class UserDto {
     private Long userId;
     private String email;
+    private LocalDate birthDate;
+    private Boolean adultVerified;
+    private LocalDateTime adultVerifiedAt;
 
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
@@ -65,4 +71,13 @@ public class UserDto {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    
+    public LocalDate getBirthDate() { return birthDate; }
+    public void setBirthDate(LocalDate birthDate) { this.birthDate = birthDate; }
+
+    public Boolean getAdultVerified() { return adultVerified; }
+    public void setAdultVerified(Boolean adultVerified) { this.adultVerified = adultVerified; }
+
+    public LocalDateTime getAdultVerifiedAt() { return adultVerifiedAt; }
+    public void setAdultVerifiedAt(LocalDateTime adultVerifiedAt) { this.adultVerifiedAt = adultVerifiedAt; }
 }

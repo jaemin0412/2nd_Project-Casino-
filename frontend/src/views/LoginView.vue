@@ -35,27 +35,7 @@ async function handleSubmit() {
       await auth.register(email.value, password.value, nickname.value, birthDate.value);
       router.push('/lobby');
     } else if (mode.value === 'verify') {
-      if (typeof auth.verifyAdult === 'function') {
-        await auth.verifyAdult(email.value, password.value, birthDate.value);
-      } else {
-        const res = await fetch('/api/auth/verify-adult', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            email: email.value,
-            password: password.value,
-            birthDate: birthDate.value,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok || data.success === false) {
-          throw new Error(data.message || '성인인증에 실패했습니다.');
-        }
-        if (data.data && auth.$patch) {
-          auth.$patch({ user: data.data });
-        }
-      }
+      await auth.verifyAdult(email.value, password.value, birthDate.value);
       statusMsg.value = '성인인증이 완료되었습니다. 로비로 이동합니다.';
       router.push('/lobby');
     }
@@ -145,12 +125,6 @@ async function handleSubmit() {
       <p v-if="statusMsg" class="login-status">{{ statusMsg }}</p>
       <p v-if="errorMsg" class="login-error" role="alert">{{ errorMsg }}</p>
 
-      <div v-if="mode === 'login'" class="social-login">
-        <button type="button" disabled>Google</button>
-        <button type="button" disabled>Kakao</button>
-        <button type="button" disabled>Naver</button>
-      </div>
-
       <button
         v-if="mode !== 'verify'"
         type="button"
@@ -184,6 +158,7 @@ async function handleSubmit() {
   color: #f5ead4;
   background: #17110c url('/login-lounge.png') center / cover no-repeat;
 }
+
 .login-panel {
   box-sizing: border-box;
   display: grid;
@@ -259,20 +234,6 @@ async function handleSubmit() {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-}
-
-.social-login {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.social-login button {
-  padding: 10px 4px;
-  border: 1px solid #6e5535;
-  border-radius: 6px;
-  background: #17120e;
-  color: #b8a68b;
 }
 
 .verification-btn {

@@ -45,6 +45,18 @@ export function buildLobbyInterior(group, walkableMeshes) {
   // === 정면 3개 포탈 문 (바카라 · 룰렛 · 포커) ===
   buildLobbyPortals(group);
   buildFounderPortrait(group);
+  buildFounderPortrait(group, {
+  x: 6.05,
+  image: '/images/founder/byounggyu-portrait.png',
+  title: 'DEVELOPER',
+  name: 'lobby-developer-portrait',
+});
+  buildFounderPortrait(group, {
+    x: 8.65,
+    image: '/images/founder/developer-portrait-2.png',
+    title: 'DEVELOPER',
+    name: 'lobby-developer-portrait-2',
+  });
 
   // === 좌측 벽 (슬롯) · 우측 벽 (블랙잭) ===
 

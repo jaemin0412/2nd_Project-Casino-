@@ -1,13 +1,21 @@
 <template>
 <div  class="roulette-mat-wrap">
-        <div class="roulette-mat" @contextmenu.prevent="resetBet">
+        <RouletteHandPointer
+  :board="board"
+  :playing="playing"
+  @hover-number="handHoveredNumber = $event"
+  @drop-chip="placeHandChip"
+/>
+<div ref="board" class="roulette-mat" @contextmenu.prevent="resetBet">
           <!-- 0번 (좌측 3행 세로) -->
           <button
             type="button"
             class="mat-cell zero"
+            data-roulette-number="0"
             :class="{
               selected: selectedOption === 'NUM_0',
               winning: winningRouletteNumber === 0,
+              'hand-hover': handHoveredNumber === 0,
             }"
             @click="placeRouletteChip('NUM_0')"
           >
@@ -29,11 +37,13 @@
             :key="num"
             type="button"
             class="mat-cell number"
+            :data-roulette-number="num"
             :class="{
               red: RED_NUMBERS.has(num),
               black: !RED_NUMBERS.has(num),
               selected: selectedOption === `NUM_${num}`,
               winning: winningRouletteNumber === num,
+              'hand-hover': handHoveredNumber === num,
             }"
             @click="placeRouletteChip(`NUM_${num}`)"
           >
@@ -94,8 +104,13 @@
       </div>
 </template>
 <script setup>
+import { ref } from 'vue';
+import RouletteHandPointer from './RouletteHandPointer.vue';
+
+const board = ref(null);
+const handHoveredNumber = ref(null);
 // The session owns these refs; destructuring keeps the same live refs.
-const props = defineProps({ state: Object });
+const props = defineProps({ state: Object, playing: Boolean });
 const {
   betAmount,
   activeChip,
@@ -110,5 +125,14 @@ const {
   placeRouletteChip,
   resetBet,
 } = props.state;
+function placeHandChip({ number, amount }) {
+  placeRouletteChip(`NUM_${number}`, amount);
+}
 </script>
 <style scoped src="../common/tableHud.css"></style>
+<style scoped>
+.roulette-mat .mat-cell.hand-hover {
+  outline: 2px solid #9df7ff;
+  outline-offset: -3px;
+}
+</style>

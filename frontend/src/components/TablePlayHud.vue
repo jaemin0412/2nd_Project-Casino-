@@ -66,7 +66,11 @@
       <BaccaratBetting v-if="gameCode === 'BACCARAT'" :state="state" />
 
       <!-- 룰렛 직접 칩 배치 테이블 판 -->
-      <RouletteBetting v-if="gameCode === 'ROULETTE'" :state="state" />
+      <RouletteBetting
+  v-if="gameCode === 'ROULETTE'"
+  :state="state"
+  :playing="playing"
+/>
 
       <!-- 하단 칩 랙 -->
       <div class="chip-rack-area">
@@ -76,6 +80,7 @@
             :key="chip.value"
             type="button"
             class="casino-chip"
+            :data-roulette-chip="gameCode === 'ROULETTE' ? chip.value : null" 
             :class="{ active: (gameCode === 'ROULETTE' ? activeChip : betAmount) === chip.value }"
             :style="{ backgroundColor: chip.color, color: chip.text }"
             @click="selectChip(chip.value)"

@@ -98,27 +98,6 @@ export const vipLoungeFurnitureModels = {
   christmasTree3: { file: 'christmastree.glb', pos: [-14.7, 0, 10.5], rotY: 0.8, targetHeight: 2.65, snapBottomY: 0 },
   christmasTree4: { file: 'christmastree.glb', pos: [-14.7, 0, 13.0], rotY: 1.2, targetHeight: 2.65, snapBottomY: 0 },
 
-  // 8. 트리 앞 향수 진열대(3개), 문 앞 쥬얼리 디스플레이(2개), 수영장 문 앞 가죽 디스플레이(2개)
-  // furniture.js — 대형 진열대(향수 3개, 쥬얼리 2개, 레더 2개) 설정 예시
-  perfumeDisplay1: {
-    file: 'perfumestand.glb',pos: [0, 0, 8.5],rotY: 0,targetHeight: 3.0,snapBottomY: 0 },
-
-  // 중앙 진입 통로(x: 0) 비우고 z: 8.5 라인 좌·우 대칭 진열대 배치
-  leatherDisplay1: {
-    file: 'leatherdisplay.glb',
-    pos: [-3.4, 0, 8.5],
-    rotY: Math.PI / 6,
-    targetHeight: 3.0,
-    snapBottomY: 0,
-  },
-  perfumeDisplay1: {
-    file: 'perfumestand.glb',
-    pos: [3.4, 0, 8.5],
-    rotY: -Math.PI / 6,
-    targetHeight: 3.0,
-    snapBottomY: 0,
-  },
-
   jewelryDisplay1: {
     file: 'jewelrydisplay.glb',
     pos: [-4.6, 0, 16.4],

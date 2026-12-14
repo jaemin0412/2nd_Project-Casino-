@@ -31,14 +31,17 @@ const winningRouletteNumber = computed(() => {
   return num !== undefined && num !== null ? Number(num) : null;
 });
 
-function placeRouletteChip(opt) {
+function placeRouletteChip(opt, amount = activeChip.value) {
   if (props.playing) return;
+
+  activeChip.value = amount;
   sound.chipClick();
+
   if (selectedOption.value === opt) {
-    betAmount.value = Math.min(100000, Number(betAmount.value) + activeChip.value);
+    betAmount.value = Math.min(100000, Number(betAmount.value) + amount);
   } else {
     selectedOption.value = opt;
-    betAmount.value = activeChip.value;
+    betAmount.value = amount;
   }
 }
 return {RED_NUMBERS,ROULETTE_GRID_NUMBERS,DOZEN_BETS,OUTSIDE_BETS,winningRouletteNumber,placeRouletteChip};

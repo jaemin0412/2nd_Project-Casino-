@@ -4,40 +4,11 @@
     <div class="stage-content" :class="{ 'is-roulette': gameCode === 'ROULETTE' }">
       <!-- 1. 룰렛 상단 회전 휠 무대 -->
       <div  class="roulette-stage">
-        <div class="wheel-frame">
-          <div class="wheel-pointer">▼</div>
-          <svg
-            class="roulette-svg"
-            viewBox="0 0 320 320"
-            :style="{ transform: `rotate(${wheelRotation}deg)` }"
-          >
-            <circle cx="160" cy="160" r="154" fill="#2b1b12" stroke="#d4af37" stroke-width="4" />
-            <g v-for="sector in rouletteSectors" :key="sector.num">
-              <path :d="sector.path" :fill="sector.fill" stroke="#d4af37" stroke-width="0.8" />
-              <text
-                :x="sector.tx"
-                :y="sector.ty"
-                :transform="`rotate(${sector.angle}, ${sector.tx}, ${sector.ty})`"
-                fill="#ffffff"
-                font-size="8.5"
-                font-weight="700"
-                text-anchor="middle"
-                dominant-baseline="middle"
-              >
-                {{ sector.num }}
-              </text>
-            </g>
-            <circle cx="160" cy="160" r="88" fill="#171216" stroke="#d4af37" stroke-width="3" />
-            <circle cx="160" cy="160" r="24" fill="url(#goldHub)" stroke="#f8e3a1" stroke-width="2" />
-            <defs>
-              <radialGradient id="goldHub" cx="40%" cy="35%" r="65%">
-                <stop offset="0%" stop-color="#fff3b0" />
-                <stop offset="100%" stop-color="#9e761d" />
-              </radialGradient>
-            </defs>
-          </svg>
-        </div>
-
+       
+      <RouletteTablePreview
+  :playing="playing"
+  :winning-number="lastResult?.parsed?.winningNumber ?? null"
+  :sectors="rouletteSectors"/>
         <div class="roulette-info-panel">
           <div class="roulette-status-card">
             <span class="status-tag">{{ playing ? 'SPINNING...' : 'WINNING NUMBER' }}</span>
@@ -81,7 +52,8 @@
 
 </template>
 <script setup>
-const props = defineProps({ gameCode: String, playing: Boolean, lastResult: Object, recentRounds: Array, stageState: Object });
-const { rouletteSectors, wheelRotation, rouletteBadgeTone, recentHistory } = props.stageState;
+import RouletteTablePreview from './RouletteTablePreview.vue';
+const props = defineProps({ gameCode: String,  playing: Boolean,  lastResult: Object,  recentRounds: Array,  stageState: Object,});
+const { rouletteSectors, rouletteBadgeTone, recentHistory } = props.stageState;
 </script>
 <style scoped src="../common/stage.css"></style>

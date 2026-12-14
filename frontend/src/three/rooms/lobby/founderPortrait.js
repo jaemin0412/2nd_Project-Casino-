@@ -1,10 +1,15 @@
 import * as T from 'three';
 
 /** Left of ENTRANCE when viewed from inside the lobby. No room layout changes. */
-export function buildFounderPortrait(group) {
+export function buildFounderPortrait(group, {
+  x = 3.45,
+  image = '/images/founder/founder-portrait.png',
+  title = 'FOUNDER',
+  name = 'lobby-founder-portrait',
+} = {}) {
   const root = new T.Group();
-  root.name = 'lobby-founder-portrait';
-  root.position.set(3.45, 2.25, 12.7);
+  root.name = name;
+  root.position.set(x, 2.25, 12.7);
   root.rotation.y = Math.PI;
   const gold = new T.MeshStandardMaterial({ color: 0xe7b94f, metalness: 0.92, roughness: 0.16 });
   const bright = new T.MeshStandardMaterial({
@@ -39,7 +44,7 @@ export function buildFounderPortrait(group) {
       jewel.rotation.z = Math.PI / 4;
       root.add(jewel);
     }
-  const texture = new T.TextureLoader().load('/images/founder/founder-portrait.png', () => {
+  const texture = new T.TextureLoader().load(image, () => {
     root.userData.photoLoaded = true;
   });
   texture.colorSpace = T.SRGBColorSpace;
@@ -67,7 +72,7 @@ export function buildFounderPortrait(group) {
   c.textAlign = 'center';
   c.fillStyle = '#301b09';
   c.font = 'bold 68px Georgia';
-  c.fillText('FOUNDER', 384, 86);
+  c.fillText(title, 384, 86);
   c.font = '23px Georgia';
   c.fillText('A U R E U M   G R A N D   C A S I N O', 384, 134);
   const labelTexture = new T.CanvasTexture(canvas);

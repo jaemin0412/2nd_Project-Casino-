@@ -569,15 +569,14 @@ const handleResize = () => {
   renderer.setSize(width, height);
   postFx?.resize(width, height);
 };
-
-onMounted(() => {
-
-  const onSwitchRoomEvent = (e) => {
+const onSwitchRoomEvent = (e) => {
   const targetRoomId = e?.detail?.roomId;
   if (targetRoomId) {
     goToRoom(targetRoomId);
   }
-  };
+};
+
+onMounted(() => {
   refreshHud();
   window.addEventListener('casino:hud-sync', onExternalHudSync);
   window.addEventListener('casino:switch-room', onSwitchRoomEvent);

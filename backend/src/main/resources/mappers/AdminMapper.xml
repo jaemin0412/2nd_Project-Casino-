@@ -51,10 +51,10 @@
                COALESCE(SUM(b.payout_amount), 0) AS total_payout,
                COALESCE(SUM(b.bet_amount - b.payout_amount), 0) AS house_net_profit
         FROM games g
-        LEFT JOIN game_rounds gr ON g.game_id = gr.game_id
+        LEFT JOIN game_rounds gr ON g.game_code = gr.game_code
         LEFT JOIN bets b ON gr.round_id = b.round_id
-        GROUP BY g.game_id, g.game_code, g.game_name
-        ORDER BY g.game_id ASC
+        GROUP BY g.game_code, g.game_name
+        ORDER BY g.game_code ASC
     </select>
 
     <select id="findDailySales" resultType="map">
@@ -117,9 +117,9 @@
     </update>
 
     <select id="findRoomsOverview" resultType="map">
-        SELECT r.room_id, r.room_name AS room_title, r.status, r.max_seats, g.game_name
+        SELECT r.room_id, r.room_name AS room_title, r.status, r.max_players AS max_seats, g.game_name
         FROM rooms r
-        LEFT JOIN games g ON r.game_id = g.game_id
+        LEFT JOIN games g ON r.game_code = g.game_code
         ORDER BY r.room_id DESC
     </select>
 
@@ -128,10 +128,10 @@
     </update>
 
     <select id="findGamesOverview" resultType="map">
-    SELECT game_id, game_code, game_name, is_active, default_min_bet, default_max_bet, max_seats
-    FROM games
-    ORDER BY game_id ASC
-	</select>
+        SELECT game_code, game_name, is_active, default_min_bet, default_max_bet, max_seats
+        FROM games
+        ORDER BY game_code ASC
+    </select>
 
     <update id="updateGameConfig">
         UPDATE games

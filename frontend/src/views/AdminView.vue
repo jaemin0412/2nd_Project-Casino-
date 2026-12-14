@@ -5,17 +5,46 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import api from '../api';
+import { lobbyRoom } from '../three/rooms/lobby/room.js';
+import { entranceRoom } from '../three/rooms/entrance/room.js';
+import { vipLoungeRoom } from '../three/rooms/vipLounge/room.js';
+import { vipPoolRoom } from '../three/rooms/vipPool/room.js';
+import { slotRoom } from '../three/rooms/slot/room.js';
+import { baccaratRoom } from '../three/rooms/baccarat/room.js';
+import { blackjackRoom } from '../three/rooms/blackjack/room.js';
+import { pokerRoom } from '../three/rooms/poker/room.js';
+import { rouletteRoom } from '../three/rooms/roulette/room.js';
+import { buildRoomShell, disposeRoomGroup } from '../three/common/roomHelpers';
+import { loadRoomModels } from '../three/common/modelLoader';
 
-const activeTab = ref('layout'); // 'layout' | 'users' | 'sales' | 'logs' | 'inquiries' | 'ops'
+const ADMIN_ROOMS = {
+  lobby: lobbyRoom,
+  entrance: entranceRoom,
+  vipLounge: vipLoungeRoom,
+  vipPool: vipPoolRoom,
+  slot: slotRoom,
+  baccarat: baccaratRoom,
+  blackjack: blackjackRoom,
+  poker: pokerRoom,
+  roulette: rouletteRoom,
+};
+
+const activeTab = ref('layout');
 const statusBanner = ref('');
 const errorBanner = ref('');
 
-// 3D 2층 천장뷰 상태
 const canvasHost = ref(null);
-const floorFilter = ref('ALL'); // 'ALL' | '1' | '2'
+const floorFilter = ref('ALL');
 const hideCeiling = ref(true);
 const snapToGrid = ref(true);
-const zones = ref([]);
+const DEFAULT_ZONES = [
+  { zone_id: 1, zone_code: 'F1_MAIN_HALL', zone_name: '1F 메인 홀', floor_level: 1, focus_x: 0, focus_y: 0, focus_z: 0, camera_distance: 18 },
+  { zone_id: 2, zone_code: 'F1_SLOT_ALLEY', zone_name: '1F 슬롯 존', floor_level: 1, focus_x: -7, focus_y: 0, focus_z: 4, camera_distance: 12 },
+  { zone_id: 3, zone_code: 'F1_EXCHANGE', zone_name: '1F 환전/라운지', floor_level: 1, focus_x: 7, focus_y: 0, focus_z: -4, camera_distance: 12 },
+  { zone_id: 4, zone_code: 'F2_VIP_LOUNGE', zone_name: '2F VIP 라운지', floor_level: 2, focus_x: 0, focus_y: 5, focus_z: 0, camera_distance: 14 },
+  { zone_id: 5, zone_code: 'F2_POKER_ROOM', zone_name: '2F 프라이빗 포커룸', floor_level: 2, focus_x: 6, focus_y: 5, focus_z: 4, camera_distance: 11 },
+];
+const zones = ref([...DEFAULT_ZONES]);
 const placements = ref([]);
 const selectedPlacementId = ref(null);
 const selectedZoneId = ref(null);
@@ -23,7 +52,6 @@ const newGlbUrl = ref('/models/casino/table_baccarat.glb');
 const newObjectName = ref('새 테이블');
 const newObjectType = ref('TABLE');
 
-// 운영 데이터 상태
 const users = ref([]);
 const userKeyword = ref('');
 const chipAdjustMap = ref({});
@@ -37,10 +65,8 @@ const replyDrafts = ref({});
 const ops = ref({ rooms: [], games: [], vipTiers: [], notice: {} });
 const noticeForm = ref({ title: '', message: '', level: 'INFO' });
 
-// Three.js 인스턴스
 let scene, camera, renderer, orbit, transformControl, raycaster, pointer;
-let buildingRoot, objectsGroup, floor1Group, floor2Group, ceilingMeshes = [];
-const meshToPlacementId = new Map();
+let buildingRoot, roomContainerGroup, objectsGroup, floor1Group, floor2Group, ceilingMeshes = [];
 const placementIdToMesh = new Map();
 let animFrameId = null;
 
@@ -58,25 +84,110 @@ function notify(msg, isError = false) {
   }
 }
 
+async function buildCasinoSpace(roomKey = 'lobby') {
+  if (!scene || !roomContainerGroup) return;
+
+  while (roomContainerGroup.children.length > 0) {
+    const child = roomContainerGroup.children[0];
+    roomContainerGroup.remove(child);
+    disposeRoomGroup(child);
+  }
+  ceilingMeshes = [];
+
+  const roomDef = ADMIN_ROOMS[roomKey] || lobbyRoom;
+  if (!roomDef) return;
+
+  const walkableMeshes = [];
+  const roomGroup = new THREE.Group();
+  roomGroup.name = roomDef.id || roomKey;
+
+  buildRoomShell(roomGroup, walkableMeshes, {
+    ...(roomDef.size || { width: 26, height: 8.2, depth: 26 }),
+    ...(roomDef.theme || {}),
+  });
+
+  (roomDef.lights || []).forEach((l) => {
+    const light = new THREE.PointLight(l.color, l.intensity ?? 40, l.distance || 24);
+    if (Array.isArray(l.pos)) light.position.set(...l.pos);
+    roomGroup.add(light);
+  });
+
+  roomDef.buildInterior?.(roomGroup, walkableMeshes);
+
+  if (Array.isArray(roomDef.models) && roomDef.models.length > 0) {
+    await loadRoomModels(roomGroup, roomDef.models, () => {});
+  }
+
+  roomGroup.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+      const n = (child.name || '').toLowerCase();
+      if (n.includes('ceiling') || n.includes('roof')) {
+        ceilingMeshes.push(child);
+        child.visible = !hideCeiling.value;
+      }
+    }
+  });
+
+  roomContainerGroup.add(roomGroup);
+}
+
 async function loadAllData() {
-  try {
-    const [layoutRes, usersRes, salesRes, logsRes, txRes, inqRes, opsRes] = await Promise.all([
-      api.get('/admin/layout'),
-      api.get('/admin/users'),
-      api.get('/admin/sales/summary'),
-      api.get('/admin/logs'),
-      api.get('/admin/chip-transactions'),
-      api.get('/admin/inquiries'),
-      api.get('/admin/operations/overview'),
-    ]);
-    zones.value = layoutRes.data.data?.zones || [];
-    placements.value = layoutRes.data.data?.placements || [];
-    users.value = usersRes.data.data || [];
-    sales.value = salesRes.data.data || { totals: {}, byGame: [], daily: [] };
-    auditLogs.value = logsRes.data.data || [];
-    chipTxs.value = txRes.data.data || [];
-    inquiries.value = inqRes.data.data || [];
-    ops.value = opsRes.data.data || { rooms: [], games: [], vipTiers: [], notice: {} };
+  const results = await Promise.allSettled([
+    api.get('/admin/layout'),
+    api.get('/admin/users'),
+    api.get('/admin/sales/summary'),
+    api.get('/admin/logs'),
+    api.get('/admin/chip-transactions'),
+    api.get('/admin/inquiries'),
+    api.get('/admin/operations/overview'),
+  ]);
+
+  const [layoutRes, usersRes, salesRes, logsRes, txRes, inqRes, opsRes] = results;
+  const failedMessages = [];
+
+  if (layoutRes.status === 'fulfilled') {
+    const apiZones = layoutRes.value.data?.data?.zones;
+    zones.value = Array.isArray(apiZones) && apiZones.length > 0 ? apiZones : [...DEFAULT_ZONES];
+    placements.value = layoutRes.value.data?.data?.placements || [];
+  } else {
+    zones.value = [...DEFAULT_ZONES];
+    failedMessages.push(`배치 조회: ${layoutRes.reason?.response?.data?.message || layoutRes.reason?.message || '오류'}`);
+  }
+
+  if (usersRes.status === 'fulfilled') {
+    users.value = usersRes.value.data?.data || [];
+  } else {
+    failedMessages.push(`회원 조회: ${usersRes.reason?.response?.data?.message || usersRes.reason?.message || '오류'}`);
+  }
+
+  if (salesRes.status === 'fulfilled') {
+    sales.value = salesRes.value.data?.data || { totals: {}, byGame: [], daily: [] };
+  } else {
+    failedMessages.push(`매출 조회: ${salesRes.reason?.response?.data?.message || salesRes.reason?.message || '오류'}`);
+  }
+
+  if (logsRes.status === 'fulfilled') {
+    auditLogs.value = logsRes.value.data?.data || [];
+  } else {
+    failedMessages.push(`로그 조회: ${logsRes.reason?.response?.data?.message || logsRes.reason?.message || '오류'}`);
+  }
+
+  if (txRes.status === 'fulfilled') {
+    chipTxs.value = txRes.value.data?.data || [];
+  } else {
+    failedMessages.push(`거래 조회: ${txRes.reason?.response?.data?.message || txRes.reason?.message || '오류'}`);
+  }
+
+  if (inqRes.status === 'fulfilled') {
+    inquiries.value = inqRes.value.data?.data || [];
+  } else {
+    failedMessages.push(`문의 조회: ${inqRes.reason?.response?.data?.message || inqRes.reason?.message || '오류'}`);
+  }
+
+  if (opsRes.status === 'fulfilled') {
+    ops.value = opsRes.value.data?.data || { rooms: [], games: [], vipTiers: [], notice: {} };
     if (ops.value.notice) {
       noticeForm.value = {
         title: ops.value.notice.title || '',
@@ -84,19 +195,30 @@ async function loadAllData() {
         level: ops.value.notice.level || 'INFO',
       };
     }
-    rebuildPlacementMeshes();
-  } catch (e) {
-    notify(e.response?.data?.message || '관리자 데이터를 불러오지 못했습니다.', true);
+  } else {
+    failedMessages.push(`운영 조회: ${opsRes.reason?.response?.data?.message || opsRes.reason?.message || '오류'}`);
   }
+
+  if (failedMessages.length > 0) {
+    notify(failedMessages.join(' / '), true);
+  }
+
+  rebuildPlacementMeshes();
 }
 
-function initThree() {
+async function initThree() {
   if (!canvasHost.value) return;
-  const width = canvasHost.value.clientWidth || 900;
-  const height = canvasHost.value.clientHeight || 560;
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  if (renderer) {
+    renderer.domElement?.removeEventListener('pointerdown', onCanvasClick);
+    renderer.dispose();
+  }
+
+  const width = canvasHost.value.clientWidth || 860;
+  const height = canvasHost.value.clientHeight || 520;
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color('#14110f');
+  scene.background = new THREE.Color(0x14100d);
 
   camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 300);
   camera.position.set(22, 22, 22);
@@ -104,6 +226,9 @@ function initThree() {
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;
+  renderer.domElement.style.display = 'block';
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
   canvasHost.value.innerHTML = '';
   canvasHost.value.appendChild(renderer.domElement);
 
@@ -111,40 +236,23 @@ function initThree() {
   orbit.enableDamping = true;
   orbit.target.set(0, 2, 0);
 
-  const hemiLight = new THREE.HemisphereLight(0xfff5e4, 0x2d241c, 1.1);
-  scene.add(hemiLight);
+  scene.add(new THREE.HemisphereLight(0xfff5e4, 0x2d241c, 1.1));
 
   const dirLight = new THREE.DirectionalLight(0xffe7bd, 1.4);
   dirLight.position.set(18, 30, 14);
   dirLight.castShadow = true;
   scene.add(dirLight);
 
-  const grid = new THREE.GridHelper(40, 40, 0x8f6f3e, 0x2c241d);
-  scene.add(grid);
+  scene.add(new THREE.GridHelper(40, 40, 0x8f6f3e, 0x2c241d));
 
   floor1Group = new THREE.Group();
   floor2Group = new THREE.Group();
+  roomContainerGroup = new THREE.Group();
   objectsGroup = new THREE.Group();
-  scene.add(floor1Group, floor2Group, objectsGroup);
+  scene.add(floor1Group, floor2Group, roomContainerGroup, objectsGroup);
 
-  // 2층 구조 베이스(1F 바닥, 2F 슬래브) — 건축 GLB가 있다면 해당 모델로 교체 가능
-  const f1Floor = new THREE.Mesh(
-    new THREE.BoxGeometry(28, 0.3, 22),
-    new THREE.MeshStandardMaterial({ color: 0x2a221b })
-  );
-  f1Floor.position.set(0, -0.15, 0);
-  f1Floor.receiveShadow = true;
-  floor1Group.add(f1Floor);
+  await buildCasinoSpace('lobby');
 
-  const f2Floor = new THREE.Mesh(
-    new THREE.BoxGeometry(28, 0.3, 22),
-    new THREE.MeshStandardMaterial({ color: 0x362b21, transparent: true, opacity: 0.92 })
-  );
-  f2Floor.position.set(0, 5, 0);
-  f2Floor.receiveShadow = true;
-  floor2Group.add(f2Floor);
-
-  // 2층 건물 외곽 GLB 로딩 (존재할 경우 로드 + 천장 메쉬 자동 식별)
   const loader = new GLTFLoader();
   loader.load(
     '/models/casino/building_2f.glb',
@@ -165,33 +273,33 @@ function initThree() {
       scene.add(buildingRoot);
     },
     undefined,
-    () => {
-      // 기본 바닥/층 가이드만으로도 에디터 동작 가능
-    }
+    () => {}
   );
 
   transformControl = new TransformControls(camera, renderer.domElement);
-  transformControl.setSpace('world');
-  transformControl.addEventListener('dragging-changed', (event) => {
-    orbit.enabled = !event.value;
-  });
-  transformControl.addEventListener('objectChange', () => {
-    const obj = transformControl.object;
-    if (!obj) return;
-    const pid = obj.userData.placementId;
-    const target = placements.value.find((p) => p.placement_id === pid);
-    if (!target) return;
-    if (snapToGrid.value) {
-      obj.position.x = Math.round(obj.position.x * 2) / 2;
-      obj.position.z = Math.round(obj.position.z * 2) / 2;
-      obj.rotation.y = Math.round(obj.rotation.y / (Math.PI / 12)) * (Math.PI / 12);
-    }
-    target.pos_x = Number(obj.position.x.toFixed(3));
-    target.pos_y = Number(obj.position.y.toFixed(3));
-    target.pos_z = Number(obj.position.z.toFixed(3));
-    target.rot_y = Number(((obj.rotation.y * 180) / Math.PI).toFixed(1));
-  });
-  scene.add(transformControl);
+  if (transformControl instanceof THREE.Object3D) {
+    transformControl.setSpace('world');
+    transformControl.addEventListener('dragging-changed', (event) => {
+      orbit.enabled = !event.value;
+    });
+    transformControl.addEventListener('objectChange', () => {
+      const obj = transformControl.object;
+      if (!obj) return;
+      const pid = obj.userData.placementId;
+      const target = placements.value.find((p) => p.placement_id === pid);
+      if (!target) return;
+      if (snapToGrid.value) {
+        obj.position.x = Math.round(obj.position.x * 2) / 2;
+        obj.position.z = Math.round(obj.position.z * 2) / 2;
+        obj.rotation.y = Math.round(obj.rotation.y / (Math.PI / 12)) * (Math.PI / 12);
+      }
+      target.pos_x = Number(obj.position.x.toFixed(3));
+      target.pos_y = Number(obj.position.y.toFixed(3));
+      target.pos_z = Number(obj.position.z.toFixed(3));
+      target.rot_y = Number(((obj.rotation.y * 180) / Math.PI).toFixed(1));
+    });
+    scene.add(transformControl);
+  }
 
   raycaster = new THREE.Raycaster();
   pointer = new THREE.Vector2();
@@ -203,6 +311,38 @@ function initThree() {
     renderer.render(scene, camera);
   };
   animate();
+}
+
+async function focusZone(zone) {
+  selectedZoneId.value = zone.zone_id;
+  floorFilter.value = String(zone.floor_level || 1);
+
+  const code = String(zone.zone_code || '').toUpperCase();
+  if (code.includes('VIP') && Number(zone.floor_level) === 2) {
+    await buildCasinoSpace('vipLounge');
+  } else if (code.includes('POOL')) {
+    await buildCasinoSpace('vipPool');
+  } else if (code.includes('SLOT')) {
+    await buildCasinoSpace('slot');
+  } else if (code.includes('POKER')) {
+    await buildCasinoSpace('poker');
+  } else if (code.includes('ENTRANCE')) {
+    await buildCasinoSpace('entrance');
+  } else {
+    await buildCasinoSpace('lobby');
+  }
+
+  applyFloorAndCeiling();
+  if (!camera || !orbit) return;
+
+  const tx = Number(zone.focus_x || 0);
+  const ty = Number(zone.focus_y || 0);
+  const tz = Number(zone.focus_z || 0);
+  const dist = Number(zone.camera_distance || 12);
+
+  orbit.target.set(tx, ty, tz);
+  camera.position.set(tx + dist * 0.55, ty + dist * 0.75, tz + dist * 0.55);
+  orbit.update();
 }
 
 function onCanvasClick(event) {
@@ -227,7 +367,7 @@ function onCanvasClick(event) {
 function selectPlacement(placementId) {
   selectedPlacementId.value = placementId;
   const mesh = placementIdToMesh.get(placementId);
-  if (mesh && transformControl) {
+  if (mesh instanceof THREE.Object3D && transformControl && typeof transformControl.attach === 'function') {
     transformControl.setMode('translate');
     transformControl.attach(mesh);
   }
@@ -238,9 +378,10 @@ function rebuildPlacementMeshes() {
   while (objectsGroup.children.length > 0) {
     objectsGroup.remove(objectsGroup.children[0]);
   }
-  meshToPlacementId.clear();
   placementIdToMesh.clear();
-  if (transformControl) transformControl.detach();
+  if (transformControl && typeof transformControl.detach === 'function') {
+    transformControl.detach();
+  }
 
   const loader = new GLTFLoader();
   placements.value.forEach((p) => {
@@ -272,7 +413,7 @@ function rebuildPlacementMeshes() {
           objectsGroup.remove(placeholder);
           objectsGroup.add(model);
           placementIdToMesh.set(p.placement_id, model);
-          if (selectedPlacementId.value === p.placement_id && transformControl) {
+          if (selectedPlacementId.value === p.placement_id && transformControl && typeof transformControl.attach === 'function') {
             transformControl.attach(model);
           }
         },
@@ -292,21 +433,6 @@ function applyFloorAndCeiling() {
   rebuildPlacementMeshes();
 }
 
-// 구역 클릭 시 해당 방/구역 확대 포커스
-function focusZone(zone) {
-  selectedZoneId.value = zone.zone_id;
-  floorFilter.value = String(zone.floor_level || 1);
-  applyFloorAndCeiling();
-  if (!camera || !orbit) return;
-  const tx = Number(zone.focus_x || 0);
-  const ty = Number(zone.focus_y || 0);
-  const tz = Number(zone.focus_z || 0);
-  const dist = Number(zone.camera_distance || 12);
-  orbit.target.set(tx, ty, tz);
-  camera.position.set(tx + dist * 0.7, ty + dist * 0.85, tz + dist * 0.7);
-  orbit.update();
-}
-
 function resetFullView() {
   selectedZoneId.value = null;
   floorFilter.value = 'ALL';
@@ -321,7 +447,7 @@ function resetFullView() {
 async function addPlacement() {
   const targetZone = zones.value.find((z) => z.zone_id === selectedZoneId.value) || zones.value[0];
   if (!targetZone) return;
-  const payload = {
+  await api.post('/admin/layout/placements', {
     zoneId: targetZone.zone_id,
     roomId: null,
     objectName: newObjectName.value,
@@ -336,8 +462,7 @@ async function addPlacement() {
     scaleX: 1,
     scaleY: 1,
     scaleZ: 1,
-  };
-  await api.post('/admin/layout/placements', payload);
+  });
   await loadAllData();
   notify('3D 오브젝트가 추가되었습니다.');
 }
@@ -401,7 +526,7 @@ async function changeRoomStatus(room, status) {
 }
 
 async function saveGameConfig(game) {
-  await api.patch(`/admin/games/${game.game_id}/config`, {
+  await api.patch(`/admin/games/${game.game_code}/config`, {
     isActive: game.is_active ? 1 : 0,
     defaultMinBet: game.default_min_bet,
     defaultMaxBet: game.default_max_bet,
@@ -427,12 +552,11 @@ async function filterChipTxs() {
 }
 
 onMounted(async () => {
-  await loadAllData();
   if (activeTab.value === 'layout') {
     await nextTick();
     initThree();
-    rebuildPlacementMeshes();
   }
+  await loadAllData();
 });
 
 async function switchTab(tab) {
@@ -446,7 +570,10 @@ async function switchTab(tab) {
 
 onBeforeUnmount(() => {
   if (animFrameId) cancelAnimationFrame(animFrameId);
-  if (renderer) renderer.dispose();
+  if (renderer) {
+    renderer.domElement?.removeEventListener('pointerdown', onCanvasClick);
+    renderer.dispose();
+  }
 });
 </script>
 
@@ -467,7 +594,6 @@ onBeforeUnmount(() => {
     <p v-if="statusBanner" class="banner ok">{{ statusBanner }}</p>
     <p v-if="errorBanner" class="banner err">{{ errorBanner }}</p>
 
-    <!-- 1. 2층 천장뷰 3D 배치 에디터 -->
     <div v-if="activeTab === 'layout'" class="layout-grid">
       <div class="viewer-col">
         <div class="toolbar">
@@ -527,7 +653,6 @@ onBeforeUnmount(() => {
       </aside>
     </div>
 
-    <!-- 2. 회원 관리 -->
     <div v-if="activeTab === 'users'" class="panel">
       <input v-model="userKeyword" placeholder="이메일/닉네임 검색" />
       <table>
@@ -551,7 +676,6 @@ onBeforeUnmount(() => {
       </table>
     </div>
 
-    <!-- 3. 매출 관리 -->
     <div v-if="activeTab === 'sales'" class="panel">
       <div class="kpi-row">
         <div>총 베팅: <strong>{{ sales.totals?.total_bet ?? 0 }}</strong></div>
@@ -571,7 +695,6 @@ onBeforeUnmount(() => {
       </table>
     </div>
 
-    <!-- 4. 로그 & 이상 거래 -->
     <div v-if="activeTab === 'logs'" class="panel">
       <h3>관리자 감사 로그</h3>
       <table>
@@ -612,7 +735,6 @@ onBeforeUnmount(() => {
       </table>
     </div>
 
-    <!-- 5. 문의 관리 -->
     <div v-if="activeTab === 'inquiries'" class="panel">
       <div v-for="inq in inquiries" :key="inq.inquiry_id" class="inq-card">
         <div><strong>[{{ inq.status }}] {{ inq.title }}</strong> ({{ inq.user_nickname }})</div>
@@ -622,7 +744,6 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 6. 방 · 게임 · 공지 · VIP 기준 -->
     <div v-if="activeTab === 'ops'" class="panel">
       <h3>공지 설정</h3>
       <div class="toolbar">
@@ -649,7 +770,7 @@ onBeforeUnmount(() => {
       <table>
         <thead><tr><th>게임</th><th>활성</th><th>최소 베팅</th><th>최대 베팅</th><th>저장</th></tr></thead>
         <tbody>
-          <tr v-for="g in ops.games" :key="g.game_id">
+          <tr v-for="g in ops.games" :key="g.game_code">
             <td>{{ g.game_name }}</td>
             <td><input type="checkbox" :checked="!!g.is_active" @change="g.is_active = $event.target.checked ? 1 : 0" /></td>
             <td><input type="number" v-model.number="g.default_min_bet" /></td>
@@ -682,9 +803,9 @@ onBeforeUnmount(() => {
 .admin-tabs button, button { padding: 8px 12px; border: 1px solid #7d5f35; border-radius: 6px; background: #221a14; color: #f5ead4; cursor: pointer; }
 .admin-tabs button.active, button.primary, button.selected { background: linear-gradient(145deg, #f3cf8b, #a16b32); color: #24170c; font-weight: 700; }
 button.danger { background: #5a1f1b; border-color: #a44139; }
-.layout-grid { display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
+.layout-grid { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: start; }
 .toolbar, .zone-chips, .kpi-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
-.canvas-box { height: 540px; border: 1px solid #6e5535; border-radius: 10px; overflow: hidden; }
+.canvas-box { width: 100%; height: 520px; border: 1px solid #6e5535; border-radius: 10px; overflow: hidden; background: #14100d; }
 .inspector-col, .panel { padding: 14px; background: #1c1611; border: 1px solid #6e5535; border-radius: 10px; }
 .prop-form { display: grid; gap: 8px; }
 table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; }

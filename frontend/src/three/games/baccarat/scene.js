@@ -164,7 +164,7 @@ export class BaccaratGame {
     this.betSignature=signature;this.placed.visible=false;this.betState=state||{};
     this.sources.forEach(c=>{c.material[0].emissive.setHex(!locked&&c.userData.unit===this.unit?0x20200a:0);});if(locked)this.cancelChip();else if(this.cameraEnabled){this.syncCommandPointer();this.publishCommand();}
   }
-  cancelChip(){this.carrying=false;this.chip.visible=false;this.commandStage='CHIP';this.gesture.reset();if(this.cameraEnabled)this.syncCommandPointer();this.publishCommand();}
+  cancelChip({ preserveGesture = false } = {}){this.carrying=false;this.chip.visible=false;this.commandStage='CHIP';if(!preserveGesture){this.gesture.reset();this.heldPlacement=null;}if(this.cameraEnabled)this.syncCommandPointer();this.publishCommand();}
   sourceAt(){return this.sources.find(c=>Math.hypot(this.pointer.x-c.position.x,this.pointer.z-c.position.z)<.135);}
   grabChip(){const source=this.sourceAt();if(!source)return;this.carriedUnit=source.userData.unit;this.carrying=true;this.labelChip(this.chip,this.carriedUnit);this.chip.visible=true;}
   setInputBlocked(blocked){this.inputBlocked=blocked;this.cancelChip();}
@@ -204,9 +204,20 @@ export class BaccaratGame {
       const delta=command==='left'?-1:1;
       if(this.commandStage==='CHIP'){this.chipIndex=clamp(this.chipIndex+delta,0,this.sources.length-1);this.onSelectChip?.(CHIP_DENOMS[this.chipIndex].value);}
       else this.zoneIndex=clamp(this.zoneIndex+delta,0,this.betZones.length-1);
+    }else if(command==='repeat'){
+      if(this.heldPlacement)this.onBet?.(this.heldPlacement);
     }else if(command==='grip'){
+      this.heldPlacement=null;
       if(this.commandStage==='CHIP'){this.syncCommandPointer();this.grabChip();if(this.carrying)this.commandStage='ZONE';}
-      else this.dropChip();
+      else {
+        const zone=this.targetZone();
+        if(this.carrying&&zone){
+          this.heldPlacement={option:zone.option,amount:this.carriedUnit};
+          this.onBet?.(this.heldPlacement);
+          this.cancelChip({preserveGesture:true});
+          this.status(zone.option+' 구역에 칩을 놓았습니다. 주먹을 유지하면 반복합니다.');
+        }else this.dropChip();
+      }
     }else if(command==='cancel'){this.cancelChip();this.status('들고 있던 칩을 취소했습니다. 칩을 다시 선택하세요.');}
     else return false;
     this.syncCommandPointer();this.publishCommand();return true;
@@ -219,6 +230,7 @@ export class BaccaratGame {
     const g=this.gesture.update({points:data.points,confidence:data.confidence,aspect:data.aspect,now});
     if(g.present){this.seen=now;this.hadHand=true;}
     if(g.lost&&this.hadHand){this.hadHand=false;this.cancelChip();}
+    if(g.pose!=='fist')this.heldPlacement=null;
     if(g.command)this.runCommand(g.command);
     this.publishCommand({pose:g.pose||'none',returnToCenter:!!g.returnToCenter,present:!!g.present});
   }

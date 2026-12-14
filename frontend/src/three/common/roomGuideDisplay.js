@@ -1,14 +1,38 @@
 import * as THREE from 'three';
 import { loadRoomModels } from './modelLoader.js';
 
-export function addRoomGuideDisplay(group, { x, z, color, title, lines }) {
+export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact = false, staffLight = 0, staffYaw = 0, speakingRange = 2.1, gestures = [] }) {
   const desk = new THREE.Mesh(
-    new THREE.BoxGeometry(1.55, 0.91, 0.65),
+    new THREE.BoxGeometry(compact ? 0.85 : 1.55, 0.91, compact ? 0.43 : 0.65),
     new THREE.MeshStandardMaterial({ color, roughness: 0.5 }),
   );
   desk.position.set(x, 0.455, z);
-  group.userData.roomGuidePosition = { x, z, title, lines };
+  group.userData.roomGuidePosition = { x, z, title, lines, compact, staffLight, staffYaw, speakingRange, gestures };
   group.add(desk);
+  if (compact) {
+    desk.rotation.y = staffYaw;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.055, 0.5), new THREE.MeshStandardMaterial({ color: 0xb39362 }));
+    top.position.set(x, 0.925, z);
+    top.rotation.y = staffYaw;
+    group.add(top);
+    const ornament = new THREE.Group();
+    ornament.position.set(x, 0.48, z);
+    ornament.rotation.y = staffYaw;
+    const brass = new THREE.MeshStandardMaterial({ color: 0xe0b76d, metalness: 0.55, roughness: 0.28 });
+    const geometry = new THREE.BoxGeometry(0.065, 0.065, 0.022);
+    const medallion = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.014, 8, 32), brass);
+    medallion.position.z = 0.231;
+    ornament.add(medallion);
+    for (const [px, py, scale] of [[0, 0, 2], [-0.25, 0, 1], [0.25, 0, 1], [0, 0.21, 0.8], [0, -0.21, 0.8]]) {
+      const diamond = new THREE.Mesh(geometry, brass);
+      diamond.position.set(px, py, 0.235);
+      diamond.rotation.z = Math.PI / 4;
+      diamond.scale.setScalar(scale);
+      ornament.add(diamond);
+    }
+    group.add(ornament);
+    return;
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = 768;
@@ -43,12 +67,20 @@ export function withRoomGuide(createRuntime) {
     if (!guide) return runtime;
 
     const npcGroup = new THREE.Group();
-    const speakingRange = 2.1;
+    if (guide.staffLight) {
+      const light = new THREE.PointLight(0xffe0be, guide.staffLight, 3.4, 2);
+      light.position.set(guide.x - 0.45, 2.1, guide.z + 0.7);
+      group.add(light);
+    }
+    const speakingRange = guide.speakingRange;
     let dead = false;
     let seated = false;
     loadRoomModels(npcGroup, [{
       file: 'reception/yuna.glb',
-      pos: [guide.x, 0, guide.z - 0.7],
+      pos: guide.compact
+        ? [guide.x - Math.sin(guide.staffYaw) * 0.7, 0, guide.z - Math.cos(guide.staffYaw) * 0.7]
+        : [guide.x, 0, guide.z - 0.7],
+      rotY: guide.staffYaw,
       targetHeight: 1.67,
       snapBottomY: 0,
     }]).then(() => {
@@ -74,7 +106,31 @@ export function withRoomGuide(createRuntime) {
     close.type = 'button';
     close.textContent = '닫기';
     close.addEventListener('click', () => dialog.close());
-    dialog.append(title, instructions, close);
+    dialog.setAttribute('aria-label', guide.title);
+    dialog.append(title, instructions);
+    if (guide.gestures.length) {
+      const heading = document.createElement('h3');
+      heading.textContent = '손으로 조작하기';
+      dialog.append(heading);
+      dialog.style.maxHeight = '80vh';
+      dialog.style.overflowY = 'auto';
+      dialog.style.width = 'min(620px, 85vw)';
+      for (const [icon, name, detail] of guide.gestures) {
+        const row = document.createElement('p');
+        row.style.cssText = 'display:grid;grid-template-columns:6rem 1fr;gap:.65rem;align-items:center;border-top:1px solid #6b5440;padding:.55rem 0;margin:0';
+        const picture = document.createElement('span');
+        picture.setAttribute('aria-hidden', 'true');
+        picture.style.cssText = 'font-size:1.3rem;text-align:center';
+        picture.textContent = icon;
+        const description = document.createElement('span');
+        const label = document.createElement('strong');
+        label.textContent = name;
+        description.append(label, document.createElement('br'), detail);
+        row.append(picture, description);
+        dialog.append(row);
+      }
+    }
+    dialog.append(close);
     document.body.append(prompt, dialog);
 
     function inRange() {
@@ -84,14 +140,18 @@ export function withRoomGuide(createRuntime) {
       if (!inRange() || dialog.open || document.querySelector('dialog[open]')) return;
       if (document.pointerLockElement) document.exitPointerLock();
       dialog.showModal();
+      return true;
     }
     function talk(event) {
       if (event.code !== 'KeyE' || event.repeat || !inRange()) return;
       if (event.target?.closest?.('input,textarea,select,[contenteditable]')) return;
-      openGuide();
+      if (openGuide()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
     }
     prompt.addEventListener('click', openGuide);
-    window.addEventListener('keydown', talk);
+    window.addEventListener('keydown', talk, true);
     return {
       ...runtime,
       update(dt, context) {
@@ -101,7 +161,7 @@ export function withRoomGuide(createRuntime) {
       },
       dispose() {
         dead = true;
-        window.removeEventListener('keydown', talk);
+        window.removeEventListener('keydown', talk, true);
         prompt.remove();
         dialog.remove();
         runtime?.dispose();

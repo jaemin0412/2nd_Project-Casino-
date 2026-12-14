@@ -44,9 +44,9 @@ export function buildLobbyInterior(group, walkableMeshes) {
 
   // === 정면 3개 포탈 문 (바카라 · 룰렛 · 포커) ===
   buildLobbyPortals(group);
-  buildFounderPortrait(group);
+  buildFounderPortrait(group, { x: 6.05, y: 2.37 });
   buildFounderPortrait(group, {
-  x: 6.05,
+  x: 3.45,
   image: '/images/founder/byounggyu-portrait.png',
   title: 'DEVELOPER',
   name: 'lobby-developer-portrait',

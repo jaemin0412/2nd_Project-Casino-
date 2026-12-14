@@ -1,7 +1,6 @@
 import { baccaratTableModels } from './table.js';
 import { baccaratDealerModels } from './dealer.js';
 import { baccaratChairModels, baccaratFurnitureModels } from './furniture.js';
-import { baccaratStaffModels } from './staff.js';
 import { baccaratLightingModels } from './lighting.js';
 
 export const baccaratModels = [
@@ -10,7 +9,6 @@ export const baccaratModels = [
   baccaratDealerModels.dealer1,
   ...baccaratChairModels,
   baccaratFurnitureModels.item5,
-  baccaratStaffModels.staff1,
   baccaratFurnitureModels.item6,
   baccaratLightingModels.fixture1,
 ];

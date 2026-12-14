@@ -49,6 +49,7 @@ export const blackjackRoom = {
   ],
   models: blackjackModels.filter(({ file }) => !file.startsWith('blackjack/') && file !== '벤치의자.glb' && file !== '노트든 서있는 여직원.glb'),
   buildInterior: buildBlackjackPopupInterior,
+  seats: blackjackSeats.filter(({ id }) => id !== 'bj-bench'),
   interactables: blackjackInteractables.filter(({ id }) => id !== 'bj-reception'),
   createRuntime: withRoomGuide(({ group, camera }) => createBrandPopup(group, camera)),
 };

@@ -701,7 +701,64 @@ onMounted(() => {
       // 2. 가구·기둥·NPC 충돌 해소 + 충돌 효과(반동 & 쿨다운 알림)
       const beforeColX = playerEyePos.x;
       const beforeColZ = playerEyePos.z;
+      const pushBoxXZ = (pos, minX, maxX, minZ, maxZ, radius) => {
+      const eMinX = minX - radius;
+      const eMaxX = maxX + radius;
+      const eMinZ = minZ - radius;
+      const eMaxZ = maxZ + radius;
+      if (pos.x > eMinX && pos.x < eMaxX && pos.z > eMinZ && pos.z < eMaxZ) {
+        const dLeft = pos.x - eMinX;
+        const dRight = eMaxX - pos.x;
+        const dTop = pos.z - eMinZ;
+        const dBottom = eMaxZ - pos.z;
+        const m = Math.min(dLeft, dRight, dTop, dBottom);
+        if (m === dLeft) pos.x = eMinX;
+        else if (m === dRight) pos.x = eMaxX;
+        else if (m === dTop) pos.z = eMinZ;
+        else pos.z = eMaxZ;
+      }
+    };
+
+    const pushCircleXZ = (pos, cx, cz, obsR, radius) => {
+      const minD = obsR + radius;
+      const dx = pos.x - cx;
+      const dz = pos.z - cz;
+      const d = Math.hypot(dx, dz);
+      if (d < minD) {
+        const ang = d > 0.0001 ? Math.atan2(dz, dx) : 0;
+        pos.x = cx + Math.cos(ang) * minD;
+        pos.z = cz + Math.sin(ang) * minD;
+      }
+    };
+
+    const clampEntranceObstacles = (pos, radius = 0.45) => {
+      // 레드카펫 벨벳 차단봉 (x = ±2.5, z: -9.5 ~ 9.5)
+      pushBoxXZ(pos, -2.62, -2.38, -9.5, 9.5, radius);
+      pushBoxXZ(pos, 2.38, 2.62, -9.5, 9.5, radius);
+
+      // 발렛 슈퍼카 2대 ([-5.5, 7.6], [5.5, 7.6])
+      pushBoxXZ(pos, -7.1, -3.9, 5.1, 10.1, radius);
+      pushBoxXZ(pos, 3.9, 7.1, 5.1, 10.1, radius);
+
+      // 우측 웰컴 데스크 ([5.4, -1.5])
+      pushBoxXZ(pos, 4.65, 6.15, -3.6, 0.6, radius);
+
+      // 화로 기둥 6기 (x = ±3.2, z = 10.5, 2.5, -5.5)
+      [10.5, 2.5, -5.5].forEach((z) => {
+        pushCircleXZ(pos, -3.2, z, 0.58, radius);
+        pushCircleXZ(pos, 3.2, z, 0.58, radius);
+      });
+
+      // 통로 열주 기둥 (좌측 z = -3.0 제외)
+      [-9.0, -3.0, 3.0, 9.0].forEach((z) => {
+        if (z !== -3.0) pushCircleXZ(pos, -7.25, z, 0.6, radius);
+        pushCircleXZ(pos, 7.25, z, 0.6, radius);
+      });
+    };
       resolvePlayerCollision(playerEyePos, roomColliders);
+      if (currentRoom.id === 'entrance-room') {
+        clampEntranceObstacles(playerEyePos, 0.45);
+      }
       const colDelta = Math.hypot(playerEyePos.x - beforeColX, playerEyePos.z - beforeColZ);
       if (colDelta > 0.035 && !isThirdPerson) {
         camera.position.y += Math.min(0.08, colDelta * 0.45);
@@ -846,6 +903,7 @@ onMounted(() => {
       }
     }
     nearbyZone.value = closest;
+    
 
     if (currentRoom?.stairPortals?.length && !isTransitioning.value && !seatedZone.value) {
       let maxFade = 0;

@@ -320,9 +320,11 @@ export function buildEntranceClassicalDecor(group, size = { width: 16, height: 7
     decor.add(banner);
   });
 
-  // 4. 좌·우 통로 열주 기둥
+  // 4. 좌·우 통로 열주 기둥 (좌측 포토월 앞 z = -3.0 기둥 제외)
   [-9.0, -3.0, 3.0, 9.0].forEach((z) => {
-    decor.add(createClassicalColumn(-halfW + 0.75, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
+    if (z !== -3.0) {
+      decor.add(createClassicalColumn(-halfW + 0.75, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
+    }
     decor.add(createClassicalColumn(halfW - 0.75, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
   });
 

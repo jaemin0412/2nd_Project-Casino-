@@ -37,6 +37,15 @@ public class AuthInterceptor implements HandlerInterceptor {
             response.getWriter().write(OBJECT_MAPPER.writeValueAsString(failBody));
             return false;
         }
+        
+     // AuthInterceptor.preHandle 내부에 관리자 경로 체크 추가 예시
+        String uri = request.getRequestURI();
+        if (uri.contains("/api/admin/")) {
+            Object role = session.getAttribute(SESSION_USER_ROLE);
+            if (!"ADMIN".equals(String.valueOf(role))) {
+                throw new SecurityException("관리자 권한이 필요한 요청입니다.");
+            }
+        }
 
         request.setAttribute("loginUserId", userIdObj);
         return true;

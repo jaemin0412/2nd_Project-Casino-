@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.project.casino.mapper.AdminMapper">
+
+    <select id="findAdminUsers" resultType="map">
+        SELECT user_id, email, nickname, role, status, chip_balance,
+               total_wagered, total_profit, vip_tier_level, adult_verified, last_login_at
+        FROM users
+        WHERE 1=1
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND (email LIKE CONCAT('%', #{keyword}, '%') OR nickname LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY user_id DESC
+    </select>
+
+    <update id="updateUserStatus">
+        UPDATE users SET status = #{status} WHERE user_id = #{userId}
+    </update>
+
+    <update id="addUserChips">
+        UPDATE users SET chip_balance = chip_balance + #{amount} WHERE user_id = #{userId}
+    </update>
+
+    <insert id="insertChipTransaction">
+        INSERT INTO chip_transactions (user_id, tx_type, amount, memo)
+        VALUES (#{userId}, #{txType}, #{amount}, #{memo})
+    </insert>
+
+    <insert id="insertAuditLog">
+        INSERT INTO admin_audit_logs (admin_id, action_type, target_type, target_id, detail, ip_address)
+        VALUES (#{adminId}, #{actionType}, #{targetType}, #{targetId}, #{detail}, #{ipAddress})
+    </insert>
+
+    <select id="findSalesTotals" resultType="map">
+        SELECT COALESCE(SUM(bet_amount), 0) AS total_bet,
+               COALESCE(SUM(payout_amount), 0) AS total_payout,
+               COALESCE(SUM(bet_amount - payout_amount), 0) AS house_net_profit,
+               COUNT(*) AS bet_count
+        FROM bets
+    </select>
+
+    <select id="findSalesByGame" resultType="map">
+        SELECT g.game_code, g.game_name,
+               COALESCE(SUM(b.bet_amount), 0) AS total_bet,
+               COALESCE(SUM(b.payout_amount), 0) AS total_payout,
+               COALESCE(SUM(b.bet_amount - b.payout_amount), 0) AS house_net_profit
+        FROM games g
+        LEFT JOIN game_rounds gr ON g.game_id = gr.game_id
+        LEFT JOIN bets b ON gr.round_id = b.round_id
+        GROUP BY g.game_id, g.game_code, g.game_name
+        ORDER BY g.game_id ASC
+    </select>
+
+    <select id="findDailySales" resultType="map">
+        SELECT DATE(created_at) AS sales_date,
+               COALESCE(SUM(bet_amount), 0) AS total_bet,
+               COALESCE(SUM(payout_amount), 0) AS total_payout,
+               COALESCE(SUM(bet_amount - payout_amount), 0) AS house_net_profit
+        FROM bets
+        GROUP BY DATE(created_at)
+        ORDER BY sales_date DESC
+        LIMIT 14
+    </select>
+
+    <select id="findAuditLogs" resultType="map">
+        SELECT l.log_id, l.admin_id, u.nickname AS admin_nickname,
+               l.action_type, l.target_type, l.target_id, l.detail, l.ip_address, l.created_at
+        FROM admin_audit_logs l
+        LEFT JOIN users u ON l.admin_id = u.user_id
+        WHERE 1=1
+        <if test="actionType != null and actionType != ''">
+            AND l.action_type = #{actionType}
+        </if>
+        ORDER BY l.log_id DESC
+        LIMIT 200
+    </select>
+
+    <select id="findChipTransactions" resultType="map">
+        SELECT t.*, u.email, u.nickname
+        FROM chip_transactions t
+        LEFT JOIN users u ON t.user_id = u.user_id
+        WHERE 1=1
+        <if test="txType != null and txType != ''">
+            AND t.tx_type = #{txType}
+        </if>
+        <if test="minAmount != null">
+            AND ABS(t.amount) &gt;= #{minAmount}
+        </if>
+        ORDER BY t.tx_id DESC
+        LIMIT 200
+    </select>
+
+    <select id="findInquiries" resultType="map">
+        SELECT i.*, u.nickname AS user_nickname, u.email AS user_email
+        FROM inquiries i
+        LEFT JOIN users u ON i.user_id = u.user_id
+        WHERE 1=1
+        <if test="status != null and status != ''">
+            AND i.status = #{status}
+        </if>
+        ORDER BY i.inquiry_id DESC
+    </select>
+
+    <update id="updateInquiryReply">
+        UPDATE inquiries
+        SET admin_id = #{adminId},
+            admin_reply = #{adminReply},
+            status = #{status},
+            replied_at = NOW()
+        WHERE inquiry_id = #{inquiryId}
+    </update>
+
+    <select id="findRoomsOverview" resultType="map">
+        SELECT r.room_id, r.room_name AS room_title, r.status, r.max_seats, g.game_name
+        FROM rooms r
+        LEFT JOIN games g ON r.game_id = g.game_id
+        ORDER BY r.room_id DESC
+    </select>
+
+    <update id="updateRoomStatus">
+        UPDATE rooms SET status = #{status} WHERE room_id = #{roomId}
+    </update>
+
+    <select id="findGamesOverview" resultType="map">
+    SELECT game_id, game_code, game_name, is_active, default_min_bet, default_max_bet, max_seats
+    FROM games
+    ORDER BY game_id ASC
+	</select>
+
+    <update id="updateGameConfig">
+        UPDATE games
+        SET is_active = #{isActive},
+            default_min_bet = #{defaultMinBet},
+            default_max_bet = #{defaultMaxBet}
+        WHERE game_id = #{gameId}
+    </update>
+
+    <select id="findVipTiersOverview" resultType="map">
+        SELECT tier_level, tier_code, tier_name, min_wagered, daily_bonus_chips, bet_limit_multiplier, badge_color
+        FROM vip_tiers
+        ORDER BY tier_level ASC
+    </select>
+
+    <select id="findActiveNotice" resultType="map">
+        SELECT notice_id, title, message, level, is_active, updated_at
+        FROM system_notices
+        WHERE is_active = 1
+        ORDER BY notice_id DESC
+        LIMIT 1
+    </select>
+
+    <update id="deactivateAllNotices">
+        UPDATE system_notices SET is_active = 0
+    </update>
+
+    <insert id="insertNotice">
+        INSERT INTO system_notices (title, message, level, is_active, updated_by)
+        VALUES (#{title}, #{message}, #{level}, 1, #{updatedBy})
+    </insert>
+
+    <select id="findZones" resultType="map">
+        SELECT zone_id, zone_code, zone_name, floor_level, focus_x, focus_y, focus_z, camera_distance, is_active
+        FROM casino_zones
+        WHERE is_active = 1
+        ORDER BY floor_level ASC, zone_id ASC
+    </select>
+
+    <select id="findPlacements" resultType="map">
+        SELECT p.*, z.zone_name, z.floor_level, r.room_name AS room_title
+        FROM scene_placements p
+        LEFT JOIN casino_zones z ON p.zone_id = z.zone_id
+        LEFT JOIN rooms r ON p.room_id = r.room_id
+        ORDER BY p.placement_id ASC
+    </select>
+
+    <insert id="insertPlacement" useGeneratedKeys="true" keyProperty="placementId">
+        INSERT INTO scene_placements
+            (zone_id, room_id, object_name, object_type, glb_url,
+             pos_x, pos_y, pos_z, rot_x, rot_y, rot_z, scale_x, scale_y, scale_z, updated_by)
+        VALUES
+            (#{zoneId}, #{roomId}, #{objectName}, #{objectType}, #{glbUrl},
+             #{posX}, #{posY}, #{posZ}, #{rotX}, #{rotY}, #{rotZ}, #{scaleX}, #{scaleY}, #{scaleZ}, #{updatedBy})
+    </insert>
+
+    <update id="updatePlacementTransform">
+        UPDATE scene_placements
+        SET zone_id = #{zoneId},
+            room_id = #{roomId},
+            pos_x = #{posX},
+            pos_y = #{posY},
+            pos_z = #{posZ},
+            rot_x = #{rotX},
+            rot_y = #{rotY},
+            rot_z = #{rotZ},
+            scale_x = #{scaleX},
+            scale_y = #{scaleY},
+            scale_z = #{scaleZ},
+            updated_by = #{updatedBy}
+        WHERE placement_id = #{placementId}
+    </update>
+
+    <delete id="deletePlacement">
+        DELETE FROM scene_placements WHERE placement_id = #{placementId}
+    </delete>
+
+</mapper>

@@ -1,4 +1,6 @@
 import { POKER_INPUT } from './pokerTuning.js';
+import { followIndex, indexTravel } from '../../common/tracking/indexNavigation.js';
+
 /** Low-travel commands. Handedness score is not tracking confidence. */
 export class PokerMenuGesture {
   constructor(options = {}) {
@@ -14,6 +16,7 @@ export class PokerMenuGesture {
       anchor: null,
       filtered: null,
       fired: false,
+      palmUntil: 0,
       nextRepeat: 0,
       lastSeen: 0,
       context: null,
@@ -44,17 +47,21 @@ export class PokerMenuGesture {
     ) {
       if (now - this.lastSeen > cfg.trackingGraceMs) {
         this.suppressed = true;
+        this.palmUntil = 0;
         this.anchor = this.filtered = null;
+        this.candidate = this.pose = 'none';
       }
       return {};
     }
+    const sampleDelta = (now - (this.lastSeen || now - 50)) / 1000;
     this.lastSeen = now;
     const d = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
     const ext = [5, 9, 13, 17].map(
       (i) => d(points[i + 3], points[0]) > d(points[i + 1], points[0]) * cfg.fingerExtension,
     );
     const closed = ext.filter((v) => !v).length;
-    const candidate = closed >= 3 && !ext[0] ? 'fist' : ext[0] ? 'index' : 'open';
+    const candidate = closed >= 3 && !ext[0] ? 'fist'
+      : ext.every(Boolean) ? 'palm' : ext[0] ? 'index' : 'neutral';
     if (candidate !== this.candidate) {
       this.candidate = candidate;
       this.candidateSince = now;
@@ -64,23 +71,24 @@ export class PokerMenuGesture {
       this.since = now;
       this.fired = false;
       this.nextRepeat = now + 2000;
-      this.anchor = this.filtered = null;
+      if (candidate !== 'index') this.anchor = this.filtered = null;
       this.navLatched = false;
       this.quietSince = 0;
     }
     if (this.pose !== 'fist' && candidate !== 'fist') this.suppressed = false;
-    if (this.pose === 'index' && candidate === 'index') {
+    if (this.pose === 'palm' && candidate === 'palm' && now - this.since >= 110) {
+      this.palmUntil = now + 950;
+    }
+    if (candidate === 'index') {
+      if (this.pose === 'index') this.palmUntil = 0;
       const p = points[8];
       const previousX = this.filtered?.x;
-      if (!this.filtered) this.filtered = { x: p.x, y: p.y };
-      else {
-        this.filtered.x += (p.x - this.filtered.x) * cfg.smoothing;
-        this.filtered.y += (p.y - this.filtered.y) * cfg.smoothing;
-      }
+      this.filtered = followIndex(this.filtered, p, sampleDelta);
       if (!this.anchor) {
         this.anchor = { ...this.filtered };
         return { pose: this.pose };
       }
+      if (this.pose !== 'index') return { pose: this.pose };
       if (this.navLatched) {
         if (Math.abs(this.filtered.x - (previousX ?? this.filtered.x)) < cfg.quietMotion) {
           this.quietSince ||= now;
@@ -99,8 +107,8 @@ export class PokerMenuGesture {
       const dx = this.filtered.x - this.anchor.x,
         dy = this.filtered.y - this.anchor.y;
       const palm = d(points[5], points[17]),
-        threshold = Math.max(cfg.minMove, Math.min(cfg.maxMove, palm * cfg.palmMoveRatio));
-      if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 1.1) {
+        threshold = indexTravel(palm);
+      if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 0.92) {
         this.anchor = { ...this.filtered };
         this.navLatched = true;
         this.quietSince = 0;
@@ -119,8 +127,9 @@ export class PokerMenuGesture {
       !this.suppressed &&
       now >= this.blockedUntil
     ) {
-      if (!this.fired && now - this.since >= cfg.fistHoldMs) {
+      if (!this.fired && this.palmUntil >= now && now - this.since >= cfg.fistHoldMs) {
         this.fired = true;
+        this.palmUntil = 0;
         this.blockedUntil = now + cfg.selectCooldownMs;
         return { select: true, pose: this.pose };
       }

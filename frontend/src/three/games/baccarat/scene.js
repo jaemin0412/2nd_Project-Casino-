@@ -12,7 +12,8 @@ import { buildGameTable } from './table.js';
 import { createParticipantMarkers } from './participants.js';
 import { createBaccaratCard, disposeCard, bendCard } from '../../rooms/baccarat/cards.js';
 import { RightRig } from './rightHandRig.js';
-import { CommandGesture,HAND_LOSS_GRACE_MS } from './commandGesture.js';
+import { IndexCommands } from './indexCommands.js';
+import { HAND_LOSS_GRACE_MS } from './commandGesture.js';
 import { buildBaccaratSalon } from './salon.js';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
 
@@ -22,7 +23,7 @@ const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 export class BaccaratGame {
   constructor(host,{onStatus,onProgress,onBet,onCommandState,onSelectChip,onHeadState}) {
     Object.assign(this,{host,onStatus,onProgress,onBet,onCommandState,onSelectChip,onHeadState});
-    this.dead=false; this.cards=[]; this.gesture=new CommandGesture();this.commandStage='CHIP';this.chipIndex=1;this.zoneIndex=0;this.visualPointer=new T.Vector3(-.16,0,.10);this.locked=true;this.carrying=false;this.unit=500; this.pointer={x:-.16,z:.1};
+    this.dead=false; this.cards=[]; this.gesture=new IndexCommands();this.commandStage='CHIP';this.chipIndex=1;this.zoneIndex=0;this.visualPointer=new T.Vector3(-.16,0,.10);this.locked=true;this.carrying=false;this.unit=500; this.pointer={x:-.16,z:.1};
     this.headLook=new HeadLook();this.inputBlocked=false;
     this.abortController=new AbortController(); this.scene=new T.Scene();
     this.scene.background=new T.Color(0x0b0b10); this.scene.fog=new T.Fog(0x0b0b10,8,18);
@@ -85,7 +86,7 @@ export class BaccaratGame {
     if(this.dead)throw Error('입장이 취소되었습니다.');
     this.onProgress(85);await this.renderer.compileAsync(this.scene,this.camera);
     if(this.dead)throw Error('입장이 취소되었습니다.');
-    this.ready=true;this.onProgress(100);this.publishCommand();this.status('손을 펴 좌우로 선택하고 주먹으로 칩을 집으세요.');
+    this.ready=true;this.onProgress(100);this.publishCommand();this.status('검지를 좌우로 움직여 선택하고 주먹으로 칩을 집으세요.');
     return this;
   }
 

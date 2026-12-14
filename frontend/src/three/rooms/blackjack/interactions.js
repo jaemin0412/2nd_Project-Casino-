@@ -4,10 +4,10 @@ export const blackjackInteractables = [
   {
     id: 'bj-reception',
     type: 'reception',
-    name: '어벤져스 안내 데스크',
+    name: 'aGUCCIm · 블랙잭 안내 데스크',
     pos: [7.8, 0, 8],
     radius: 1.8,
     message:
-      '🛎️ 히어로 홀: 레드카펫을 따라 중앙 블랙잭 테이블로 이동하세요. 왼쪽은 헐크, 오른쪽은 토르, 천장에서는 비행과 마법 시연을 감상할 수 있습니다.',
+      '테이블에서 참가를 선택하세요. 21에 가깝게 만들되 넘으면 패배합니다. 내 카드를 들춘 뒤 HIT 또는 STAND를 고르세요. 왼쪽 벤치에서는 착석 없이 공간을 관람할 수 있습니다.',
   },
 ];

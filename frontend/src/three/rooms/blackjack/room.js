@@ -4,8 +4,10 @@ import { blackjackSeats } from './seats.js';
 import { blackjackInteractables } from './interactions.js';
 import { buildBlackjackInterior } from './interior.js';
 import { createBlackjackRuntime } from './runtime.js';
+import { withRoomGuide } from '../../common/roomGuideDisplay.js';
+import { createBrandPopup, buildBlackjackPopupInterior } from './brandPopup.js';
 import { BLACKJACK_SIZE } from './layout.js';
-export const blackjackRoom = {
+export const blackjackMarvelRoom = {
   id: 'blackjack-room',
   bannerName: 'BLACKJACK · AVENGERS HALL',
   size: BLACKJACK_SIZE,
@@ -27,4 +29,26 @@ export const blackjackRoom = {
   ],
   buildInterior: buildBlackjackInterior,
   createRuntime: createBlackjackRuntime,
+};
+
+export const blackjackRoom = {
+  ...blackjackMarvelRoom,
+  bannerName: 'BLACKJACK · aGUCCIm POP-UP',
+  size: { ...BLACKJACK_SIZE, height: 6.4 },
+  spawnLookAt: [0, 1.6, -1.1],
+  theme: {
+    floorColor: 0x261813,
+    wallColor: 0x50212b,
+    ceilingColor: 0x311921,
+    accentColor: 0xd2a269,
+  },
+  lights: [
+    { color: 0xffdfbc, intensity: 145, distance: 24, pos: [0, 5, 4] },
+    { color: 0xf2ba86, intensity: 115, distance: 22, pos: [0, 4.7, -7] },
+    { color: 0xe7afca, intensity: 75, distance: 18, pos: [7, 4, 1] },
+  ],
+  models: blackjackModels.filter(({ file }) => !file.startsWith('blackjack/') && file !== '벤치의자.glb' && file !== '노트든 서있는 여직원.glb'),
+  buildInterior: buildBlackjackPopupInterior,
+  interactables: blackjackInteractables.filter(({ id }) => id !== 'bj-reception'),
+  createRuntime: withRoomGuide(({ group, camera }) => createBrandPopup(group, camera)),
 };

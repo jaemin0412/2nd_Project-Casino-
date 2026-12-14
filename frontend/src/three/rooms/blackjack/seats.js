@@ -9,10 +9,10 @@ export const blackjackSeats = [
   {
     id: 'bj-bench',
     type: 'seat',
-    name: '히어로 홀 대기 벤치',
+    name: 'aGUCCIm 관전석',
     pos: [-7.6, 0, 7.4],
     sitPos: [-7.6, 1.15, 7.4],
-    lookAt: [0, 2.6, 0],
+    lookAt: [0, 1.1, 0],
     radius: 1.5,
   },
 ];

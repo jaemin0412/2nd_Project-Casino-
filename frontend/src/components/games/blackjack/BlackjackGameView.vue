@@ -78,7 +78,7 @@
           <label><input type="checkbox" v-model="headReverse" /> 좌우 시선 반전</label
           ><label><input type="checkbox" v-model="swapHand" /> 오른손 판별 반전</label
           ><label><input type="checkbox" v-model="preview" /> 카메라 미리보기</label
-          ><small>{{ fps }}fps · 검지 좌우 이동 · 주먹 선택</small>
+          ><small>{{ fps }}fps · 검지 좌우 이동 · 손바닥을 보인 뒤 주먹으로 선택</small>
         </details>
         <small v-if="cameraError">{{ cameraError }}</small>
       </aside>
@@ -165,7 +165,7 @@
           </div>
           <small>{{
             allowed.includes('HIT')
-              ? '검지 좌우 손짓으로 행동을 고르고 주먹으로 선택하세요.'
+              ? '검지로 행동을 고르고 손바닥을 보인 뒤 주먹을 쥐세요.'
               : openHand
                 ? '내 두 번째 카드를 먼저 확인하세요.'
                 : '다른 플레이어의 차례입니다.'

@@ -3,13 +3,14 @@ import * as T from 'three';
 /** Left of ENTRANCE when viewed from inside the lobby. No room layout changes. */
 export function buildFounderPortrait(group, {
   x = 3.45,
+  y = 2.25,
   image = '/images/founder/founder-portrait.png',
   title = 'FOUNDER',
   name = 'lobby-founder-portrait',
 } = {}) {
   const root = new T.Group();
   root.name = name;
-  root.position.set(x, 2.25, 12.7);
+  root.position.set(x, y, 12.7);
   root.rotation.y = Math.PI;
   const gold = new T.MeshStandardMaterial({ color: 0xe7b94f, metalness: 0.92, roughness: 0.16 });
   const bright = new T.MeshStandardMaterial({

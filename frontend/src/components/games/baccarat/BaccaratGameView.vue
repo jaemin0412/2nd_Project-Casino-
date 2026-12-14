@@ -29,7 +29,7 @@
         <strong>{{tableError || (cameraState==='on' && !playing ? commandHint : status)}}</strong>
         <div v-if="cameraState==='on' && !playing" class="command-step"><b>{{commandState.stage==='CHIP'?'① 칩 선택':'② 베팅 구역 선택'}}</b><span>{{commandState.chip.toLocaleString()}} 칩 {{commandState.stage==='ZONE'?'→ '+commandState.zone:''}}</span><em>{{commandState.pose==='fist'?'주먹':commandState.pose==='index'?'검지 이동':'검지를 보여주세요'}}</em></div>
         <span>검지로 좌우 이동 → 손바닥 → 주먹으로 집기 → 검지로 구역 이동 → 손바닥 → 주먹으로 놓기</span>
-        <small>아래 손짓: 들고 있던 칩 취소 · 마지막 확정은 베팅 완료 버튼 · 마우스 드래그도 가능</small>
+        <small>검지 아래: 칩 선택으로 돌아가기 · 칩을 놓은 주먹 1.5초 유지: 연속 놓기 · 베팅 완료로 제출</small>
 
       </section>
     </template>
@@ -58,7 +58,7 @@ let game,handCamera,dead=false,lastSeen=0,presenceTimer,pollTimer,table;
 const liveTable=ref(null);
 const tableError=ref('');
 const tableAbort=new AbortController();
-function publishTable(state){if(dead)return;table=state;liveTable.value=state;game.syncTable(state);emit('table-state',state);}
+function publishTable(state){if(dead||!state||state.serverTime<table?.serverTime)return;table=state;liveTable.value=state;game.syncTable(state);emit('table-state',state);}
 async function pollTable(){
   try{const res=await api.get('/baccarat/rooms/'+props.roomId+'/state',{signal:tableAbort.signal,timeout:8000});if(dead)return;tableError.value='';publishTable(res.data.data);}
   catch(e){if(!dead){tableError.value=e.response?.data?.message||'테이블 연결을 확인하고 있습니다.';emit('table-state',{phase:'CONNECTING',roundId:table?.roundId,connectionError:true});}}

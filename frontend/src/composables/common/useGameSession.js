@@ -18,6 +18,10 @@ function handleBaccaratState(state){
   baccaratTable.value=state;
   playing.value=state.phase!=='BETTING'||!state.eligible||!!state.myBet;
   if(state.connectionError)return;
+  if (auth.user && Number.isFinite(state.chipBalance) && auth.user.chipBalance !== state.chipBalance) {
+    auth.user.chipBalance = state.chipBalance;
+    dispatchHudSync(state.chipBalance);
+  }
   recentRounds.value=state.recentRounds||[];
   if(state.phase==='SHUFFLING')lastResult.value=null;
   if(state.phase==='RESULT'&&state.result&&lastSettledBaccarat!==state.roundId){

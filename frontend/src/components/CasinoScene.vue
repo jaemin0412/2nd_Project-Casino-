@@ -334,6 +334,13 @@ const pauseWalk = () => {
 const goToRoom = (roomId) =>
   loadRoom(roomId, { fromRoomId: currentRoom?.id || null, useFade: true });
 
+const onSwitchRoomEvent = (e) => {
+  const targetRoomId = e?.detail?.roomId;
+  if (targetRoomId) {
+    goToRoom(targetRoomId);
+  }
+};
+
 function captureView() {
   return currentRoom && camera
     ? {
@@ -530,12 +537,6 @@ const handleResize = () => {
 
 onMounted(() => {
 
-  const onSwitchRoomEvent = (e) => {
-  const targetRoomId = e?.detail?.roomId;
-  if (targetRoomId) {
-    goToRoom(targetRoomId);
-  }
-  };
   refreshHud();
   window.addEventListener('casino:hud-sync', onExternalHudSync);
   window.addEventListener('casino:switch-room', onSwitchRoomEvent);

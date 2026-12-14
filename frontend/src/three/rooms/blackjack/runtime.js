@@ -2,9 +2,11 @@ import * as T from 'three';
 import { BLACKJACK_HEROES as H } from './layout.js';
 import { createBlackjackEffects } from './effects.js';
 import { SafeFlightPath } from './flightPath.js';
+import { createBrandPopup } from './brandPopup.js';
 import { BLACKJACK_SIZE } from './layout.js';
 
-export function createBlackjackRuntime({ group }) {
+export function createBlackjackRuntime({ group, camera }) {
+  const brandPopup = createBrandPopup(group, camera);
   let dead = false,
     time = 0,
     fxStep = 0;
@@ -75,6 +77,7 @@ export function createBlackjackRuntime({ group }) {
   function update(dt) {
     if (dead) return;
     dt = Math.max(0, Math.min(dt, 0.1));
+    brandPopup.update(dt);
     time += dt;
     fxStep += dt;
     flightPath?.update(dt);
@@ -122,6 +125,7 @@ export function createBlackjackRuntime({ group }) {
       mixer?.stopAllAction();
       if (iron) mixer?.uncacheRoot(iron);
       materials.forEach((m) => m.dispose());
+      brandPopup.dispose();
       effects.dispose();
     },
     getStatus() {

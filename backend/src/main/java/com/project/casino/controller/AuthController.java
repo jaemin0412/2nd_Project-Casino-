@@ -42,6 +42,15 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.ok(user, "로그인에 성공했습니다."));
     }
 
+    @PostMapping("/verify-adult")
+    public ResponseEntity<ApiResponse<UserDto>> verifyAdult(@RequestBody UserDto req, HttpSession session) {
+        UserDto verifiedUser = authService.verifyAdultByCredentials(
+                req.getEmail(), req.getPassword(), req.getBirthDate());
+        session.setAttribute(AuthInterceptor.SESSION_USER_ID, verifiedUser.getUserId());
+        session.setAttribute(AuthInterceptor.SESSION_USER_ROLE, verifiedUser.getRole());
+        return ResponseEntity.ok(ApiResponse.ok(verifiedUser, "성인인증이 완료되었습니다."));
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(HttpSession session) {
         if (session != null) {

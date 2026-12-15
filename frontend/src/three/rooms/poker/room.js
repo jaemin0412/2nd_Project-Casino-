@@ -2,7 +2,6 @@ import { POKER_SIZE } from './layout.js';
 import { createPokerRuntime } from './runtime.js';
 import { pokerModels } from './models.js';
 import { pokerMovement } from './movement.js';
-import { pokerSeats } from './seats.js';
 import { pokerInteractables } from './interactions.js';
 import { buildPokerInterior } from './interior.js';
 
@@ -10,7 +9,7 @@ import { addRoomGuideDisplay, withRoomGuide } from '../../common/roomGuideDispla
 
 export const pokerRoom = {
   id: 'poker-room',
-  bannerName: 'THE EMERALD SOCIETY · POKER CLUB',
+  bannerName: 'THE EMERALD SOCIETY · DICE CLUB',
   size: POKER_SIZE,
   theme: {
     floorColor: 0x101b18,
@@ -21,7 +20,6 @@ export const pokerRoom = {
   ...pokerMovement,
   models: [...pokerModels],
   interactables: pokerInteractables,
-  seats: pokerSeats,
   lights: [
     {
       type: 'point',
@@ -34,11 +32,21 @@ export const pokerRoom = {
     { type: 'point', color: 0xf59e0b, intensity: 40, distance: 16, pos: [0, 4.2, 4.2] },
   ],
   buildInterior(group) {
-    buildPokerInterior(group);
+    buildPokerInterior(group, { dice: true });
     addRoomGuideDisplay(group, {
-      x: 3.2, z: 7, color: 0x123e34, title: '에메랄드 포커 안내',
-      lines: ['테이블에서 참가할 수 있습니다.', '홀덤은 개인 카드 두 장과 공용 카드로 진행합니다.', '관람은 테이블 옆 소파를 이용하세요.'],
+      x: 2.1, z: 8.65, color: 0x123e34, title: '에메랄드 주사위 안내',
+      compact: true, staffLight: 13, staffYaw: -Math.PI / 2, speakingRange: 1.4,
+      lines: [
+        '가운데 테이블에서 식보, 척어럭, 크랩스를 고를 수 있어요.',
+        '식보는 주사위 세 개의 합을 맞혀요. 척어럭은 내가 고른 숫자가 나오는지 봐요.',
+        '크랩스는 친구와 함께 들어가고, 차례가 된 사람이 주사위 두 개를 던져요.',
+      ],
+      gestures: [
+        ['👆 ↔', '검지로 이동', '검지를 좌우로 움직여 행동이나 카드를 고르세요.'],
+        ['✋ → ✊', '손바닥을 보인 뒤 주먹', '선택한 항목을 확정하세요.'],
+        ['↔', '고개 돌리기', '카메라를 켜고 고개를 움직이면 좌석의 시점이 따라 움직입니다.'],
+      ],
     });
   },
-  createRuntime: withRoomGuide(createPokerRuntime),
+  createRuntime: withRoomGuide((options) => createPokerRuntime(options, { dice: true })),
 };

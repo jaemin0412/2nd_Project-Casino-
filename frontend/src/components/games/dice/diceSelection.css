@@ -1,0 +1,69 @@
+.lower.is-selector {
+  background: linear-gradient(145deg, #1b2727f5, #10161ce8 56%);
+  border-color: #b5975e8c;
+  box-shadow: 0 14px 38px #000a, inset 0 1px #e6d3a629;
+}
+.game-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.48rem, 1.15vw, .9rem);
+}
+.game-options button {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: .32rem;
+  min-height: 5.65rem;
+  overflow: hidden;
+  padding: .7rem clamp(.55rem, 1.7vw, 1.1rem);
+  text-align: left;
+  background: linear-gradient(130deg, #273a36, #151e24 72%);
+  border: 1px solid #c2a16b5c;
+  border-radius: 8px;
+  box-shadow: inset 0 1px #e8d7ad19, 0 3px 6px #0004;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+.game-options button:not(.locked):hover, .game-options button[aria-pressed="true"]:not(.locked) {
+  border-color: #e6c17a;
+  background: linear-gradient(130deg, #3a4940, #242721 75%);
+  box-shadow: inset 0 1px #fff1ce3d, 0 4px 12px #0007;
+}
+.game-options button[data-focus="true"] { outline: 0; border-color: #e9c979; }
+.game-options button[data-focus="true"]::after,
+.game-options button:focus-visible::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: #eac77d;
+  content: "";
+}
+.game-options button.locked { background: linear-gradient(135deg, #13191ded, #0b1015f2); }
+.game-options button.locked .game-dice-mark { opacity: .27; }
+.game-options .game-name small { font-size: .64em; font-weight: 600; color: #dbc79d; white-space: nowrap; }
+.game-options .game-name { color: #f3e7ca; font-size: clamp(.96rem, 1.5vw, 1.24rem); font-weight: 800; }
+.game-options small { color: #bdc1b8; font-size: .75rem; font-weight: 500; }
+.game-options .lock-note { color: #cfbaa0; }
+.game-dice-mark { display: flex; gap: .24rem; position: absolute; top: .82rem; right: .9rem; pointer-events: none; }
+.game-dice-mark .die-face { width: clamp(.75rem, 1.4vw, 1.2rem); height: auto; aspect-ratio: 1; padding: 2px; gap: 8%; box-shadow: 0 2px 4px #0007; }
+.game-dice-mark .die-face:first-child { rotate: -13deg; }
+.game-dice-mark .die-face:last-child { rotate: 11deg; }
+.selection-detail { margin-top: .8rem; padding: .78rem .3rem .12rem; border-top: 1px solid #c0aa7338; text-align: left; }
+.selection-detail h1 { margin: 0 0 .35rem; color: #f2e2b9; font-size: 1rem; }
+.selection-detail p { margin: 0; line-height: 1.55; color: #c1c8bd; font-size: .86rem; }
+.bet-title { letter-spacing: .12em; font-weight: 800; }
+.betting-options { gap: .65rem; }
+.betting-options .result-choice { min-width: 7.4rem; border-color: #c3a66d88; background: linear-gradient(155deg, #283d35, #18242a); }
+.betting-options .result-choice:hover:not(:disabled), .betting-options .result-choice[data-focus="true"] { border-color: #edcb85; background: linear-gradient(155deg, #414338, #262d2d); }
+@media (max-width: 510px) {
+  .game-options button { min-height: 4.9rem; }
+  .game-dice-mark { top: .34rem; right: .35rem; }
+  .game-options small { font-size: .65rem; }
+  .betting-options .result-choice { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-options button { transition: none; }
+}
+
+.amount-options { gap: clamp(.75rem, 2.2vw, 1.5rem); padding-block: .4rem .55rem; }
+.amount-options .shared-chip.shared-chip.shared-chip { --chip-size: clamp(3rem, 9vw, 4.05rem); font-size: clamp(.78rem, 2vw, 1rem); }

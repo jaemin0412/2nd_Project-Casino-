@@ -73,8 +73,8 @@ export class MenuGesture {
       this.quietSince = 0;
     }
     if (this.pose !== 'fist' && candidate !== 'fist') this.suppressed = false;
-    if (this.pose === 'palm' && candidate === 'palm' && now - this.since >= 110) {
-      this.palmUntil = now + 950;
+    if (this.pose === 'palm' && candidate === 'palm' && now - this.since >= 55) {
+      this.palmUntil = now + 1100;
     }
     if (candidate === 'index') {
       if (this.pose === 'index') this.palmUntil = 0;
@@ -120,7 +120,7 @@ export class MenuGesture {
       !this.suppressed &&
       now >= this.blockedUntil
     ) {
-      if (!this.fired && this.palmUntil >= now && now - this.since >= 180) {
+      if (!this.fired && this.palmUntil >= now && now - this.candidateSince >= 105) {
         this.fired = true;
         this.palmUntil = 0;
         this.blockedUntil = now + 200;

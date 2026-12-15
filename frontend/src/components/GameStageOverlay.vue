@@ -1,6 +1,5 @@
 <template>
-<RouletteStage v-if="gameCode === 'ROULETTE'" v-bind="stageProps" :stage-state="roulette" />
-<template v-else-if="gameCode === 'SLOT'">
+<template v-if="gameCode === 'SLOT'">
   <div ref="slotSurface">
     <HoldSpinStage v-if="holdSpin" ref="holdSpinStage" :playing="playing"
       :last-result="lastResult" :stage-state="slot" @spin="$emit('slot-spin')" />
@@ -17,8 +16,6 @@
 </template>
 <script setup>
 import { computed, ref } from 'vue';
-import RouletteStage from './games/roulette/RouletteStage.vue';
-import { useRouletteStage } from '../composables/games/roulette/useRouletteStage.js';
 import SlotStage from './games/slot/SlotStage.vue';
 import MultilineSlotStage from './games/slot/MultilineSlotStage.vue';
 import HoldSpinStage from './games/slot/HoldSpinStage.vue';
@@ -41,7 +38,6 @@ const stageProps = computed(() => ({
   lastResult: props.lastResult,
   recentRounds: props.recentRounds,
 }));
-const roulette=useRouletteStage(props);
 const holdSpin = computed(() => !!slotMachineThemes[props.slotMachineId]?.holdSpin);
 const multiline = computed(() => holdSpin.value || !!slotMachineThemes[props.slotMachineId]?.multiline);
 const slot=useSlotStage(props, multiline);

@@ -3,6 +3,7 @@
     <div ref="viewport" class="viewport">
       <p v-if="focusView && landedNumber !== null" class="focus-result" role="status">
         당첨 번호 <strong>{{ landedNumber }}</strong>
+        <span v-if="result">{{ result.isWin ? '적중' : '미적중' }}</span>
       </p>
     </div>
     <p v-if="message" class="loading-message" role="status">{{ message }}</p>
@@ -13,12 +14,15 @@
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createRouletteWheel, disposeRouletteScene } from '../../../three/games/roulette/createRouletteWheel.js';
+import { disposeRouletteScene } from '../../../three/games/roulette/createRouletteWheel.js';
+import { createRouletteTable, WHEEL_X } from '../../../three/games/roulette/rouletteTable.js';
+import { createRouletteDealer, createRouletteDealerPod, RELEASE_ANGLE, RELEASE_DURATION } from '../../../three/games/roulette/rouletteDealer.js';
 
 import { makeLanding, sampleLanding } from '../../../three/games/roulette/rouletteLanding.js';
 
 const props = defineProps({
   playing: Boolean,
+  result: Object,
   winningNumber: { type: Number, default: null },
   sectors: { type: Array, required: true },
 });
@@ -36,6 +40,7 @@ let scene;
 let reflections;
 let observer;
 let resizeFrame;
+let unmounted = false;
 
 onMounted(() => {
   try {
@@ -60,13 +65,34 @@ onMounted(() => {
     key.position.set(-3.6, 7, 3);
     scene.add(key);
 
-    const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 80);
-    const initialView = new THREE.Vector3(0, 6.1, 6.3);
-    const spinView = new THREE.Vector3(0, 6.75, 3.45);
-    const lookTarget = new THREE.Vector3(0, 0.02, 0);
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 80);
+    const initialView = new THREE.Vector3(1.2, 3.65, 7.3);
+    const spinView = new THREE.Vector3(2.05, 4.4, 6.1);
+    const lookTarget = new THREE.Vector3(1.45, 0.18, -0.52);
 
-    const { wheel, rotor } = createRouletteWheel(props.sectors);
-    scene.add(wheel);
+    const { table, rotor } = createRouletteTable(props.sectors);
+    const pod = createRouletteDealerPod();
+    const animatePod = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scene.add(table, pod);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshStandardMaterial({ color: 0x10291f, roughness: 0.91 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -2.45;
+    scene.add(floor);
+    let dealer;
+    createRouletteDealer().then((loaded) => {
+      if (unmounted) {
+        disposeRouletteScene(loaded.model);
+        return;
+      }
+      dealer = loaded;
+      scene.add(dealer.model);
+      render();
+    }).catch(() => {
+      if (!unmounted) message.value = '딜러 모델을 불러오지 못했습니다.';
+    });
     const ball = new THREE.Mesh(
       new THREE.SphereGeometry(0.072, 32, 24),
       new THREE.MeshPhysicalMaterial({
@@ -87,6 +113,9 @@ onMounted(() => {
     let phase = 'waiting';
     let landing;
     let holdUntil = 0;
+    let launchTime = 0;
+    let dealerElapsed = 0;
+    const launchGrip = new THREE.Vector3();
 
     function render() {
       camera.position.lerpVectors(initialView, spinView, cameraMix).multiplyScalar(viewScale);
@@ -100,14 +129,14 @@ onMounted(() => {
       renderWidth = width;
       renderHeight = height;
       camera.aspect = width / height;
-      viewScale = Math.max(1, 1.15 / camera.aspect);
+      viewScale = Math.max(1, 1.18 / camera.aspect);
       camera.updateProjectionMatrix();
       renderer.setSize(width, height, false);
       render();
     }
 
     function placeBall(radius, height) {
-      ball.position.set(Math.cos(ballAngle) * radius, height, Math.sin(ballAngle) * radius);
+      ball.position.set(WHEEL_X + Math.cos(ballAngle) * radius, height, Math.sin(ballAngle) * radius);
     }
 
     observer = new ResizeObserver(() => {
@@ -122,15 +151,45 @@ onMounted(() => {
       const dt = lastTime === null ? 0 : Math.min((time - lastTime) / 1000, 0.05);
       lastTime = time;
       motionTime += dt * 1000;
+      if (animatePod) pod.rotation.y += dt * 0.25;
 
       if (props.playing && !wasPlaying) {
-        phase = 'spinning';
+        phase = 'launching';
+        launchTime = motionTime;
         focusView.value = true;
         landedNumber.value = null;
-        ball.visible = true;
-        placeBall(TRACK_RADIUS, TRACK_HEIGHT);
+        ball.visible = false;
+        ballAngle = RELEASE_ANGLE;
       }
       wasPlaying = props.playing;
+
+      if (phase === 'launching') {
+        const elapsed = (motionTime - launchTime) / 1000;
+        const grip = dealer?.update('LAUNCH', elapsed, dt);
+        if (!props.playing && props.winningNumber === null) {
+          phase = 'waiting';
+          ball.visible = false;
+          focusView.value = false;
+          render();
+        } else if (elapsed >= RELEASE_DURATION) {
+          placeBall(TRACK_RADIUS, TRACK_HEIGHT);
+          ball.visible = true;
+          phase = 'spinning';
+        } else if (grip) {
+          placeBall(TRACK_RADIUS, TRACK_HEIGHT);
+          const towardRail = THREE.MathUtils.smoothstep(elapsed, RELEASE_DURATION * 0.72, RELEASE_DURATION);
+          ball.position.lerpVectors(launchGrip.copy(grip), ball.position, towardRail);
+          ball.position.y += Math.sin(towardRail * Math.PI) * 0.16;
+          ball.visible = true;
+        }
+      } else {
+        dealerElapsed += dt;
+        if (dealerElapsed >= 1 / 24) {
+          dealer?.update('WAITING', 0, dealerElapsed);
+          dealerElapsed = 0;
+          if (dealer || animatePod) render();
+        }
+      }
 
       if (phase === 'spinning') {
         const index = props.sectors.findIndex(({ num }) => num === props.winningNumber);
@@ -166,11 +225,11 @@ onMounted(() => {
         }
       }
 
-      const zoom = phase === 'spinning' || phase === 'landing' || time < holdUntil ? 1 : 0;
+      const zoom = phase === 'launching' || phase === 'spinning' || phase === 'landing' || time < holdUntil ? 1 : 0;
       const previousMix = cameraMix;
       cameraMix = THREE.MathUtils.lerp(cameraMix, zoom, 1 - Math.exp(-dt * 5));
       if (Math.abs(cameraMix - zoom) < 0.001) cameraMix = zoom;
-      if (cameraMix !== previousMix || phase === 'spinning' || phase === 'landing') render();
+      if (cameraMix !== previousMix || phase === 'launching' || phase === 'spinning' || phase === 'landing') render();
       if (phase === 'landed' && !zoom && cameraMix < 0.25) focusView.value = false;
     });
   } catch (error) {
@@ -179,6 +238,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  unmounted = true;
   renderer?.setAnimationLoop(null);
   observer?.disconnect();
   cancelAnimationFrame(resizeFrame);
@@ -189,33 +249,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.table-preview {
-  position: relative;
-  flex: 0 1 600px;
-  min-width: 0;
-  width: min(600px, 100%);
+.table-preview, .viewport {
+  position: absolute;
+  inset: 0;
 }
-
-.viewport {
-  width: 100%;
-  height: clamp(240px, 42vh, 420px);
-}
-
 .viewport :deep(canvas) {
   display: block;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 15px 16px #0009);
 }
-
-.table-preview.is-focus .viewport {
-  position: fixed;
-  inset: 102px clamp(210px, 17vw, 275px) 35px 18px;
-  width: auto;
-  height: auto;
-  background: radial-gradient(ellipse, #203a2d 0%, #0a1c16 62%, transparent 80%);
-}
-
 .focus-result {
   position: absolute;
   z-index: 1;
@@ -231,17 +273,8 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+.focus-result span { margin-left: 10px; }
 .focus-result strong { margin-left: 8px; font-size: 1.45rem; }
-
-:global(.game-stage-overlay:has(.table-preview.is-focus) .roulette-info-panel),
-:global(.lobby-page:has(.table-preview.is-focus) .bottom-dock.is-roulette),
-:global(.lobby-page:has(.table-preview.is-focus) .result-overlay) {
-  visibility: hidden;
-}
-
-@media (max-width: 760px) {
-  .table-preview.is-focus .viewport { inset: 106px 8px 121px; }
-}
 
 .table-preview .loading-message {
   position: absolute;

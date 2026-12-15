@@ -12,9 +12,9 @@
     <template v-else>
       <header class="game-brand"><span>CASH-NO</span><strong>LIVE BACCARAT</strong></header>
       <BaccaratParticipants :state="liveTable"/>
-      <aside class="hand-panel">
+      <GameSidePanel class="hand-panel" fixed>
         <button class="help-button" @click="showHelp=true">게임 방법 · 메뉴</button>
-        <span :class="['tracking', { live: handPresent }]">● {{ handPresent ? '오른손 인식 중' : playing ? '딜러 진행 중 · 손 입력 대기' : cameraState === 'on' ? '오른손을 보여주세요' : '오른손 칩 베팅' }}</span>
+        <span :class="['tracking', { live: handPresent }]">● {{ handPresent ? '오른손 인식 중' : playing ? '딜러 진행 중 · 손 입력 대기' : cameraState === 'on' ? '오른손을 보여주세요' : '마우스로 베팅 가능' }}</span>
         <button :disabled="cameraState === 'permission' || cameraState === 'loading'" @click="toggleCamera">{{ cameraState === 'on' ? '카메라 끄기' : cameraState === 'loading' ? '손 인식 준비 중…' : '카메라 연결' }}</button>
         <template v-if="cameraState==='on'">
           <span class="tracking">{{facePresent?(headCalibrated?'● 얼굴 인식 · 고개로 시야 이동':'● 정면 보정 중 · 잠깐 정면을 유지하세요'):'○ 얼굴을 정면으로 보여주세요'}} · {{fps}}fps</span>
@@ -24,7 +24,7 @@
           <details><summary>인식 설정</summary><label><input type="checkbox" v-model="showPreview">카메라 미리보기</label><label><input type="checkbox" v-model="headReverse">고개 좌우 반전</label><label><input type="checkbox" v-model="swapHand">오른손 판별이 반대일 때 보정</label><small>조명을 정면에 두고 손 전체가 화면 안에 들어오게 해주세요.</small></details>
         </template>
         <small v-if="cameraError">{{ cameraError }}</small>
-      </aside>
+      </GameSidePanel>
       <section class="game-instructions" aria-live="polite">
         <strong>{{tableError || (cameraState==='on' && !playing ? commandHint : status)}}</strong>
         <div v-if="cameraState==='on' && !playing" class="command-step"><b>{{commandState.stage==='CHIP'?'① 칩 선택':'② 베팅 구역 선택'}}</b><span>{{commandState.chip.toLocaleString()}} 칩 {{commandState.stage==='ZONE'?'→ '+commandState.zone:''}}</span><em>{{commandState.pose==='fist'?'주먹':commandState.pose==='index'?'검지 이동':'검지를 보여주세요'}}</em></div>
@@ -40,6 +40,7 @@
 </template>
 
 <script setup>
+import GameSidePanel from '../common/GameSidePanel.vue';
 import { onMounted, onBeforeUnmount, ref, watch, computed } from 'vue';
 import { BaccaratGame } from '../../../three/games/baccarat/scene.js';
 import api from '../../../api';
@@ -84,7 +85,6 @@ onMounted(async()=>{
       onResult:data=>{if(dead)return;if(data.points!==undefined){handPresent.value=!!data.points;handPoints.value=data.points||[];if(data.points)lastSeen=performance.now();}if(data.faceSampled)facePresent.value=!!data.face;if(data.inputFps!==undefined)fps.value=Math.round(data.inputFps||0);game.handFrame(data);},
     });
     presenceTimer=setInterval(()=>{if(performance.now()-lastSeen>300)handPresent.value=false;},150);
-    await toggleCamera(); // Start one shared webcam for hand and head when entering this game.
   } catch(e) {if(!dead){error.value=e.message;game?.dispose();emit('error',e);}}
 });
 watch(()=>[props.playing,props.betting],()=>{game?.setBetting(props.betting,props.playing);if(handCamera)handCamera.paused=props.playing;},{deep:true});

@@ -2,7 +2,7 @@
   <main class="poker-game">
     <div ref="host" class="scene"></div>
     <header>
-      <b>AUREUM · POKER</b
+      <b>CASH-NO · POKER</b
       ><span
         >{{ state?.mode === 'MULTI' ? '플레이어 대결' : '딜러와 대결' }} · ROUND
         {{ state?.roundNo || '—' }}</span

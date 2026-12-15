@@ -82,7 +82,7 @@ onMounted(loadData);
     <div class="shop-card">
       <div class="modal-header">
         <div>
-          <h3>💎 AUREUM VIP BOUTIQUE</h3>
+          <h3>💎 CASH-NO VIP BOUTIQUE</h3>
           <span class="sub-info">
             보유 칩: <strong>{{ (auth.user?.chipBalance ?? 0).toLocaleString() }}</strong> |
             VIP Lv.{{ auth.user?.vipTierLevel ?? 1 }}

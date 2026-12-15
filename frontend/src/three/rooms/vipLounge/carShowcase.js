@@ -61,7 +61,7 @@ export function buildCarShowcase(group, pos = [9.2, 0, 9.2]) {
   sCtx.fillStyle = '#fde047';
   sCtx.font = 'bold 26px sans-serif';
   sCtx.textAlign = 'center';
-  sCtx.fillText('AUREUM EDITION HYPERCAR', 256, 56);
+  sCtx.fillText('CASH-NO EDITION HYPERCAR', 256, 56);
 
   sCtx.fillStyle = '#e2e8f0';
   sCtx.font = '600 20px sans-serif';
@@ -93,6 +93,15 @@ export function buildCarShowcase(group, pos = [9.2, 0, 9.2]) {
   standGroup.position.set(-2.45, 0, -2.05);
   standGroup.rotation.y = Math.PI * 0.72;
   showcase.add(standGroup);
+
+  // 전시용 차량 몸체 충돌 박스 (단상/차량 폭·길이 기준)
+  const carCollider = new THREE.Mesh(
+    new THREE.BoxGeometry(5.2, 2.2, 2.8),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  carCollider.position.set(0, 1.1, 0);
+  carCollider.userData.forceCollider = true;
+  showcase.add(carCollider);
 
   group.add(showcase);
 }

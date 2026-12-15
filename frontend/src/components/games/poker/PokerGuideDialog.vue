@@ -3,7 +3,7 @@
     <section role="dialog" aria-modal="true" aria-labelledby="pg-title" class="poker-guide">
       <button ref="closeButton" class="close" aria-label="포커 설명 닫기" @click="$emit('close')">
         ×</button
-      ><small>AUREUM · THE EMERALD SOCIETY</small>
+      ><small>CASH-NO · THE EMERALD SOCIETY</small>
       <h2 id="pg-title">포커 족보와 진행 방법</h2>
       <p>
         1명은 딜러 상대 솔로 모드, 2명 이상은 플레이어끼리 겨루는 텍사스 홀덤입니다. 진행 중인 판은

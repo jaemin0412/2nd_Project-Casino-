@@ -60,7 +60,7 @@ function createVerticalBannerTexture(title, subtitle) {
   ctx.fillStyle = '#fde047';
   ctx.font = 'bold 34px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('AUREUM', 128, 220);
+  ctx.fillText('CASH-NO', 128, 220);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 28px sans-serif';
@@ -96,7 +96,7 @@ function createPhotoWallTexture() {
       const y = 105 + row * 110;
       ctx.fillStyle = 'rgba(212, 175, 55, 0.85)';
       ctx.font = 'bold 26px sans-serif';
-      ctx.fillText('◆ AUREUM', x, y);
+      ctx.fillText('◆ CASH-NO', x, y);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
       ctx.font = '14px sans-serif';
       ctx.fillText('GRAND CASINO', x, y + 22);
@@ -320,9 +320,11 @@ export function buildEntranceClassicalDecor(group, size = { width: 16, height: 7
     decor.add(banner);
   });
 
-  // 4. 좌·우 통로 열주 기둥
+  // 4. 좌·우 통로 열주 기둥 
   [-9.0, -3.0, 3.0, 9.0].forEach((z) => {
-    decor.add(createClassicalColumn(-halfW + 0.75, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
+    if (z !== -3.0) {
+      decor.add(createClassicalColumn(-halfW + 0.75, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
+    }
     decor.add(createClassicalColumn(halfW - 0.75, z, height - 0.3, stoneMat, trimMat, warmGlowMat));
   });
 

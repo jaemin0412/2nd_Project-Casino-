@@ -36,7 +36,7 @@ async function handleLogout() {
 <template>
   <header class="hud-bar" v-if="auth.user">
     <div class="hud-left">
-      <span class="logo">AUREUM</span>
+      <span class="logo">CASH-NO</span>
       <span
         class="vip-badge"
         :style="{ borderColor: auth.user.badgeColor || '#d4af37', color: auth.user.badgeColor || '#d4af37' }"

@@ -71,7 +71,7 @@ function createVerticalBannerTexture(title, subtitle) {
   ctx.fillStyle = '#fde047';
   ctx.font = 'bold 34px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('AUREUM', 128, 220);
+  ctx.fillText('CASH-NO', 128, 220);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 28px sans-serif';

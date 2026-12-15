@@ -77,7 +77,7 @@ export function buildPokerInterior(parent) {
   for (const z of [-3.9, 3.2, 7])
     for (const side of [-1, 1]) sconce(g, side * 9.65, 3.3, z, (-side * Math.PI) / 2);
   for (const x of [-8.2, -5.1, -2, 0.7, 7.3]) fanPanel(g, x, 3.1, -4.82, 0, 2.6, 5.4);
-  const mural = sign('AUREUM', 'THE EMERALD SOCIETY', 4.4, 1.15);
+  const mural = sign('CASH-NO', 'THE EMERALD SOCIETY', 4.4, 1.15);
   mural.position.set(-2, 4.3, -4.65);
   g.add(mural);
   const guide = sign('POKER HANDS', '족보와 게임 방법 · E', 2.15, 1.25);

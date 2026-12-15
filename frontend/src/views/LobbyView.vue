@@ -13,7 +13,6 @@ import GameStageOverlay from '../components/GameStageOverlay.vue';
 import TablePlayHud from '../components/TablePlayHud.vue';
 import CardTableOverlay from '../components/CardTableOverlay.vue';
 import CasinoTablet from '../components/CasinoTablet.vue';
-import ShopModal from '../components/ShopModal.vue';
 import RankingModal from '../components/RankingModal.vue';
 import { useRouter } from 'vue-router';
 
@@ -62,7 +61,6 @@ async function handleJumpVipPool() {
   closeCardGame();
   closeBlackjack();
 
-  // CasinoScene 내부에 방 전환 메서드가 있는 경우 호출
   if (typeof sceneRef.value?.switchRoom === 'function') {
     sceneRef.value.switchRoom('vip-pool-room');
     return;
@@ -72,7 +70,6 @@ async function handleJumpVipPool() {
     return;
   }
 
-  // 폴백: 전역 커스텀 이벤트로 방 전환 신호 전달
   window.dispatchEvent(
     new CustomEvent('casino:switch-room', {
       detail: { roomId: 'vip-pool-room' },
@@ -119,9 +116,9 @@ const activeCardGame = ref(null);
 
 const statusToast = ref('');
 
-// VIP 태블릿 상태
+// 통합 태블릿 상태 ('RANKING' | 'EXCHANGE')
 const tabletVisible = ref(false);
-const tabletTab = ref('SHOP'); // 'SHOP' | 'RANKING' | 'EXCHANGE'
+const tabletTab = ref('RANKING');
 const exchangeAmount = ref(10000);
 
 const ZONE_TO_GAME = {
@@ -134,7 +131,6 @@ const ZONE_TO_GAME = {
   'slot-right-3': 'SLOT',
 };
 
-// CasinoScene의 3D HUD에 최신 칩·스탯 동기화 신호 전송
 function dispatchHudSync(chipBalance) {
   window.dispatchEvent(
     new CustomEvent('casino:hud-sync', {
@@ -145,7 +141,6 @@ function dispatchHudSync(chipBalance) {
   );
 }
 
-// 3D HUD가 갱신될 때 Pinia 스토어(상단 바 CasinoHud)도 최신 값으로 맞춤
 function syncAuthFromHud(hud) {
   if (!auth.user || !hud) return;
   auth.user.chipBalance = hud.chipBalance;
@@ -155,15 +150,14 @@ function syncAuthFromHud(hud) {
   if (hud.badgeColor) auth.user.badgeColor = hud.badgeColor;
 }
 
-function openTablet(tab = 'SHOP') {
-  tabletTab.value = tab;
+function openTablet(tab = 'RANKING') {
+  tabletTab.value = tab === 'SHOP' ? 'RANKING' : tab;
   tabletVisible.value = true;
   sceneRef.value?.pauseWalk();
 }
 
 function closeTablet() {
   tabletVisible.value = false;
-  // 태블릿 내 상점 구매·장착 등 변경사항을 3D HUD에 반영
   dispatchHudSync(auth.user?.chipBalance);
   if (!activeGame.value && !activeCardGame.value) {
     sceneRef.value?.resumeWalk();
@@ -201,7 +195,6 @@ function notify(msg) {
   }, 3000);
 }
 
-// 태블릿 내 일일 보너스 / 충전 / 환전 처리
 async function handleDailyBonus() {
   try {
     const res = await auth.claimDailyBonus();
@@ -232,7 +225,6 @@ async function handleWithdraw() {
   }
 }
 
-// 블랙잭·포커 정산 결과를 백엔드 칩 잔액 및 3D HUD에 실시간 반영
 async function handleCardSettle({ delta, memo, done }) {
   try {
     if (delta > 0) {
@@ -294,9 +286,9 @@ async function handleOpenZone(zoneId) {
     />
 
     <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activePoker" class="controls-guide">
-      <span><strong>화면 클릭</strong> 1인칭 시점</span>
+      <span><strong>V키</strong> 시점 변경</span>
       <span><strong>WASD</strong> 이동</span>
-      <span><strong>TAB</strong> VIP 태블릿</span>
+      <span><strong>TAB</strong> 전적/자산</span>
       <span><strong>ESC</strong> 커서 해제</span>
     </div>
 
@@ -307,9 +299,7 @@ async function handleOpenZone(zoneId) {
       <button @click="handleOpenZone('slot-left-1')">🎰 슬롯</button>
       <button @click="openCardGame('BLACKJACK')">🂡 블랙잭</button>
       <button @click="openCardGame('POKER')">♠️ 포커</button>
-      <button class="vip-btn" @click="handleJumpVipPool">🏊 VIP 수영장</button>
       <div class="warp-divider"></div>
-      <button class="tablet-btn" @click="openTablet('SHOP')">📱 VIP 태블릿</button>
       <button
         v-if="auth.user?.role === 'ADMIN'"
         class="admin-btn"
@@ -362,7 +352,7 @@ async function handleOpenZone(zoneId) {
       @settle="handleCardSettle"
     />
 
-    <!-- VIP 태블릿 통합 UI -->
+    <!-- 통합 태블릿 UI (실시간 랭킹 / 내 게임 전적 / 칩 환전소) -->
     <CasinoTablet
       :visible="tabletVisible"
       :activeTab="tabletTab"
@@ -372,12 +362,6 @@ async function handleOpenZone(zoneId) {
       @change-tab="(tab) => (tabletTab = tab)"
       @claim-bonus="handleDailyBonus"
     >
-      <template #shop>
-        <div class="tablet-embed">
-          <ShopModal @close="closeTablet" @toast="notify" />
-        </div>
-      </template>
-
       <template #ranking>
         <div class="tablet-embed">
           <RankingModal @close="closeTablet" @toast="notify" />
@@ -386,7 +370,7 @@ async function handleOpenZone(zoneId) {
 
       <template #exchange>
         <div class="exchange-panel">
-          <h3>💱 AUREUM 칩 환전소</h3>
+          <h3>💱 CASH-NO 칩 환전소</h3>
           <p class="exchange-sub">
             현재 보유 칩: <strong>{{ (auth.user?.chipBalance ?? 0).toLocaleString() }}</strong> CHIPS
           </p>
@@ -531,7 +515,6 @@ async function handleOpenZone(zoneId) {
   display: block;
 }
 .tablet-embed :deep(.modal-card),
-.tablet-embed :deep(.shop-card),
 .tablet-embed :deep(.ranking-card) {
   width: 100%;
   max-width: none;

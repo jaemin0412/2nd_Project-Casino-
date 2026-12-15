@@ -162,7 +162,7 @@ export class PokerMonitor extends PlayerMonitor {
     c.textAlign = 'left';
     c.fillStyle = '#efd8a3';
     c.font = 'bold 30px Georgia';
-    c.fillText('AUREUM · POKER', 28, 48);
+    c.fillText('CASH-NO · POKER', 28, 48);
     c.textAlign = 'right';
     c.fillStyle = '#a9d2cc';
     c.font = '23px sans-serif';

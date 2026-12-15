@@ -468,10 +468,10 @@ const handleInteract = (zone) => {
       `VIP 바텐더가 ${cocktails[Math.floor(Math.random() * cocktails.length)]}을(를) 서빙했습니다!`,
     );
   } else if (zone.type === 'photo-zone') {
-    showHudNotice('📸 AUREUM VIP 스카이 야경 포토존에서 기념 촬영을 완료했습니다!');
+    showHudNotice('📸 CASH-NO VIP 스카이 야경 포토존에서 기념 촬영을 완료했습니다!');
   } else if (zone.type === 'doorman') {
     showHudNotice(
-      '🎩 도어맨: "AUREUM에 오신 것을 환영합니다! 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요."',
+      '🎩 도어맨: "CASH-NO에 오신 것을 환영합니다! 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요."',
     );
   } else if (zone.type === 'reception') {
     showHudNotice(
@@ -479,7 +479,7 @@ const handleInteract = (zone) => {
     );
   } else if (zone.type === 'display-car') {
     const specs = [
-      'AUREUM EDITION HYPERCAR — V12 6.5L 자연흡기 / 780마력 🏎️',
+      'CASH-NO EDITION HYPERCAR — V12 6.5L 자연흡기 / 780마력 🏎️',
       'VIP 시즌 랭킹 1위 특별 전시 차량 (로즈 골드 메탈릭 한정판) ✨',
       '제로백 2.8초 · 최고 속도 355km/h 하이퍼카 🏁',
     ];

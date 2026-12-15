@@ -64,8 +64,45 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
       return;
     }
 
-    // InstancedMesh 묶음은 과도한 단일 바운딩 박스 생성으로 앞길을 막지 않도록 건너뜀
+    // InstancedMesh 묶음: 개별 인스턴스(의자, 테이블, 소품 등)별 월드 박스 생성
     if (obj.isInstancedMesh && obj.geometry) {
+      if (!obj.geometry.boundingBox) {
+        obj.geometry.computeBoundingBox();
+      }
+      const localBox = obj.geometry.boundingBox;
+      if (!localBox || localBox.isEmpty()) return;
+
+      const instanceMatrix = new THREE.Matrix4();
+      const worldMatrix = new THREE.Matrix4();
+      const worldBox = new THREE.Box3();
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+
+      for (let i = 0; i < obj.count; i++) {
+        obj.getMatrixAt(i, instanceMatrix);
+        worldMatrix.multiplyMatrices(obj.matrixWorld, instanceMatrix);
+        worldBox.copy(localBox).applyMatrix4(worldMatrix);
+        worldBox.getSize(size);
+        worldBox.getCenter(center);
+
+        // 바닥·평면성 장식만 제외하고 의자·바스툴 등 가구는 포함
+        if (worldBox.max.y < 0.2) continue;
+        if (size.y < 0.2) continue;
+        if (size.x > roomW * 0.75 || size.z > roomD * 0.75) continue;
+        if (size.x < 0.12 && size.z < 0.12) continue;
+        if (isNearPortal(center.x, center.z)) continue;
+        if (isInStairZone(center.x, center.z)) continue;
+
+        const pad = 0.04;
+        staticBoxes.push({
+          minY: worldBox.min.y,
+          maxY: worldBox.max.y,
+          minX: worldBox.min.x - pad,
+          maxX: worldBox.max.x + pad,
+          minZ: worldBox.min.z - pad,
+          maxZ: worldBox.max.z + pad,
+        });
+      }
       return;
     }
 

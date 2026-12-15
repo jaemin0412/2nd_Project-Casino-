@@ -246,7 +246,9 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   loadingProgress.value = 0;
   isTransitioning.value = useFade;
 
-  roomTransitionAd.value = useFade && fromRoomId && fromRoomId !== nextRoom.id
+  const showRoomAds = import.meta.env.VITE_ROOM_TRANSITION_ADS !== 'false';
+
+  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id
     ? { id: mySeq, roomId: nextRoom.id, ready: false }
     : null;
 

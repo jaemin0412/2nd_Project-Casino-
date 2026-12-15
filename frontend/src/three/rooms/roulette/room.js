@@ -18,9 +18,22 @@ export const rouletteRoom = {
   models: rouletteModels,
   interactables: rouletteInteractables,
   seats: rouletteSeats,
-  lights: [
-    { type: 'point', color: 0xa7f3d0, intensity: 75, distance: 22, pos: [0, 4.7, -1.0], castShadow: true },
-    { type: 'point', color: 0xffddaa, intensity: 40, distance: 16, pos: [0, 4.3, 4.0] },
+    lights: [
+    {
+      type: 'point',
+      color: 0xffdfb0,
+      intensity: 80,
+      distance: 16,
+      pos: [0, 3.9, 0.5],
+      castShadow: true,
+    },
+    {
+      type: 'point',
+      color: 0xffbd80,
+      intensity: 24,
+      distance: 11,
+      pos: [0, 3.3, -4.4],
+    },
   ],
   buildInterior: buildRouletteInterior,
 };

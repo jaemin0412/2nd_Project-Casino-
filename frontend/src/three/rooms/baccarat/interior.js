@@ -1,7 +1,6 @@
 import { addFloorZoneCarpet, createZoneSign } from '../../common/roomHelpers';
 import { buildBaccaratPortals } from './portals.js';
 import { buildDealerPod } from './dealerPod.js';
-import { buildBaccaratReception } from './reception.js';
 import {buildBaccaratLounge,buildBaccaratAttractions} from './lounge.js';
 import { buildBaccaratTable } from './table.js';
 
@@ -12,7 +11,6 @@ export function buildBaccaratInterior(group) {
   group.add(sign);
   buildBaccaratTable(group);
   buildDealerPod(group);
-  buildBaccaratReception(group);
   buildBaccaratPortals(group);
   group.userData.baccaratDecor={lounge:buildBaccaratLounge(group),attractions:buildBaccaratAttractions(group)};
 }

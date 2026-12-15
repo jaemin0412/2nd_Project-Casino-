@@ -11,7 +11,6 @@ const props = defineProps({
 const emit = defineEmits(['close', 'change-tab', 'claim-bonus']);
 
 const TABS = [
-  { id: 'SHOP', icon: '🛍️', label: 'VIP 상점' },
   { id: 'RANKING', icon: '🏆', label: '명예의 전당' },
   { id: 'EXCHANGE', icon: '💱', label: '칩 환전소' },
 ];
@@ -34,7 +33,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
         <header class="tablet-statusbar">
           <div class="status-left">
             <span class="brand-dot"></span>
-            <strong>AUREUM OS</strong>
+            <strong>CASH-NO OS</strong>
             <span class="os-ver">VIP TABLET v2.5</span>
           </div>
           <div class="status-right">

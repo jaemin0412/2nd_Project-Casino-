@@ -946,7 +946,7 @@ function buildHall() {
   // 메인 네온 사인
   const mainSign = new THREE.Mesh(
     new THREE.PlaneGeometry(6.8, 1.7),
-    new THREE.MeshBasicMaterial({ map: makeSignTexture('AUREUM CASINO', 'ROYAL 1ST-PERSON LOUNGE', '#f5d77f') })
+    new THREE.MeshBasicMaterial({ map: makeSignTexture('CASH-NO CASINO', 'ROYAL 1ST-PERSON LOUNGE', '#f5d77f') })
   );
   mainSign.position.set(0, 5.7, -6.95);
   scene.add(mainSign);

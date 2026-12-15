@@ -14,7 +14,7 @@ export function publicScore(cards=[]){
 export function drawPublicRound(ctx,state={},width=1280,height=720,{spectator=false,seconds=null,title}={}){
   ctx.clearRect(0,0,width,height);const sx=width/1280,sy=height/720;ctx.save();ctx.scale(sx,sy);
   ctx.fillStyle=spectator?'#10121b':'rgba(12,17,28,.82)';roundRect(ctx,0,0,1280,720,24);ctx.fill();ctx.strokeStyle='#cbb37b';ctx.lineWidth=3;roundRect(ctx,3,3,1274,714,24);ctx.stroke();
-  ctx.textAlign='left';ctx.fillStyle='#dbc593';ctx.font='bold 32px Georgia';ctx.fillText(title||(spectator?'AUREUM · SPECTATOR SALON':'AUREUM · MY TABLE'),38,52);
+  ctx.textAlign='left';ctx.fillStyle='#dbc593';ctx.font='bold 32px Georgia';ctx.fillText(title||(spectator?'CASH-NO · SPECTATOR SALON':'CASH-NO · MY TABLE'),38,52);
   ctx.textAlign='right';ctx.fillStyle=state.live===false?'#d4b982':'#9ee1bd';ctx.font='24px sans-serif';ctx.fillText(state.live===false?'딜러 시연 · 경기 대기':`공용 경기 · ${state.players||0}명`,1240,50);
   ctx.textAlign='center';ctx.fillStyle='#f4e6c4';ctx.font='bold 29px sans-serif';ctx.fillText((PHASE_LABELS[state.phase]||'테이블 준비')+(seconds!==null&&state.phase==='BETTING'?` · ${seconds}초`:''),640,100);
   const result=state.result,player=state.playerCards||[],banker=state.bankerCards||[];

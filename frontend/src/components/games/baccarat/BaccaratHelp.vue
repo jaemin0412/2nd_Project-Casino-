@@ -1,6 +1,6 @@
 <template>
   <dialog ref="dialog" class="baccarat-help" aria-labelledby="baccarat-help-title" @cancel.prevent="$emit('close')" @keydown.stop @click="backdrop">
-    <header><div><small>AUREUM · 게임 안내</small><h2 id="baccarat-help-title">칩을 놓고, 딜러의 결과를 기다리세요</h2></div><button autofocus aria-label="게임 설명 닫기" @click="$emit('close')">✕</button></header>
+    <header><div><small>CASH-NO · 게임 안내</small><h2 id="baccarat-help-title">칩을 놓고, 딜러의 결과를 기다리세요</h2></div><button autofocus aria-label="게임 설명 닫기" @click="$emit('close')">✕</button></header>
     <ol>
       <li><b>맞힐 곳을 고르세요.</b> PLAYER와 BANKER 중 점수가 높은 쪽, 또는 무승부인 TIE에 베팅합니다. 모두 같은 두 패의 결과를 함께 봅니다. 누구든 어느 쪽이든 고를 수 있습니다.</li>
       <li><b>앞에 놓인 칩을 집으세요.</b> 손을 편 채 좌우로 손짓하면 100 · 500 · 1,000 · 5,000 중 하나를 선택합니다. 주먹을 쥐면 선택한 칩이 손에 생깁니다. 대표 칩은 자리에 남습니다.</li>

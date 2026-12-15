@@ -121,7 +121,7 @@ export function buildSlotInterior(group, { width, depth }) {
     addBox(group, brass, [0.035, 2.0, 0.025], [side * 2.76, 2.68, -halfDepth + 0.30]);
     addBox(group, brass, [5.55, 0.035, 0.025], [0, 2.68 + side * 0.98, -halfDepth + 0.30]);
   }
-  const sign = createZoneSign('AUREUM', 'SLOT ARCADE', '#f3ce88', 4.35, 1.19);
+  const sign = createZoneSign('CASH-NO', 'SLOT ARCADE', '#f3ce88', 4.35, 1.19);
   sign.position.set(0, 2.72, -halfDepth + 0.31);
   group.add(sign);
 

@@ -213,7 +213,7 @@ export function buildVipLoungeInterior(group) {
 
   // VIP 와인바 & 메인 간판 (뒷벽 z: -17.85 기준 정렬)
   buildVipLoungeBar(group);
-  const sign = createZoneSign('AUREUM VIP LOUNGE', 'PRIVATE CONCIERGE & LIVE STAGE', '#fde047', 5.4, 1.3);
+  const sign = createZoneSign('CASH-NO VIP LOUNGE', 'PRIVATE CONCIERGE & LIVE STAGE', '#fde047', 5.4, 1.3);
   sign.position.set(0, 5.8, -17.85);
   group.add(sign);
 

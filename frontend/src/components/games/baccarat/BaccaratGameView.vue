@@ -2,7 +2,7 @@
   <main class="baccarat-game">
     <div ref="host" class="game-canvas"></div>
     <section v-if="!loaded" class="game-loading" aria-live="polite">
-      <span class="eyebrow">AUREUM · LIVE BACCARAT</span>
+      <span class="eyebrow">CASH-NO · LIVE BACCARAT</span>
       <h1>{{ error ? '게임을 불러오지 못했습니다' : '바카라 테이블 준비 중' }}</h1>
       <p>{{ error || '함께 플레이할 공용 바카라 테이블을 준비합니다.' }}</p>
       <div class="gauge" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: progress + '%' }"></i></div>
@@ -10,7 +10,7 @@
       <button @click="$emit('exit')">방으로 돌아가기</button>
     </section>
     <template v-else>
-      <header class="game-brand"><span>AUREUM</span><strong>LIVE BACCARAT</strong></header>
+      <header class="game-brand"><span>CASH-NO</span><strong>LIVE BACCARAT</strong></header>
       <BaccaratParticipants :state="liveTable"/>
       <aside class="hand-panel">
         <button class="help-button" @click="showHelp=true">게임 방법 · 메뉴</button>

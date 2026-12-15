@@ -130,7 +130,7 @@ function createPhotoZoneFloorStrip() {
   ctx.font = 'bold 40px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('AUREUM SKY OBSERVATORY · VIP PHOTO ZONE', 512, 64);
+  ctx.fillText('CASH-NO SKY OBSERVATORY · VIP PHOTO ZONE', 512, 64);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

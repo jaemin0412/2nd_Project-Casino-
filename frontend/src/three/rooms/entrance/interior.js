@@ -14,7 +14,7 @@ export function buildEntranceInterior(group) {
   addZoneDivider(group, 2.5, 9.5, 2.5, -9.5);
 
   // 정면 상단 웰컴 간판 (depth 30에 맞춰 z: -14.72로 이동)
-  const sign = createZoneSign('WELCOME TO AUREUM', 'ROYAL GRAND CASINO', '#f5d78e', 5.4, 1.3);
+  const sign = createZoneSign('WELCOME TO CASH-NO', 'ROYAL GRAND CASINO', '#f5d78e', 5.4, 1.3);
   sign.position.set(0, 5.0, -14.72);
   group.add(sign);
 

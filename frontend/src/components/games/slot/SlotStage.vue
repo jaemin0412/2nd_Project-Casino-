@@ -19,7 +19,7 @@
       </button>
 
       <div v-else class="machine-fallback">
-        <small>AUREUM · SLOT {{ machineNumber }}</small>
+        <small>CASH-NO · SLOT {{ machineNumber }}</small>
         <h2>{{ theme.name }}</h2>
         <div class="fallback-reels">
           <span v-for="(symbol, index) in displayReels" :key="index"

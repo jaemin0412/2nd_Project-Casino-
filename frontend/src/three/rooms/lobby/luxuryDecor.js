@@ -59,7 +59,7 @@ function createCasinoCarpetTexture() {
 }
 
 /**
- * 2. 기둥 래핑 배너 텍스처 ("AUREUM MAIN EVENT")
+ * 2. 기둥 래핑 배너 텍스처 ("CASH-NO MAIN EVENT")
  */
 function createPillarBannerTexture() {
   const canvas = document.createElement('canvas');
@@ -83,7 +83,7 @@ function createPillarBannerTexture() {
   ctx.fillStyle = '#fde047';
   ctx.font = 'bold 54px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('AUREUM', 256, 215);
+  ctx.fillText('CASH-NO', 256, 215);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 42px sans-serif';
@@ -123,7 +123,7 @@ export function buildLobbyLuxuryDecor(group, size = { width: 32, height: 8.5, de
   carpetMesh.receiveShadow = true;
   decorGroup.add(carpetMesh);
 
-  // 2. 메탈릭 대형 기둥 4기 + AUREUM MAIN EVENT 배너
+  // 2. 메탈릭 대형 기둥 4기 + CASH-NO MAIN EVENT 배너
   const chromeGoldMat = new THREE.MeshStandardMaterial({
     color: 0xd8c39e,
     metalness: 0.88,

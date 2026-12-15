@@ -83,7 +83,7 @@
   <!-- 간편 세션 로그인 모달 -->
   <div v-if="isLoginModalOpen" class="login-backdrop" @click.self="$emit('close-login')">
     <form class="login-modal" @submit.prevent="$emit('submit-login')">
-      <h3>AUREUM CASINO 로그인</h3>
+      <h3>CASH-NO CASINO 로그인</h3>
       <p class="login-desc">Spring 세션 인증으로 칩과 스탯을 연동합니다.</p>
       <input v-model.trim="loginForm.email" type="email" placeholder="이메일" required />
       <input v-model="loginForm.password" type="password" placeholder="비밀번호" required />

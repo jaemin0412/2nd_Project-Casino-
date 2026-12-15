@@ -6,9 +6,6 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 let sharedMicroBumpTex = null;
 
-/**
- * 바닥·벽·석재용 경량 프로시저럴 미세 노이즈 범프 맵 (1회 생성 후 공유)
- */
 function getMicroBumpTexture() {
   if (sharedMicroBumpTex) return sharedMicroBumpTex;
 
@@ -37,27 +34,22 @@ function getMicroBumpTexture() {
   return tex;
 }
 
-/**
- * 1. 네온·샹들리에·LED 아치 빛 번짐(UnrealBloomPass) 후처리 파이프라인 생성
- */
 export function createPostProcessing(renderer, scene, camera, width, height) {
   const composer = new EffectComposer(renderer);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
   composer.setSize(width, height);
 
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
-  // strength: 빛 번짐 강도, radius: 번짐 반경, threshold: 빛나기 시작하는 밝기 기준
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    0.16, // 은은하고 고급스러운 글로우 (과하면 0.22로 낮추세요)
+    0.16,
     0.28,
     0.98
   );
   composer.addPass(bloomPass);
 
-  // ACESFilmic 톤매핑 & sRGB 색감 보존용 최종 출력 패스
   const outputPass = new OutputPass();
   composer.addPass(outputPass);
 
@@ -73,9 +65,6 @@ export function createPostProcessing(renderer, scene, camera, width, height) {
   };
 }
 
-/**
- * 2. 방 안의 모든 텍스처 선명도(Anisotropy) 최대화 + 표면 미세 요철(BumpMap) 자동 적용
- */
 export function enhanceRoomGraphics(roomGroup, renderer) {
   if (!roomGroup || !renderer) return;
 
@@ -87,13 +76,11 @@ export function enhanceRoomGraphics(roomGroup, renderer) {
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
 
     mats.forEach((mat) => {
-      // 모든 텍스처(카펫, 간판, 배너, GLB)의 원거리 뭉개짐 방지
       if (mat.map) {
         mat.map.anisotropy = maxAnisotropy;
         mat.map.needsUpdate = true;
       }
 
-      // 기본 재질(MeshStandardMaterial) 중 범프/노멀 맵이 없는 벽·바닥·석재에 미세 요철 추가
       if (
         mat.isMeshStandardMaterial &&
         !mat.bumpMap &&

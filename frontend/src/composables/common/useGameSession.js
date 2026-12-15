@@ -61,7 +61,7 @@ async function handleSelectTable(gameCode) {
     if (!room) {
       const createRes = await api.post('/rooms', {
         gameCode,
-        roomName: `Aureum ${gameCode} Main Table`,
+        roomName: `CASH-NO ${gameCode} Main Table`,
         ...(gameCode === 'BACCARAT' ? {maxPlayers:10} : {}),
       });
       room = createRes.data.data;

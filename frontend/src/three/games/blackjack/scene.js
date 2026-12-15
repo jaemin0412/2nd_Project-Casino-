@@ -168,7 +168,7 @@ export class BlackjackScene {
     c.textAlign = 'center';
     c.fillStyle = '#cdb477';
     c.font = 'bold 77px Georgia';
-    c.fillText('AUREUM', 1024, 400);
+    c.fillText('CASH-NO', 1024, 400);
     c.font = '32px Georgia';
     c.fillText('B L A C K J A C K   ·   P R I V A T E   C L U B', 1024, 458);
     c.fillStyle = 'rgba(234,217,169,.66)';
@@ -241,7 +241,7 @@ export class BlackjackScene {
       this.scene.add(bar);
     }
     const sign = canvasSign(
-      'AUREUM · BLACKJACK',
+      'CASH-NO · BLACKJACK',
       '3:2 BLACKJACK · DEALER STANDS ON SOFT 17',
       4.8,
       0.65,

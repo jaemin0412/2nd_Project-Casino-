@@ -1,0 +1,60 @@
+.room-guide-dialog, .poker-guide {
+  color-scheme: dark;
+  scrollbar-color: #9c804d #10221d;
+  scrollbar-width: thin;
+  background: radial-gradient(ellipse at top left, #1a3d32, transparent 58%), #0b211c;
+  color: #e1e4d8;
+  border: 1px solid #947b4b;
+  border-radius: 10px;
+  box-shadow: 0 22px 85px #000b;
+  font-family: "Noto Sans KR", "Malgun Gothic", sans-serif;
+  line-height: 1.7;
+}
+.room-guide-dialog::-webkit-scrollbar, .poker-guide::-webkit-scrollbar { width: 9px; }
+.room-guide-dialog::-webkit-scrollbar-track, .poker-guide::-webkit-scrollbar-track { background: #10221d; }
+.room-guide-dialog::-webkit-scrollbar-thumb, .poker-guide::-webkit-scrollbar-thumb {
+  background: #9c804d;
+  border: 2px solid #10221d;
+  border-radius: 8px;
+}
+.room-guide-dialog {
+  box-sizing: border-box;
+  width: min(690px, 90vw);
+  max-height: 82vh;
+  overflow: auto;
+  padding: 24px clamp(18px, 5vw, 42px);
+}
+.room-guide-dialog::backdrop { background: #020b08ba; backdrop-filter: blur(4px); }
+.room-guide-dialog h2, .room-guide-dialog h3, .poker-guide h2, .poker-guide h3 {
+  font-family: "Noto Serif KR", "Nanum Myeongjo", "Batang", Georgia, serif;
+  color: #f0d497;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.room-guide-dialog h2 { margin: 0 0 20px; font-size: clamp(22px, 4vw, 32px); }
+.room-guide-dialog h3, .poker-guide h3 { margin: 22px 0 10px; font-size: 19px; }
+.room-guide-dialog ul { padding-inline-start: 1.2rem; margin: 0 0 15px; }
+.room-guide-dialog li { padding-block: .26rem; }
+.room-guide-dialog .guide-entry, .poker-guide .guide-entry {
+  display: grid;
+  grid-template-columns: minmax(6.8rem, 24%) 1fr;
+  gap: .75rem;
+  margin: 0;
+  padding: .52rem 0;
+  border-top: 1px solid #ad92553b;
+}
+.guide-entry strong { color: #e9d19b; }
+.room-guide-dialog .guide-close, .poker-guide button {
+  border: 1px solid #a99059;
+  border-radius: 5px;
+  background: #1b3028;
+  color: #f0d497;
+  font: inherit;
+  padding: .42rem .85rem;
+  cursor: pointer;
+}
+.room-guide-dialog .guide-close { display: block; margin: 18px 0 0 auto; }
+.room-guide-dialog .guide-close:hover, .poker-guide button:hover { background: #2b4638; }
+@media (max-width: 460px) {
+  .room-guide-dialog .guide-entry, .poker-guide .guide-entry { grid-template-columns: 1fr; gap: 0; }
+}

@@ -18,7 +18,7 @@ import {
   chair,
   plant,
 } from './decor.js';
-export function buildPokerInterior(parent) {
+export function buildPokerInterior(parent, { dice = false } = {}) {
   const g = new T.Group();
   g.name = 'poker-static-interior';
   parent.add(g);
@@ -80,7 +80,7 @@ export function buildPokerInterior(parent) {
   const mural = sign('CASH-NO', 'THE EMERALD SOCIETY', 4.4, 1.15);
   mural.position.set(-2, 4.3, -4.65);
   g.add(mural);
-  const guide = sign('POKER HANDS', '족보와 게임 방법 · E', 2.15, 1.25);
+  const guide = sign(dice ? 'EMERALD DICE' : 'POKER HANDS', dice ? 'SIC BO · CHUCK-A-LUCK · CRAPS' : '족보와 게임 방법 · E', 2.15, 1.25);
   guide.position.set(-5.1, 2.35, -4.58);
   guide.name = 'poker-guide-artwork';
   g.add(guide);

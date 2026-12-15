@@ -15,6 +15,7 @@ import { RightRig } from './rightHandRig.js';
 import { IndexCommands } from './indexCommands.js';
 import { HAND_LOSS_GRACE_MS } from './commandGesture.js';
 import { buildBaccaratSalon } from './salon.js';
+import { drawChipFace } from '../../common/chips/chipFace.js';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
 
 const clamp=T.MathUtils.clamp;
@@ -144,16 +145,24 @@ export class BaccaratGame {
   }
   makeChip(amount){
     const unit=CHIP_DENOMS.find(c=>c.value===amount)||CHIP_DENOMS[1];
-    const edge=new T.MeshStandardMaterial({color:unit.color,roughness:0.6});
-    const face=new T.MeshStandardMaterial({color:0xf5e8c9,roughness:0.7});
+    const edge=new T.MeshStandardMaterial({color:unit.color,roughness:0.43,metalness:0.15});
+    const face=new T.MeshStandardMaterial({color:0xffffff,roughness:0.46,metalness:0.08});
     const chip=new T.Mesh(new T.CylinderGeometry(0.072,0.072,0.016,32),[edge,face,face]);
     chip.rotation.y=Math.PI/2;this.labelChip(chip,amount);return chip;
   }
   labelChip(chip,amount,unit=amount){
     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;const ctx=canvas.getContext('2d');
     const denom=CHIP_DENOMS.find(c=>c.value===unit)||CHIP_DENOMS[1];
-    ctx.fillStyle=denom.color;ctx.fillRect(0,0,256,256);ctx.strokeStyle='#e7d3a0';ctx.lineWidth=12;ctx.beginPath();ctx.arc(128,128,107,0,Math.PI*2);ctx.stroke();ctx.fillStyle=denom.text;ctx.font='bold '+(amount>=10000?42:54)+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(amount.toLocaleString(),128,130);
-    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;chip.material[1].map?.dispose();chip.material[1].map=map;chip.material[1].needsUpdate=true;chip.material[0].color.set(denom.color);
+    ctx.fillStyle=denom.color;ctx.fillRect(0,0,256,256);
+    ctx.translate(128,128);drawChipFace(ctx,denom,125,amount);
+    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;chip.material[1].map?.dispose();chip.material[1].map=map;chip.material[1].needsUpdate=true;chip.material[0].color.set(0xffffff);
+    const rim = document.createElement('canvas'); rim.width = 256; rim.height = 16;
+    const rimContext = rim.getContext('2d');
+    rimContext.fillStyle = denom.color; rimContext.fillRect(0, 0, 256, 16);
+    rimContext.fillStyle = '#f2e5c7';
+    for (let x = 0; x < rim.width; x += 32) rimContext.fillRect(x, 0, 9, rim.height);
+    const edgeMap = new T.CanvasTexture(rim); edgeMap.colorSpace = T.SRGBColorSpace;
+    chip.material[0].map?.dispose(); chip.material[0].map = edgeMap; chip.material[0].needsUpdate = true;
   }
   setBetting(state,locked){
     if(this.dead)return;this.locked=locked;

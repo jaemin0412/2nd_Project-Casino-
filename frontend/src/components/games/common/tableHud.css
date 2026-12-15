@@ -50,6 +50,25 @@
   gap: 8px;
   z-index: 42;
 }
+.roulette-controls {
+  position: fixed;
+  z-index: 42;
+  top: 284px;
+  right: 22px;
+  width: min(218px, 38vw);
+  box-sizing: border-box;
+  max-height: calc(100dvh - 296px);
+}
+@media (max-height: 620px) {
+  .roulette-controls {
+    top: 100px;
+    right: auto;
+    left: 12px;
+    max-height: calc(100dvh - 112px);
+  }
+}
+.roulette-bet-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.roulette-bet-actions .sim-play-btn { width: auto; padding-inline: 20px; }
 .sim-card-title {
   font-size: 10px;
   font-weight: 800;
@@ -158,6 +177,19 @@
   width: min(840px, calc(100vw - 280px));
   background: linear-gradient(180deg, rgba(11, 56, 39, 0.94), rgba(7, 34, 24, 0.96));
   border: 2px solid rgba(212, 175, 55, 0.65);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-dock.is-roulette {
+    perspective: 1100px;
+  }
+  .bottom-dock.is-roulette .roulette-hud {
+    transform-origin: center bottom;
+    animation: roulette-panel-rise 620ms cubic-bezier(.18, .7, .25, 1) both;
+  }
+  @keyframes roulette-panel-rise {
+    from { opacity: 0; transform: translate3d(0, 72px, -90px) rotateX(48deg); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) rotateX(0); }
+  }
 }
 .table-hud.win-glow {
   border-color: #facc15;

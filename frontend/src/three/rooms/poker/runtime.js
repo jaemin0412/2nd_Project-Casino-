@@ -1,8 +1,9 @@
 import * as T from 'three';
+import { createPokerSpectatorScreen } from './spectatorScreen.js';
 import { batchPokerDecor } from './batching.js';
 import { DealerRig } from '../../common/DealerRig.js';
 import { createPlayingCard, disposeCard } from '../../common/cards/playingCard.js';
-export function createPokerRuntime({ group, camera, colliders }) {
+export function createPokerRuntime({ group, camera, colliders }, { dice = false } = {}) {
   let time = 0,
     dead = false,
     angle = 0,
@@ -26,7 +27,8 @@ export function createPokerRuntime({ group, camera, colliders }) {
     if (o.name.endsWith('-light') && o.material?.color) seatLights.push(o);
   });
   batchPokerDecor(group);
-  const packets = [-1, 1].map((side) => {
+  const spectator = dice ? null : createPokerSpectatorScreen(group);
+  const packets = (dice ? [] : [-1, 1]).map((side) => {
     const packet = new T.Group();
     packet.position.set(side * 0.15, 1.08, 0.95);
     for (let i = 0; i < 4; i++) {
@@ -51,6 +53,7 @@ export function createPokerRuntime({ group, camera, colliders }) {
       if (dead) return;
       time += Math.min(dt, 0.1);
       const player = context.playerPosition || camera.position;
+      spectator?.update(player);
       if (door) {
         const distance = Math.hypot(player.x - 4, player.z + 5),
           opening = hold || distance < 2.35;
@@ -61,7 +64,7 @@ export function createPokerRuntime({ group, camera, colliders }) {
         const b = new T.Box3().setFromObject(door);
         Object.assign(bounds, { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z });
       }
-      const shuffle = time % 34 < 3.3;
+      const shuffle = !dice && time % 34 < 3.3;
       rig?.presence(true);
       rig?.update(shuffle ? 'SHUFFLING' : 'WAITING', time, dt);
       packets.forEach((p, i) => {
@@ -79,6 +82,7 @@ export function createPokerRuntime({ group, camera, colliders }) {
     },
     dispose() {
       dead = true;
+      spectator?.dispose();
       for (const p of packets) {
         for (const c of [...p.children]) disposeCard(c);
         group.remove(p);

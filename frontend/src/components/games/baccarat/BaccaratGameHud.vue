@@ -19,13 +19,14 @@
       </small>
       <p v-if="betNotice" role="status" style="margin:0;color:#ffafa5">{{ betNotice }}</p>
       <div class="choices"><button v-for="opt in ['PLAYER','TIE','BANKER']" :key="opt" :disabled="playing" :class="[opt.toLowerCase(),{active:selectedOption===opt}]" @click="placeChip({option:opt})">{{opt}}<small>{{opt==='TIE'?'9.0×':opt==='BANKER'?'1.95×':'2.0×'}}</small></button></div>
-      <div class="chips"><button v-for="chip in CHIP_DENOMS" :key="chip.value" :disabled="playing" :class="{selected:activeChip===chip.value}" @click="setChip(chip.value)">{{chip.value.toLocaleString()}}</button><button class="play" :disabled="!canPlay" @click="submitPlay">{{playing?'진행 중…':'베팅 확정 · 칩 차감'}}</button></div>
+      <div class="chips"><button v-for="chip in CHIP_DENOMS" :key="chip.value" :disabled="playing" :class="['shared-chip', 'chip-' + chip.value, {selected:activeChip===chip.value}]" @click="setChip(chip.value)">${{chip.value.toLocaleString()}}</button><button class="play" :disabled="!canPlay" @click="submitPlay">{{playing?'진행 중…':'베팅 확정 · 칩 차감'}}</button></div>
     </div>
     <div class="exit-panel"><button @click="toggleMute">{{isMuted?'사운드 켜기':'음소거'}}</button><button @click="$emit('stand-up')">방으로 돌아가기</button></div>
   </section>
   <BaccaratRoundResult v-if="tableState?.phase==='RESULT' && tableState.result" :key="tableState.roundId" :state="tableState" :personal="lastResult"/>
 </template>
 <script setup>
+import '../common/chipVisual.css';
 import { ref, watch } from 'vue';
 import { useBaccaratBetting } from '../../../composables/games/baccarat/useBaccaratBetting.js';
 import BaccaratRoundResult from './BaccaratRoundResult.vue';

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { addRoomGuideDisplay } from '../../common/roomGuideDisplay.js';
 import { buildBlackjackPortals } from './portals.js';
+import { startProductMannequins } from './mannequinPoses.js';
 import { addProductDisplay, addGallerySpot } from './productDisplay.js';
 import { addBoutique, startBoutiquePhotos } from './boutique.js';
 
@@ -14,6 +15,7 @@ const products = [
 
 export function createBrandPopup(group, camera) {
   const stopPhotos = startBoutiquePhotos(group, products);
+  const stopMannequins = startProductMannequins(group);
   const display = new THREE.Group();
   display.name = 'blackjack-aguccim-popup';
   display.position.set(0, 3.1, -11.55);
@@ -129,6 +131,7 @@ export function createBrandPopup(group, camera) {
     dispose() {
       disposed = true;
       stopPhotos();
+      stopMannequins();
       window.removeEventListener('pointerdown', unlockPlayback);
       video.removeEventListener('ended', next);
       video.removeEventListener('playing', showVideo);
@@ -140,7 +143,7 @@ export function createBrandPopup(group, camera) {
   };
 }
 
-export function buildBlackjackPopupInterior(group) {
+export function buildBlackjackPopupInterior(group, { includeGuide = true } = {}) {
   buildBlackjackPortals(group);
   const cherry = new THREE.MeshStandardMaterial({ color: 0x6d283c, roughness: 0.63 });
   const walnut = new THREE.MeshStandardMaterial({ color: 0x422317, roughness: 0.46 });
@@ -152,7 +155,7 @@ export function buildBlackjackPopupInterior(group) {
   }
   box([3.2, 0.018, 10.2], [0, 0.012, 5.8], cherry);
   // Low furnishings keep the route from the entrance to the table open.
-  addRoomGuideDisplay(group, {
+  if (includeGuide) addRoomGuideDisplay(group, {
     x: 1.9, z: 10.95, color: 0x422317, title: '블랙잭 안내',
     compact: true, staffLight: 13, staffYaw: -Math.PI / 2, speakingRange: 1.25,
     gestures: [

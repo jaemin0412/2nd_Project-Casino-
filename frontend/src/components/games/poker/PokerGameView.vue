@@ -1,5 +1,5 @@
 <template>
-  <main class="poker-game">
+  <main class="poker-game" @pointerdown.once="unlockCardAudio">
     <div ref="host" class="scene"></div>
     <header>
       <b>CASH-NO · POKER</b
@@ -15,13 +15,13 @@
           : '각 좌석에 카드 두 장을 나눠주고 있습니다'
       }}<small>카드 배분이 끝나면 개인 모니터가 켜집니다</small>
     </div>
-    <aside class="rankings" aria-label="포커 족보">
-      <b>POKER HANDS</b>
+    <details v-if="!presenting" class="rankings" aria-label="포커 족보">
+      <summary>포커 족보</summary>
       <div v-for="(rank, i) in HAND_RANKS" :key="rank" :class="{ matched: i === rankIndex }">
         {{ i + 1 }}. {{ rank }} <strong v-if="i === rankIndex">현재</strong>
       </div>
       <small>공개한 개인 카드 + 공용 카드 기준</small>
-    </aside>
+    </details>
     <aside class="camera-panel">
       <video ref="video" v-show="cameraState === 'on'" autoplay playsinline muted></video>
       <small>{{ cameraHint }}</small>
@@ -66,24 +66,24 @@
       <button @click="help = true">족보·게임 방법</button>
       <button :disabled="busy" @click="exit">방으로 돌아가기</button>
     </aside>
-    <aside class="roster">
+    <aside v-if="!presenting" class="roster">
       <span v-for="p in state?.players || []" :key="p.userId" :class="{ turn: p.active }"
         >{{ p.nickname }} {{ p.self ? '· 나' : '' }} ·
         {{ p.folded ? '폴드' : p.allIn ? '올인' : fmt(p.stack) }}
         <b v-if="p.profit != null">{{ p.profit > 0 ? '+' : '' }}{{ fmt(p.profit) }}</b></span
       >
     </aside>
-    <footer>
-      <span>{{ inputHint }}</span><small>← → 메뉴 이동 · Enter 선택 · V 현재 카드 공개</small>
+    <footer v-show="!presenting">
+      <span>{{ inputHint }}</span><small>← → 메뉴 이동 · Enter 선택 · V 전체 공개</small>
       <p v-if="error || bootError" class="error">
         {{ error || bootError }}
         <button v-if="pending && !busy" @click="retry">요청 다시 확인</button>
       </p>
     </footer>
-    <details v-if="!presenting" class="mouse-help">
+    <details v-if="!presenting && (menuOptions.length || active >= 0)" class="mouse-help">
       <summary>마우스 보조 조작</summary>
       <div>
-        <button v-for="(option, i) in menuOptions" :key="i" @click="command(option)">
+        <button v-for="(option, i) in menuOptions" :key="option.kind + (option.action || option.index || i)" :disabled="busy || !!pending || help || presenting" @click="command(option)">
           {{ option.label }}</button><label v-if="active >= 0"
           >현재 카드 들춰보기
           <input
@@ -93,9 +93,20 @@
             max="100"
             :value="peek * 100"
             @input="manualPeek" /></label
-        ><button v-if="active >= 0" @click="reveal">V · 현재 카드 공개</button>
+        >
       </div>
     </details>
+    <section v-if="results.length" class="round-result" aria-label="포커 결과">
+      <strong>라운드 결과</strong>
+      <div v-for="winner in results" :key="winner.userId" class="result-player">
+        <span>{{ winner.name }} · {{ winner.cards?.length ? resultHand(winner.hand) : '팟 획득' }}</span>
+        <span v-if="winner.cards?.length" class="winning-cards">
+          <b v-for="card in winner.cards" :key="card" :class="{ red: 'HD'.includes(card[0]) }">{{ cardLabel(card) }}</b>
+        </span>
+        <span>받은 칩 {{ fmt(winner.payout) }}</span>
+      </div>
+      <span v-if="myResult">내 칩 {{ myResult.profit > 0 ? '+' : '' }}{{ fmt(myResult.profit) }}</span>
+    </section>
     <p v-if="!loaded && !bootError" class="loading">딜러와 테이블 준비 중…</p>
     <PokerGuideDialog v-if="help" @close="help = false" />
   </main>
@@ -138,14 +149,32 @@ let scene,
   camera,
   timer,
   dead = false,
-  autoReadyTried = false;
+  cardAudio = null,
+  readyRequested = false;
 const table = usePokerTable(props.roomId, {
   onBalance: (b) => emit('balance', b),
   onState: (s) => scene?.sync(s),
 });
 const { state, busy, pending, error, retry, setReady } = table;
+watch(state, (snapshot) => {
+  if (!snapshot || snapshot.ready || readyRequested || snapshot.balance < snapshot.bigBlind ||
+      !['LOBBY', 'RESULT'].includes(snapshot.phase)) return;
+  readyRequested = true;
+  void setReady(true);
+});
 const presenting = computed(() => isDealerPresentation(state.value?.phase));
 const fmt = (v) => Number(v || 0).toLocaleString();
+const payouts = computed(() => state.value?.phase === 'RESULT' ? state.value.result?.players || [] : []);
+const results = computed(() => payouts.value.filter(player => !player.folded && player.payout > 0));
+const myResult = computed(() => payouts.value.find(player =>
+  state.value?.players?.some(seated => seated.self && seated.userId === player.userId)));
+const resultHand = (name) => ({
+  'Royal Flush': '로열 스트레이트 플러시', 'Straight Flush': '스트레이트 플러시',
+  'Four of a Kind': '포카드', 'Full House': '풀 하우스', Flush: '플러시',
+  Straight: '스트레이트', 'Three of a Kind': '트리플', 'Two Pair': '투 페어',
+  'One Pair': '원 페어', 'High Card': '하이카드',
+})[name] || name;
+const cardLabel = (card) => card.slice(1) + ({ S: '♠', H: '♥', D: '♦', C: '♣' })[card[0]];
 const myCards = computed(() => state.value?.players?.find((p) => p.self)?.cards || []);
 const rankIndex = computed(() =>
   opened.value.some(Boolean)
@@ -190,15 +219,7 @@ watch(
     raiseTo.value = v || 400;
   },
 );
-watch(
-  () => state.value,
-  async (s) => {
-    if (s?.phase === 'LOBBY' && !autoReadyTried && s.balance >= 200) {
-      autoReadyTried = true;
-      if (!s.ready) await setReady(true);
-    }
-  },
-);
+
 watch([handSensitivity, fistDelay], () => {
   menuGesture.config.minMove = POKER_INPUT.minMove / handSensitivity.value;
   menuGesture.config.maxMove = POKER_INPUT.maxMove / handSensitivity.value;
@@ -213,17 +234,17 @@ watch(swapHand, (v) => {
   if (camera) camera.swapHand = v;
   menuGesture.block();
 });
-function begin(index) {
+function begin(index, alreadyPinched = false) {
   const next = myCards.value.findIndex((_, i) => !opened.value[i]);
   if (presenting.value || next < 0 || index !== next) return;
   active.value = next;
   peek.value = 0;
   holding.value = true;
-  gesture.reset();
+  if (!alreadyPinched) gesture.reset();
   menuGesture.block();
   inputHint.value =
     (next === 0 ? '왼쪽 첫 카드' : '오른쪽 두 번째 카드') +
-    ' · 엄지·검지를 붙였다 천천히 벌리기 · V 즉시 공개';
+    ' · 엄지·검지를 붙였다 천천히 벌리기 · V 전체 공개';
   syncControls();
 }
 function reveal() {
@@ -236,10 +257,38 @@ function reveal() {
   holding.value = false;
   gesture.reset();
   menuGesture.block();
+  playCardSound();
   inputHint.value = opened.value.every(Boolean)
     ? '두 장 확인 완료 · 검지 좌우 메뉴 · 주먹 선택'
-    : '첫 장 확인 완료 · 검지/주먹으로 오른쪽 카드 확인 선택';
+    : '첫 장 확인 완료 · 엄지와 검지로 오른쪽 카드 집기';
   syncControls();
+}
+function revealAll() {
+  if (help.value || busy.value || pending.value || presenting.value ||
+      myCards.value.length !== 2 || opened.value.every(Boolean)) return;
+  opened.value = myCards.value.map(Boolean);
+  cancel();
+  playCardSound();
+  inputHint.value = '두 장 공개 · 내 차례에 행동을 고르세요';
+}
+function playCardSound() {
+  if (!cardAudio || cardAudio.state !== 'running') return;
+  const length = Math.round(cardAudio.sampleRate * 0.12);
+  const buffer = cardAudio.createBuffer(1, length, cardAudio.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / length) * 0.045;
+  const sound = cardAudio.createBufferSource();
+  sound.buffer = buffer;
+  const filter = cardAudio.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 1500;
+  sound.connect(filter).connect(cardAudio.destination);
+  sound.start();
+}
+function unlockCardAudio() {
+  if (!window.AudioContext) return;
+  cardAudio ||= new AudioContext();
+  if (cardAudio.state === 'suspended') cardAudio.resume().catch(() => {});
 }
 function cancel() {
   active.value = -1;
@@ -257,16 +306,21 @@ function manualPeek(e) {
 async function command(option) {
   if (!option || busy.value || pending.value || help.value || presenting.value) return;
   if (option.kind === 'peek') begin(option.index);
-  else if (option.kind === 'cancel') cancel();
-  else if (option.kind === 'ready') await setReady(!state.value.ready);
-  else if (option.kind === 'action' && option.action === 'RAISE') raiseMode.value = true;
+  else if (option.kind === 'action' && ['RAISE', 'ALL_IN'].includes(option.action)) {
+    raiseMode.value = option.action === 'RAISE' ? 'raise' : 'all-in';
+  }
   else if (option.kind === 'action') await table.action(option.action);
   else if (option.kind === 'back') raiseMode.value = false;
-  else if (option.kind === 'less' || option.kind === 'more')
-    raiseTo.value = Math.max(
-      state.value.minRaiseTo,
-      Math.min(state.value.maxRaiseTo, raiseTo.value + (option.kind === 'less' ? -100 : 100)),
-    );
+  else if (option.kind === 'amount') {
+    const min = state.value.minRaiseTo;
+    const max = state.value.maxRaiseTo;
+    const halfPot = Math.max(min, Math.min(max, min + Math.round(state.value.pot / 200) * 100));
+    const choices = [...new Set([min, halfPot, max])];
+    raiseTo.value = choices[(choices.indexOf(raiseTo.value) + 1) % choices.length];
+  } else if (option.kind === 'confirm-all-in') {
+    await table.action('ALL_IN');
+    raiseMode.value = false;
+  }
   else if (option.kind === 'raise') {
     await table.action('RAISE', raiseTo.value);
     raiseMode.value = false;
@@ -301,7 +355,13 @@ function frame(data) {
       '% · 엄지·검지를 벌려 확인';
     holding.value = v.holding;
     if (v.opened) reveal();
+    else if (v.released) cancel();
     else syncControls();
+    return;
+  }
+  const nextCard = myCards.value.findIndex((card, index) => card && !opened.value[index]);
+  if (nextCard >= 0 && !raiseMode.value && gesture.update(data.points, now, aspect, true).holding) {
+    begin(nextCard, true);
     return;
   }
   const v = menuGesture.update({
@@ -319,19 +379,22 @@ function frame(data) {
 }
 function key(e) {
   if (help.value || presenting.value || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.repeat && (e.key === 'Enter' || e.key.toLowerCase() === 'v')) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     scene?.menuMove(e.key === 'ArrowLeft' ? -1 : 1);
   } else if (e.key === 'Enter') {
     e.preventDefault();
     scene?.menuSelect();
-  } else if (e.key.toLowerCase() === 'v') reveal();
+  } else if (e.key.toLowerCase() === 'v') { unlockCardAudio(); revealAll(); }
   else if (e.key === 'Escape' && active.value >= 0) cancel();
+  else if (e.key === 'Escape' && raiseMode.value) raiseMode.value = false;
 }
 async function toggleCamera() {
   if (!camera) return;
   if (cameraState.value === 'on') camera.stop();
   else {
+    unlockCardAudio();
     scene?.head.reset();
     await camera.start();
   }
@@ -365,11 +428,18 @@ onBeforeUnmount(() => {
   dead = true;
   clearInterval(timer);
   camera?.stop();
+  cardAudio?.close().catch(() => {});
   window.removeEventListener('keydown', key);
   scene?.dispose();
 });
 </script>
 <style scoped>
+.poker-game header, .poker-game button, .rankings summary, .round-result > strong { font-family: Georgia, 'Batang', 'Nanum Myeongjo', serif; }
+.round-result { position: absolute; z-index: 9; inset: 12% auto auto 50%; transform: translateX(-50%); width: min(30rem, 84vw); padding: .85rem 1.15rem; border: 1px solid #ba9c60; border-radius: .65rem; background: #102720f2; color: #f1d99c; pointer-events: none; }
+.result-player { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; padding-block: .35rem; }
+.winning-cards { display: flex; gap: .2rem; }
+.winning-cards b { padding: .1rem .3rem; border-radius: .22rem; background: #fff3d9; color: #1d251f; }
+.winning-cards .red { color: #a72839; }
 .input-settings {
   font-size: 10px;
   color: #c8d2c7;

@@ -15,7 +15,7 @@ export function buildBaccaratLounge(parent){
  const frame=roundedBlock(.11,2.32,4.16,0xbfa06a,{radius:.025,metalness:.65,roughness:.34});frame.position.set(-7.42,1.93,3.25);root.add(frame);
  const screenCanvas=document.createElement('canvas');screenCanvas.width=1536;screenCanvas.height=864;const map=new T.CanvasTexture(screenCanvas);map.colorSpace=T.SRGBColorSpace;
  const screen=new T.Mesh(new T.PlaneGeometry(4.02,2.26),new T.MeshBasicMaterial({map,toneMapped:false}));screen.position.set(-7.30,1.93,3.25);screen.rotation.y=Math.PI/2;screen.name='baccarat-live-spectator-screen';root.add(screen);
- const title=canvasSign('THE AUREUM SALON','공용 경기 관전 · 골드 라운지',2.75,.42);title.position.set(-5.45,2.95,5.5);root.add(title);
+ const title=canvasSign('THE CASH-NO SALON','공용 경기 관전 · 골드 라운지',2.75,.42);title.position.set(-5.45,2.95,5.5);root.add(title);
  for(const seat of baccaratLoungeSeats){
    const chair=new T.Group();chair.name=seat.id;chair.position.set(...seat.pos);chair.rotation.y=-Math.PI/2;root.add(chair);
    const base=new T.Mesh(new T.CylinderGeometry(.42,.44,.06,32),gold);base.position.y=.10;chair.add(base);
@@ -49,10 +49,10 @@ export function buildBaccaratLounge(parent){
 export function buildBaccaratAttractions(parent){
  const gallery=new T.Group();gallery.name='baccarat-card-gallery';parent.add(gallery);const exhibits=[];
  for(const [i,suit]of ['♠','♥','♦','♣'].entries()){
-   const x=[-5.45,-3.65,3.65,5.45][i],c=document.createElement('canvas');c.width=512;c.height=768;const ctx=c.getContext('2d');ctx.fillStyle='#15121b';ctx.fillRect(0,0,512,768);ctx.strokeStyle='#c4a467';ctx.lineWidth=12;ctx.strokeRect(14,14,484,740);ctx.textAlign='center';ctx.fillStyle='#dfc18b';ctx.font='100px Georgia';ctx.fillText('A',256,180);ctx.font='260px Georgia';ctx.fillText(suit,256,500);ctx.font='26px sans-serif';ctx.fillText('AUREUM COLLECTION',256,665);const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+   const x=[-5.45,-3.65,3.65,5.45][i],c=document.createElement('canvas');c.width=512;c.height=768;const ctx=c.getContext('2d');ctx.fillStyle='#15121b';ctx.fillRect(0,0,512,768);ctx.strokeStyle='#c4a467';ctx.lineWidth=12;ctx.strokeRect(14,14,484,740);ctx.textAlign='center';ctx.fillStyle='#dfc18b';ctx.font='100px Georgia';ctx.fillText('A',256,180);ctx.font='260px Georgia';ctx.fillText(suit,256,500);ctx.font='26px sans-serif';ctx.fillText('CASH-NO COLLECTION',256,665);const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
    const art=new T.Mesh(new T.BoxGeometry(.72,1.08,.045),new T.MeshStandardMaterial({map,metalness:.35,roughness:.52,emissive:0x3a2910,emissiveIntensity:.12}));art.position.set(x,1.9,-7.52);gallery.add(art);const shelf=roundedBlock(.98,.08,.40,0x15151b,{radius:.025});shelf.position.set(x,1.29,-7.5);gallery.add(shelf);exhibits.push(art);
  }
  buildNightWindow(parent,{position:[7.73,2.12,-3.4],rotationY:-Math.PI/2,width:5.5,height:2.65});
- const sign=canvasSign('AUREUM · CARD ATELIER','바카라 아트 컬렉션 · 가까이에서 감상하세요',3.5,.5);sign.position.set(0,3.0,-7.55);gallery.add(sign);
+ const sign=canvasSign('CASH-NO · CARD ATELIER','바카라 아트 컬렉션 · 가까이에서 감상하세요',3.5,.5);sign.position.set(0,3.0,-7.55);gallery.add(sign);
  return {update(camera){for(const art of exhibits){const distance=Math.hypot(camera.position.x-art.position.x,camera.position.z-art.position.z);art.material.emissiveIntensity=distance<2.4?.7:.12;}}};
 }

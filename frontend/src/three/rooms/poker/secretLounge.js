@@ -73,7 +73,7 @@ export function buildSecretLounge(g) {
         box(hinge, 0.115, 0.009, 0.012, bx, y + 0.06 + dy, 0.148, gold);
     }
   }
-  const nameplate = sign('AUREUM', 'PRIVATE COLLECTION', 0.8, 0.2);
+  const nameplate = sign('CASH-NO', 'PRIVATE COLLECTION', 0.8, 0.2);
   nameplate.position.set(1.15, 2.98, 0.15);
   hinge.add(nameplate);
   const shelfLight = new T.PointLight(0xffd7a0, 3, 2.8);
@@ -102,7 +102,7 @@ export function buildSecretLounge(g) {
   record.name = 'poker-lounge-record';
   cyl(table, 0.045, 0.018, 0, 0.56, 0, gold);
   g.add(table);
-  const title = sign('THE INNER CIRCLE', 'MEMBERS ONLY · AUREUM', 4.7, 0.85);
+  const title = sign('THE INNER CIRCLE', 'MEMBERS ONLY · CASH-NO', 4.7, 0.85);
   title.position.set(0, 3.6, -9.8);
   g.add(title);
   for (const x of [-8, -2, 2, 8]) {

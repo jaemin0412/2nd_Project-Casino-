@@ -5,7 +5,7 @@
     <div class="stage-topbar">
       <div class="phase-pill">
         <span class="dot" :class="{ busy: phase === 'PLAYING' || phase === 'FLOP' }"></span>
-        <strong>{{ gameCode === 'BLACKJACK' ? 'AUREUM BLACKJACK' : 'AUREUM TEXAS HOLD\'EM' }}</strong>
+        <strong>{{ gameCode === 'BLACKJACK' ? 'CASH-NO BLACKJACK' : 'CASH-NO TEXAS HOLD\'EM' }}</strong>
         <span class="sep">|</span>
         <span class="state-text">{{ phaseLabel }}</span>
       </div>

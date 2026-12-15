@@ -6,7 +6,7 @@ import { buildEntranceInterior } from './interior.js';
 
 export const entranceRoom = {
   id: 'entrance-room',
-  bannerName: 'AUREUM GRAND CASINO · GRAND ENTRANCE',
+  bannerName: 'CASH-NO GRAND CASINO · GRAND ENTRANCE',
   size: { width: 16, height: 7.5, depth: 30 },
   theme: {
     floorColor: 0x161114,

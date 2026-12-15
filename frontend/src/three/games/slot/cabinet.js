@@ -156,7 +156,7 @@ function buildClassicShell(machine, metal, theme) {
     ctx.strokeRect(15, 15, 994, 226);
     ctx.fillStyle = '#ffe2a1';
     ctx.font = 'bold 94px Georgia';
-    ctx.fillText('AUREUM', 512, 111);
+    ctx.fillText('CASH-NO', 512, 111);
     ctx.fillStyle = theme.accent;
     ctx.font = 'bold 40px Georgia';
     ctx.fillText(theme.name, 512, 185, 900);

@@ -214,7 +214,7 @@ export function buildBlackjackArchitecture(group) {
     box(0.22, 2.8, 0.17, x, 4.5, -11.75, dark);
     box(0.055, 2.45, 0.1, x, 4.5, -11.64, warm);
   }
-  const title = canvasSign('AUREUM · AVENGERS HALL', 'BLACKJACK 21 · HEROES ASSEMBLE', 7.4, 1.0);
+  const title = canvasSign('CASH-NO · AVENGERS HALL', 'BLACKJACK 21 · HEROES ASSEMBLE', 7.4, 1.0);
   title.position.set(0, 8.2, -11.86);
   group.add(title);
   return { gold, dark };

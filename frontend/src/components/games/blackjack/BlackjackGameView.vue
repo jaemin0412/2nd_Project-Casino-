@@ -9,7 +9,7 @@
     </section>
     <template v-else>
       <header class="bj-brand">
-        <strong>AUREUM · BLACKJACK</strong
+        <strong>CASH-NO · BLACKJACK</strong
         ><span>SEAT {{ state?.mySeat || '—' }} · ROUND {{ state?.roundNo || '—' }}</span
         ><b>{{ phaseText }}</b
         ><span

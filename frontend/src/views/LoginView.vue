@@ -53,12 +53,16 @@ async function handleSubmit() {
 <template>
   <section class="login-screen">
     <form class="login-panel" @submit.prevent="handleSubmit">
+      <div class="club-tag">
+        CAS<span class="cash-h">H<span class="cash-mark" aria-hidden="true">💵</span></span>-NO
+      </div>
+
       <h1 class="login-title">
         {{ mode === 'login' ? 'LOGIN' : mode === 'register' ? 'SIGN UP' : 'ADULT VERIFY' }}
       </h1>
 
       <label class="login-field">
-        <span aria-hidden="true">✉</span>
+        <span class="field-icon" aria-hidden="true">✉</span>
         <input
           v-model="email"
           type="email"
@@ -70,7 +74,7 @@ async function handleSubmit() {
       </label>
 
       <div class="login-field">
-        <span aria-hidden="true">🔒</span>
+        <span class="field-icon" aria-hidden="true">🔒</span>
         <input
           v-model="password"
           :type="showPassword ? 'text' : 'password'"
@@ -89,6 +93,7 @@ async function handleSubmit() {
       </div>
 
       <label v-if="mode === 'register'" class="login-field">
+        <span class="field-icon" aria-hidden="true">♣</span>
         <input
           v-model="nickname"
           type="text"
@@ -100,7 +105,7 @@ async function handleSubmit() {
       </label>
 
       <label v-if="mode === 'register' || mode === 'verify'" class="login-field">
-        <span aria-hidden="true">🎂</span>
+        <span class="field-icon" aria-hidden="true">🎂</span>
         <input
           v-model="birthDate"
           type="date"
@@ -115,7 +120,7 @@ async function handleSubmit() {
           loading
             ? '처리 중…'
             : mode === 'login'
-              ? 'Sign in'
+              ? 'ENTER CASINO'
               : mode === 'register'
                 ? '가입 후 입장'
                 : '성인 인증 완료'
@@ -148,6 +153,40 @@ async function handleSubmit() {
 </template>
 
 <style scoped>
+
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f3cf8b;
+}
+
+.cash-h {
+  position: relative;
+  display: inline-block;
+}
+
+.cash-mark {
+  position: absolute;
+  top: -0.72em;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.44em;
+  line-height: 1;
+  -webkit-text-fill-color: initial;
+  filter: none;
+}
+
+.cash-badge {
+  position: absolute;
+  top: -0.55em;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.45em;
+  line-height: 1;
+  pointer-events: none;
+}
 .login-screen {
   box-sizing: border-box;
   min-height: 100vh;
@@ -156,29 +195,52 @@ async function handleSubmit() {
   justify-items: end;
   padding: 32px clamp(24px, 9vw, 140px);
   color: #f5ead4;
-  background: #17110c url('/login-lounge.png') center / cover no-repeat;
+  background:
+    radial-gradient(circle at 78% 45%, rgba(212, 175, 55, 0.12), transparent 45%),
+    #17110c url('/login-lounge.png') center / cover no-repeat;
 }
 
 .login-panel {
+  position: relative;
   box-sizing: border-box;
   display: grid;
   gap: 14px;
   width: min(100%, 430px);
-  padding: clamp(20px, 4vw, 36px);
-  background: rgba(20, 15, 11, 0.78);
-  border: 1px solid #6e5535;
+  padding: clamp(22px, 4vw, 36px);
+  background: linear-gradient(165deg, rgba(26, 19, 14, 0.88), rgba(14, 11, 9, 0.92));
+  border: 1px solid rgba(212, 175, 55, 0.55);
   border-radius: 16px;
+  box-shadow:
+    inset 0 0 0 1px rgba(243, 207, 139, 0.14),
+    0 24px 60px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(8px);
   color: #f5ead4;
+}
+
+.club-tag {
+  justify-self: center;
+  margin-top: 8px;
+  margin-bottom: 4px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.15;
+  background: linear-gradient(180deg, #fff3c4 0%, #f3cf8b 48%, #b88435 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(212, 175, 55, 0.35));
 }
 
 .login-title {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 0 0 8px;
-  color: #e8c889;
-  font: 600 36px Georgia, serif;
-  letter-spacing: 0.08em;
+  margin: 0 0 6px;
+  color: #f3cf8b;
+  font: 600 34px Georgia, serif;
+  letter-spacing: 0.1em;
+  text-shadow: 0 2px 12px rgba(212, 175, 55, 0.25);
 }
 
 .login-title::before,
@@ -186,7 +248,7 @@ async function handleSubmit() {
   content: '';
   flex: 1;
   height: 1px;
-  background: #987644;
+  background: linear-gradient(90deg, transparent, #a88246, transparent);
 }
 
 .login-field {
@@ -194,13 +256,20 @@ async function handleSubmit() {
   align-items: center;
   gap: 12px;
   padding: 0 14px;
-  background: #17120e;
-  border: 1px solid #806644;
-  border-radius: 8px;
+  background: #150f0b;
+  border: 1px solid #6e5535;
+  border-radius: 10px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .login-field:focus-within {
   border-color: #f3cf8b;
+  box-shadow: 0 0 0 2px rgba(243, 207, 139, 0.16);
+}
+
+.field-icon {
+  color: #d4af37;
+  font-size: 15px;
 }
 
 .login-field input {
@@ -209,54 +278,91 @@ async function handleSubmit() {
   padding: 14px 0;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: #f5ead4;
   font: inherit;
+}
+
+.login-field input::placeholder {
+  color: rgba(245, 234, 212, 0.45);
 }
 
 .login-field input:focus {
   outline: none;
 }
 
+/* 브라우저 자동완성 흰색 배경 방지 */
+.login-field input:-webkit-autofill,
+.login-field input:-webkit-autofill:hover,
+.login-field input:-webkit-autofill:focus,
+.login-field input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #150f0b inset !important;
+  -webkit-text-fill-color: #f5ead4 !important;
+  caret-color: #f5ead4;
+  transition: background-color 9999s ease-out 0s;
+}
+
 .password-toggle {
-  padding: 4px;
+  padding: 4px 6px;
   border: 0;
   background: transparent;
   color: #e8c889;
+  font-size: 13px;
   cursor: pointer;
 }
 
+.password-toggle:hover {
+  color: #fff0c2;
+}
+
 .sign-in {
-  padding: 13px;
-  border: 1px solid #bd914f;
-  border-radius: 8px;
-  background: linear-gradient(145deg, #f3cf8b, #a16b32);
-  color: #24170c;
+  margin-top: 4px;
+  padding: 14px;
+  border: 1px solid #e5bd73;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #f7dc9c 0%, #c89347 52%, #8f5d24 100%);
+  color: #1c1108;
   font: inherit;
-  font-weight: 700;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 8px 20px rgba(161, 107, 50, 0.35);
   cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.sign-in:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.sign-in:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .verification-btn {
   margin-top: 6px;
   padding-top: 14px;
   border: 0;
-  border-top: 1px solid #6e5535;
+  border-top: 1px solid rgba(152, 118, 68, 0.45);
   background: transparent;
   color: #e8c889;
   font: inherit;
+  font-size: 14px;
   text-align: center;
   text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .login-status {
   margin: 0;
   color: #a7f3d0;
+  font-size: 14px;
 }
 
 .login-error {
   margin: 0;
   color: #ffb1a4;
+  font-size: 14px;
 }
 
 .mode-toggle {
@@ -266,8 +372,15 @@ async function handleSubmit() {
   background: transparent;
   color: #e8c889;
   font: inherit;
+  font-size: 14px;
   text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.verification-btn:hover:not(:disabled),
+.mode-toggle:hover:not(:disabled) {
+  color: #fff0c2;
 }
 
 .sign-in:disabled,

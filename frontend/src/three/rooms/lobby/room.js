@@ -7,7 +7,7 @@ import { createLobbyFountainRuntime } from './fountainEffects.js';
 
 export const lobbyRoom = {
   id: 'lobby-room',
-  bannerName: 'AUREUM CASINO · MAIN LOBBY',
+  bannerName: 'CASH-NO CASINO · MAIN LOBBY',
   size: { width: 26, height: 8.2, depth: 26 },
   theme: {
     floorColor: 0x2a090d,

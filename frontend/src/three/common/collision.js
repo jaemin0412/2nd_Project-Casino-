@@ -17,7 +17,6 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
 
   roomGroup.updateMatrixWorld(true);
 
-  // 계단 등 바닥보다 높은 walkableMeshes의 2D 영역 수집 (계단 카펫·테두리 충돌 제외용)
   const elevatedWalkableBoxes = [];
   for (const wm of walkableMeshes) {
     const wBox = new THREE.Box3().setFromObject(wm);
@@ -35,13 +34,11 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
     portals.some((p) => Math.hypot(cx - p.pos[0], cz - p.pos[2]) < 1.8);
 
   const isInStairZone = (cx, cz) => {
-    // 1. 높은 walkable 영역(계단 발판)과 겹치는 장식 메쉬 제외
     for (const eb of elevatedWalkableBoxes) {
       if (cx >= eb.minX && cx <= eb.maxX && cz >= eb.minZ && cz <= eb.maxZ) {
         return true;
       }
     }
-    // 2. stairPortals 구간 제외
     for (const sp of stairPortals) {
       const minZ = Math.min(sp.startZ, sp.triggerZ) - 2.0;
       const maxZ = Math.max(sp.startZ, sp.triggerZ) + 2.0;
@@ -56,7 +53,6 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
     if (obj.userData?.ignoreCollision) return;
     if (!obj.visible && !obj.userData?.forceCollider) return;
 
-    // 강제 충돌체(계단 측면 벽 등)는 isInStairZone / 크기 필터를 건너뛰고 바로 등록
     if (obj.isMesh && obj.userData?.forceCollider) {
       const box = new THREE.Box3().setFromObject(obj);
       staticBoxes.push({
@@ -65,6 +61,48 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
         minZ: box.min.z,
         maxZ: box.max.z,
       });
+      return;
+    }
+
+    // InstancedMesh 묶음: 개별 인스턴스(의자, 테이블, 소품 등)별 월드 박스 생성
+    if (obj.isInstancedMesh && obj.geometry) {
+      if (!obj.geometry.boundingBox) {
+        obj.geometry.computeBoundingBox();
+      }
+      const localBox = obj.geometry.boundingBox;
+      if (!localBox || localBox.isEmpty()) return;
+
+      const instanceMatrix = new THREE.Matrix4();
+      const worldMatrix = new THREE.Matrix4();
+      const worldBox = new THREE.Box3();
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+
+      for (let i = 0; i < obj.count; i++) {
+        obj.getMatrixAt(i, instanceMatrix);
+        worldMatrix.multiplyMatrices(obj.matrixWorld, instanceMatrix);
+        worldBox.copy(localBox).applyMatrix4(worldMatrix);
+        worldBox.getSize(size);
+        worldBox.getCenter(center);
+
+        // 바닥·평면성 장식만 제외하고 의자·바스툴 등 가구는 포함
+        if (worldBox.max.y < 0.2) continue;
+        if (size.y < 0.2) continue;
+        if (size.x > roomW * 0.75 || size.z > roomD * 0.75) continue;
+        if (size.x < 0.12 && size.z < 0.12) continue;
+        if (isNearPortal(center.x, center.z)) continue;
+        if (isInStairZone(center.x, center.z)) continue;
+
+        const pad = 0.04;
+        staticBoxes.push({
+          minY: worldBox.min.y,
+          maxY: worldBox.max.y,
+          minX: worldBox.min.x - pad,
+          maxX: worldBox.max.x + pad,
+          minZ: worldBox.min.z - pad,
+          maxZ: worldBox.max.z + pad,
+        });
+      }
       return;
     }
 
@@ -105,7 +143,6 @@ export function collectRoomColliders(roomGroup, walkableMeshes = [], roomConfig 
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
 
-      // 바닥/카펫/천장/간판/외벽/낮은 계단 단차 제외
       if (box.max.y < 0.28) return;
       if (size.y < 0.35) return;
       if (size.x > roomW * 0.72 || size.z > roomD * 0.72) return;
@@ -140,7 +177,6 @@ export function resolvePlayerCollision(position, colliders) {
   if (!colliders) return;
   const { staticBoxes, dynamicNpcs } = colliders;
 
-  // 1. 정적 사물 (AABB vs 원형 플레이어)
   for (let i = 0; i < staticBoxes.length; i++) {
     const b = staticBoxes[i];
     if (
@@ -175,7 +211,6 @@ export function resolvePlayerCollision(position, colliders) {
     }
   }
 
-  // 2. 동적 NPC (원형 vs 원형)
   for (let i = 0; i < dynamicNpcs.length; i++) {
     const npc = dynamicNpcs[i];
     if (

@@ -249,7 +249,7 @@ function bottle(parent, x, y, z, index) {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#263728';
     ctx.font = 'bold 30px Georgia';
-    ctx.fillText('AUREUM', 128, 72);
+    ctx.fillText('CASH-NO', 128, 72);
     const map = new T.CanvasTexture(c);
     map.colorSpace = T.SRGBColorSpace;
     labelMaterial = new T.MeshStandardMaterial({ map, roughness: 0.75 });

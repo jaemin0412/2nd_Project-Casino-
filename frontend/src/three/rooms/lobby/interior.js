@@ -30,7 +30,7 @@ export function buildLobbyInterior(group, walkableMeshes) {
 
   // 정면 상단 웰컴 간판
   const welcomeSign = createZoneSign(
-    'AUREUM GRAND CASINO',
+    'CASH-NO GRAND CASINO',
     'SELECT A ROOM TO PLAY',
     '#f5d78e',
     5.4,

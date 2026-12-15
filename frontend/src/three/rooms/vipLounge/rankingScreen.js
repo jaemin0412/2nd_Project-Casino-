@@ -6,7 +6,7 @@ let rankingTexture = null;
 
 // 기본 표시용 더미 데이터 (백엔드 API 연동 전 미리보기용)
 const DEFAULT_RANKINGS = [
-  { rank: 1, nickname: 'AUREUM_KING', tier: 'ROYAL', chips: 2450000, winRate: 68.4 },
+  { rank: 1, nickname: 'CASH-NO_KING', tier: 'ROYAL', chips: 2450000, winRate: 68.4 },
   { rank: 2, nickname: 'VIP_JAE', tier: 'DIAMOND', chips: 1820000, winRate: 64.1 },
   { rank: 3, nickname: 'GOLDEN_ACE', tier: 'DIAMOND', chips: 1390000, winRate: 59.8 },
   { rank: 4, nickname: 'LUNA_HIGH', tier: 'PLATINUM', chips: 985000, winRate: 55.2 },
@@ -40,7 +40,7 @@ export function updateVipRankingBoard(list = DEFAULT_RANKINGS) {
   ctx.fillStyle = '#fde047';
   ctx.font = 'bold 34px "Pretendard", "Malgun Gothic", sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('AUREUM VIP LIVE RANKING', 48, 76);
+  ctx.fillText('CASH-NO VIP LIVE RANKING', 48, 76);
 
   // LIVE 배지
   ctx.fillStyle = '#ef4444';

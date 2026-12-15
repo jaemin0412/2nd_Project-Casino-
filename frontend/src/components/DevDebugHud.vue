@@ -18,7 +18,7 @@ const isDev = import.meta.env.DEV;
 const isOpen = ref(false);
 const statusMsg = ref('F2로 열기/닫기');
 
-const STORAGE_KEY = 'aureum_dev_bookmarks_v1';
+const STORAGE_KEY = 'CASH-NO_dev_bookmarks_v1';
 const allBookmarks = ref({});
 
 const loadBookmarks = () => {

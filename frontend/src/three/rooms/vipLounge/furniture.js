@@ -39,20 +39,20 @@ export const vipLoungeFurnitureModels = {
   stageChampagneCart: { file: '샴페인카트.glb', pos: [-13.4, 0, -10.8], rotY: -0.3, targetHeight: 1.0, snapBottomY: 0 },
 
   // 3. 뒷벽 대형 와인바 존
-  item3: { file: '와인바캐비넷.glb', pos: [0, 0, -14.9], rotY: 0, targetHeight: 3.6, snapBottomY: 0, noCastShadow: true },
-  wineFridge1: { file: '와인냉장고.glb', pos: [-3.8, 0, -14.85], rotY: 0, targetHeight: 2.8, snapBottomY: 0, noCastShadow: true },
-  wineFridge2: { file: '와인냉장고.glb', pos: [-5.6, 0, -14.85], rotY: 0, targetHeight: 2.8, snapBottomY: 0, noCastShadow: true },
-  wineFridge3: { file: '와인냉장고.glb', pos: [3.8, 0, -14.85], rotY: 0, targetHeight: 2.8, snapBottomY: 0, noCastShadow: true },
-  wineFridge4: { file: '와인냉장고.glb', pos: [5.6, 0, -14.85], rotY: 0, targetHeight: 2.8, snapBottomY: 0, noCastShadow: true },
-  barStool1: { file: '바스툴.glb', pos: [-2.4, 0, -13.1], rotY: Math.PI, targetHeight: 0.88, snapBottomY: 0 },
-  barStool2: { file: '바스툴.glb', pos: [-0.8, 0, -13.1], rotY: Math.PI, targetHeight: 0.88, snapBottomY: 0 },
-  barStool3: { file: '바스툴.glb', pos: [0.8, 0, -13.1], rotY: Math.PI, targetHeight: 0.88, snapBottomY: 0 },
-  barStool4: { file: '바스툴.glb', pos: [2.4, 0, -13.1], rotY: Math.PI, targetHeight: 0.88, snapBottomY: 0 },
-  item13: { file: '위스키잔세트.glb', pos: [-1.0, 0, -12.2], rotY: 0, targetHeight: 0.28, snapBottomY: 1.11 },
-  item14: { file: '와인잔성.glb', pos: [1.5, 0, -12.2], rotY: 0, targetHeight: 0.68, snapBottomY: 1.11 },
-  cocktailCherry: { file: '체리칵테일.glb', pos: [-2.2, 0, -12.2], rotY: 0.3, targetHeight: 0.30, snapBottomY: 1.11 },
-  cocktailPeach: { file: '피치칵테일.glb', pos: [2.5, 0, -12.2], rotY: -0.4, targetHeight: 0.30, snapBottomY: 1.11 },
-  item15: { file: '샴페인카트.glb', pos: [-7.6, 0, -12.4], rotY: 0.4, targetHeight: 1.0, snapBottomY: 0 },
+  item3: { file: '와인바캐비넷.glb', pos: [0, 0, -17.35], rotY: 0, targetHeight: 3.6, snapBottomY: 0, noCastShadow: true },
+  wineFridge1: { file: '와인냉장고.glb', pos: [-3.8, 0, -17.35], rotY: 0, targetHeight: 2.8, snapBottomY: 0, noCastShadow: true },
+  wineFridge2: { file: '와인냉장고.glb', pos: [-5.6, 0, -17.35], rotY: 0, targetHeight: 2.8, snapBottomY: 0, noCastShadow: true },
+  wineFridge3: { file: '와인냉장고.glb', pos: [3.8, 0, -17.35], rotY: 0, targetHeight: 2.8, snapBottomY: 0, noCastShadow: true },
+  wineFridge4: { file: '와인냉장고.glb', pos: [5.6, 0, -17.35], rotY: 0, targetHeight: 2.8, snapBottomY: 0, noCastShadow: true },
+  barStool1: { file: '바스툴.glb', pos: [-2.4, 0, -13.45], rotY: Math.PI, targetHeight: 0.88, snapBottomY: 0 },
+  barStool2: { file: '바스툴.glb', pos: [-0.8, 0, -13.45], rotY: Math.PI, targetHeight: 0.88, snapBottomY: 0 },
+  barStool3: { file: '바스툴.glb', pos: [0.8, 0, -13.45], rotY: Math.PI, targetHeight: 0.88, snapBottomY: 0 },
+  barStool4: { file: '바스툴.glb', pos: [2.4, 0, -13.45], rotY: Math.PI, targetHeight: 0.88, snapBottomY: 0 },
+  item13: { file: '위스키잔세트.glb', pos: [-1.0, 0, -14.6], rotY: 0, targetHeight: 0.28, snapBottomY: 1.11 },
+  item14: { file: '와인잔성.glb', pos: [1.5, 0, -14.6], rotY: 0, targetHeight: 0.68, snapBottomY: 1.11 },
+  cocktailCherry: { file: '체리칵테일.glb', pos: [-2.2, 0, -14.6], rotY: 0.3, targetHeight: 0.30, snapBottomY: 1.11 },
+  cocktailPeach: { file: '피치칵테일.glb', pos: [2.5, 0, -14.6], rotY: -0.4, targetHeight: 0.30, snapBottomY: 1.11 },
+  item15: { file: '샴페인카트.glb', pos: [-7.6, 0, -15.6], rotY: 0.4, targetHeight: 1.0, snapBottomY: 0 },
 
   // 4. 남서쪽 벽난로 & 흔들의자 존 (벽난로 x: -21.2, 흔들의자 x: -17.8, 테이블 x: -16.1)
   fireplace1: { file: '벽난로.glb', pos: [-21.2, 0, 5.5], rotY: Math.PI / 2, targetHeight: 2.5, snapBottomY: 0, noCastShadow: true },
@@ -74,8 +74,7 @@ export const vipLoungeFurnitureModels = {
   sofaSingle4: { file: '1인용 소파.glb', pos: [7.4, 0, -4.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
   sofaSingle5: { file: '1인용 소파.glb', pos: [7.4, 0, -1.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
   sofaSingle6: { file: '1인용 소파.glb', pos: [7.4, 0, 1.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
-  rightWallSofa1: { file: '1인용 소파.glb', pos: [19.8, 0, -12.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
-  rightWallSofa2: { file: '1인용 소파.glb', pos: [19.8, 0, -6.5], rotY: -Math.PI / 2, targetHeight: 1.0, snapBottomY: 0 },
+  
   // furniture.js — 좌측 공연장 존 주변 소품 정리
   stageChampagneCart: { file: '샴페인카트.glb', pos: [-11.2, 0, -13.2], rotY: -0.3, targetHeight: 1.0, snapBottomY: 0 },
 

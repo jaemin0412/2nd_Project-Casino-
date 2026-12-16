@@ -70,6 +70,7 @@ import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
 import { HeadLook } from '../three/common/tracking/headLook.js';
 import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
+import { useRoomMusic } from '../composables/useRoomMusic.js';
 
 const props = defineProps({ restoreView: Object, hidePlayerHud: Boolean });
 const emit = defineEmits(['open-game', 'hud-updated']);
@@ -106,6 +107,12 @@ const containerRef = ref(null);
 const loadingProgress = ref(0);
 const loadingLabel = ref('카지노 에셋 로딩 중...');
 const isTransitioning = ref(false);
+const musicRoomId = ref(null);
+const setRoomMusic = useRoomMusic();
+
+watch([musicRoomId, isTransitioning], ([roomId, transitioning]) => {
+  setRoomMusic(transitioning ? null : roomId);
+});
 const transitionLabel = ref('');
 const nearbyZone = ref(null);
 const seatedZone = ref(null);
@@ -252,7 +259,9 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   loadingProgress.value = 0;
   isTransitioning.value = useFade;
 
-  roomTransitionAd.value = useFade && fromRoomId && fromRoomId !== nextRoom.id
+  const showRoomAds = import.meta.env.VITE_ROOM_TRANSITION_ADS !== 'false';
+
+  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id
     ? { id: mySeq, roomId: nextRoom.id, ready: false }
     : null;
 
@@ -296,6 +305,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   scene.add(prepared.group);
   currentRoomGroup = prepared.group;
   currentRoom = nextRoom;
+  musicRoomId.value = nextRoom.id;
   currentRoomRuntime = runtime;
   walkableMeshes = prepared.walkable;
   roomNpcs = prepared.npcs;
@@ -531,9 +541,20 @@ const handleInteract = (zone) => {
   } else if (zone.type === 'photo-zone') {
     showHudNotice('📸 CASH-NO VIP 스카이 야경 포토존에서 기념 촬영을 완료했습니다!');
   } else if (zone.type === 'doorman') {
-    showHudNotice(
-      '🎩 도어맨: "CASH-NO에 오신 것을 환영합니다! 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요."',
-    );
+        const line = '캐시노에 오신 것을 환영합니다. 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요.';
+    showHudNotice('🎩 도어맨: ' + line);
+
+    const speech = window.speechSynthesis;
+    if (speech && 'SpeechSynthesisUtterance' in window && !speech.speaking) {
+      const voiceLine = new SpeechSynthesisUtterance(line);
+      voiceLine.lang = 'ko-KR';
+      const selectedVoice = speech.getVoices()
+  .find(voice => voice.name === 'Google의 한국의');
+
+if (selectedVoice) voiceLine.voice = selectedVoice;
+      voiceLine.rate = 0.95;
+      speech.speak(voiceLine);
+    };
   } else if (zone.type === 'reception') {
     showHudNotice(
       '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."',

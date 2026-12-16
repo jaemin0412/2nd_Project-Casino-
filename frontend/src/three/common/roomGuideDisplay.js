@@ -60,7 +60,7 @@ export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact 
   group.add(sign);
 }
 
-export function withRoomGuide(createRuntime) {
+export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } = {}) {
   return (options) => {
     const { group, camera } = options;
     const runtime = createRuntime(options);
@@ -76,7 +76,7 @@ export function withRoomGuide(createRuntime) {
     const speakingRange = guide.speakingRange;
     let dead = false;
     let seated = false;
-    loadRoomModels(npcGroup, [{
+        if (!existingStaff) loadRoomModels(npcGroup, [{
       file: 'reception/yuna.glb',
       pos: guide.compact
         ? [guide.x - Math.sin(guide.staffYaw) * 0.7, 0, guide.z - Math.cos(guide.staffYaw) * 0.7]
@@ -155,6 +155,7 @@ export function withRoomGuide(createRuntime) {
       if (!inRange() || dialog.open || document.querySelector('dialog[open]')) return;
       if (document.pointerLockElement) document.exitPointerLock();
       dialog.showModal();
+            onOpen?.();
       return true;
     }
     function talk(event) {

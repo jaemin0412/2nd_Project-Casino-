@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { roomMusicVolume } from '../composables/useRoomMusic.js';
 
 defineEmits(['open-tablet']);
 
@@ -58,7 +59,21 @@ async function handleLogout() {
           {{ chipDelta.text }}
         </span>
       </div>
+      <details class="music-control">
+  <summary
+  class="hud-btn music-trigger"
+  aria-label="배경음악 볼륨"
+  @dblclick="roomMusicVolume = 0"
+>
+    <span aria-hidden="true">{{ roomMusicVolume === 0 ? '🔇' : '🔊' }}</span>
+  </summary>
 
+  <label class="music-panel">
+    <span>배경음악</span>
+    <input v-model.number="roomMusicVolume" type="range" min="0" max="100" step="1" />
+    <output>{{ roomMusicVolume }}%</output>
+  </label>
+</details>
       <button class="hud-btn gold" @click="$emit('open-tablet', 'SHOP')">
         📱 VIP 태블릿 (TAB)
       </button>
@@ -157,4 +172,43 @@ async function handleLogout() {
   border-color: rgba(248, 113, 113, 0.45);
   color: #fca5a5;
 }
+.music-control {
+  position: relative;
+}
+
+.music-trigger {
+  list-style: none;
+}
+
+.music-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.music-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #806635;
+  border-radius: 10px;
+  background: #11141d;
+  color: #f5d77f;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.music-panel input {
+  width: 112px;
+  accent-color: #d4af37;
+}
+
+.music-panel output {
+  min-width: 4ch;
+  text-align: right;
+}
 </style>
+

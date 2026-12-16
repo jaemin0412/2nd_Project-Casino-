@@ -1,12 +1,12 @@
-import { addPortalDoor } from '../../common/roomHelpers';
+import { addStyledGameDoor } from '../../common/gameDoorStyle.js';
 
 export function buildPokerPortals(group) {
-  addPortalDoor(group, {
+  addStyledGameDoor(group, {
     pos: [0, 0, 9.82],
     rotY: Math.PI,
     title: 'EXIT TO LOBBY',
     subtitle: '메인 로비로 이동',
     accentColor: '#f5d78e',
     accentHex: 0xd4af37,
-  });
+  }, 'dice');
 }

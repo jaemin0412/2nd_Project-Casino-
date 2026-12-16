@@ -16,12 +16,16 @@
         <button class="help-button" @click="showHelp=true">게임 방법 · 메뉴</button>
         <span :class="['tracking', { live: handPresent }]">● {{ handPresent ? '오른손 인식 중' : playing ? '딜러 진행 중 · 손 입력 대기' : cameraState === 'on' ? '오른손을 보여주세요' : '마우스로 베팅 가능' }}</span>
         <button :disabled="cameraState === 'permission' || cameraState === 'loading'" @click="toggleCamera">{{ cameraState === 'on' ? '카메라 끄기' : cameraState === 'loading' ? '손 인식 준비 중…' : '카메라 연결' }}</button>
+      <GameCameraOptions v-model:preview="showPreview" v-model:left-hand="swapHand" v-model:head-look="headEnabled" :active="cameraState === 'on'">
+        <video ref="video" muted playsinline aria-hidden="true"></video>
+        <svg viewBox="0 0 640 480" aria-hidden="true"><circle v-for="(p,i) in handPoints" :key="i" :cx="(1-p.x)*640" :cy="p.y*480" r="5" fill="#a5f7bb"/></svg>
+      </GameCameraOptions>
         <template v-if="cameraState==='on'">
           <span class="tracking">{{facePresent?(headCalibrated?'● 얼굴 인식 · 고개로 시야 이동':'● 정면 보정 중 · 잠깐 정면을 유지하세요'):'○ 얼굴을 정면으로 보여주세요'}} · {{fps}}fps</span>
           <button @click="calibrate">정면 보정</button><div class="look-buttons"><button @click="game?.lookSide(-1)">왼쪽 좌석</button><button @click="game?.lookSide(0)">정면</button><button @click="game?.lookSide(1)">오른쪽 좌석</button></div>
-          <label><input type="checkbox" v-model="headEnabled">고개로 둘러보기</label>
+
           <label>시선 감도 <input aria-label="시선 감도" type="range" min="1" max="4" step="0.2" v-model.number="headGain">{{headGain}}×</label>
-          <details><summary>인식 설정</summary><label><input type="checkbox" v-model="showPreview">카메라 미리보기</label><label><input type="checkbox" v-model="headReverse">고개 좌우 반전</label><label><input type="checkbox" v-model="swapHand">오른손 판별이 반대일 때 보정</label><small>조명을 정면에 두고 손 전체가 화면 안에 들어오게 해주세요.</small></details>
+          <details><summary>인식 설정</summary><label><input type="checkbox" v-model="headReverse">고개 좌우 반전</label><small>조명을 정면에 두고 손 전체가 화면 안에 들어오게 해주세요.</small></details>
         </template>
         <small v-if="cameraError">{{ cameraError }}</small>
       </GameSidePanel>
@@ -34,23 +38,25 @@
       </section>
     </template>
     <BaccaratHelp v-if="showHelp" @close="showHelp=false"/>
-    <svg v-if="showPreview && cameraState==='on'" class="tracking-overlay" viewBox="0 0 640 480" aria-hidden="true"><circle v-for="(p,i) in handPoints" :key="i" :cx="(1-p.x)*640" :cy="p.y*480" r="5" fill="#a5f7bb"/></svg>
-    <video ref="video" class="tracking-video" :class="{shown:showPreview && cameraState==='on'}" muted playsinline aria-hidden="true"></video>
+
+
   </main>
 </template>
 
 <script setup>
+import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
-import { onMounted, onBeforeUnmount, ref, watch, computed } from 'vue';
+import { onMounted, onBeforeUnmount, ref, watch, computed, nextTick } from 'vue';
 import { BaccaratGame } from '../../../three/games/baccarat/scene.js';
 import api from '../../../api';
 import BaccaratParticipants from './BaccaratParticipants.vue';
 import BaccaratHelp from './BaccaratHelp.vue';
+import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import { HandCamera } from '../../../three/games/baccarat/handCamera.js';
 const props=defineProps({ playing: Boolean, betting: Object, roomId: Number });
 const emit=defineEmits(['ready','error','exit','place-chip','select-chip','table-state']);
 const host=ref(null),video=ref(null),loaded=ref(false),progress=ref(0),error=ref('');
-const showHelp=ref(false),showPreview=ref(false),headEnabled=ref(true),headGain=ref(2.6),headReverse=ref(false),swapHand=ref(false),facePresent=ref(false),handPoints=ref([]),fps=ref(0);
+const showHelp=ref(false),showPreview=useGameCameraSetting('baccarat', 'preview', false),headEnabled = useGameCameraSetting('baccarat', 'headEnabled', true),headGain = useGameCameraSetting('baccarat', 'headGain', 2.6),headReverse = useGameCameraSetting('baccarat', 'headReverse', false),swapHand = useGameCameraSetting('baccarat', 'swapHand', false),facePresent=ref(false),handPoints=ref([]),fps=ref(0);
 const commandState=ref({stage:'CHIP',chip:500,zone:'PLAYER',pose:'none'});
 const commandHint=computed(()=>commandState.value.stage==='ZONE'?'검지로 구역 이동 · 손바닥 → 주먹으로 놓기 · 아래로 취소':'검지로 좌우 칩 이동 · 손바닥 → 주먹으로 집기');
 const headCalibrated=ref(false);
@@ -77,6 +83,8 @@ onMounted(async()=>{
     loaded.value=true;game.setBetting(props.betting,props.playing);game.bet=confirmBet;
     game.leave=()=>{clearTimeout(pollTimer);tableAbort.abort();return api.post('/baccarat/rooms/'+props.roomId+'/leave',{}).catch(()=>{});};
     emit('ready',game);pollTable();
+    await nextTick();
+    if(dead)return;
     handCamera=new HandCamera(video.value,{
       // Keep inference off the rendering thread and use CPU inference to avoid GPU contention.
       preferGPU:()=>false,
@@ -84,6 +92,8 @@ onMounted(async()=>{
       onError:message=>{if(dead)return;cameraError.value=message;game.setCameraEnabled(false);},
       onResult:data=>{if(dead)return;if(data.points!==undefined){handPresent.value=!!data.points;handPoints.value=data.points||[];if(data.points)lastSeen=performance.now();}if(data.faceSampled)facePresent.value=!!data.face;if(data.inputFps!==undefined)fps.value=Math.round(data.inputFps||0);game.handFrame(data);},
     });
+    game.setHeadSettings({enabled:headEnabled.value,gain:headGain.value,reverse:headReverse.value});
+    void toggleCamera();
     presenceTimer=setInterval(()=>{if(performance.now()-lastSeen>300)handPresent.value=false;},150);
   } catch(e) {if(!dead){error.value=e.message;game?.dispose();emit('error',e);}}
 });
@@ -93,6 +103,7 @@ watch([headEnabled,headGain,headReverse],()=>{game?.setHeadSettings({enabled:hea
 watch(swapHand,v=>{if(handCamera)handCamera.swapHand=v;game?.cancelChip();});
 function calibrate(){if(game?.calibrateHead())cameraError.value='';else cameraError.value='얼굴을 정면으로 보여준 뒤 다시 눌러주세요.';}
 async function toggleCamera(){
+  if(!handCamera||['permission','loading'].includes(cameraState.value))return;
   if(cameraState.value==='on'){handCamera.stop();game.setCameraEnabled(false);return;}
   cameraError.value='';handCamera.trackHead=headEnabled.value;handCamera.swapHand=swapHand.value;handCamera.paused=props.playing;game.setCameraEnabled(true);await handCamera.start();if(!dead&&handCamera.faceError)cameraError.value='고개 인식 모델을 불러오지 못했습니다. 손 조작은 사용할 수 있습니다.';
 }

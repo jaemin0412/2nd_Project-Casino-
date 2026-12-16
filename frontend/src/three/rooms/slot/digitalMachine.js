@@ -172,6 +172,7 @@ function addScreen(cabinet, materials, screen, width, height, y, z, tilt) {
       [side * (width / 2 + 0.039), 0, 0.035]);
   }
   cabinet.add(panel);
+  return glass;
 }
 
 function makeCabinet(id) {
@@ -204,7 +205,8 @@ function makeCabinet(id) {
   addBox(cabinet, materials.trim, [0.91, 0.065, 0.45], [0, 1.025, 0.42]);
   addBox(cabinet, materials.black, [0.85, 0.034, 0.41], [0, 1.069, 0.42]);
 
-  addScreen(cabinet, materials, screenMaterial(680, drawReelDisplay, palette), 0.75, 0.88, 1.58, 0.355, -0.192);
+  const display = addScreen(cabinet, materials, screenMaterial(680, drawReelDisplay, palette), 0.75, 0.88, 1.58, 0.355, -0.192);
+  display.name = 'slot-live-display';
   addScreen(cabinet, materials, screenMaterial(208, drawMarquee, palette), 0.75, 0.31, 2.19, 0.23, -0.192);
 
   for (const x of [-0.30, -0.19, -0.08, 0.03]) {
@@ -229,6 +231,7 @@ export function addDigitalSlotBank(group, placements) {
       const instance = cabinet.clone();
       instance.position.set(x, y, z + offset);
       instance.rotation.y = rotY;
+      instance.userData.slotMachineId = id;
       group.add(instance);
     }
   }

@@ -1,8 +1,10 @@
 import { entranceStaffModels } from './staff.js';
 import { entranceLightingModels } from './lighting.js';
+import { entranceFlameModels } from './fireBowlLayout.js';
 import { vipLoungeFurnitureModels } from '../vipLounge/furniture.js';
 
 export const entranceModels = [
+  ...entranceFlameModels,
   // 1. 초입 환영 도어맨 2명 (레드카펫 양옆 웅장한 스케일)
   {
     ...entranceStaffModels.staff1,

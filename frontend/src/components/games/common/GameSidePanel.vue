@@ -31,7 +31,10 @@ aside.game-side-panel.game-side-panel {
   z-index: 38;
   display: grid;
   gap: 6px;
-  width: 218px;
+  width: min(218px, calc(100vw - 32px));
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  overflow-x: hidden;
   box-sizing: border-box;
   padding: 12px;
   border: 1px solid #d0ac664d;
@@ -44,7 +47,7 @@ aside.game-side-panel.game-side-panel-fixed { position: fixed; top: 104px; }
 aside.game-side-panel.game-side-panel-embedded {
   position: static;
   width: 100%;
-  max-height: inherit;
+  max-height: calc(100dvh - 80px);
   overflow: auto;
 }
 aside.game-side-panel.game-side-panel button {
@@ -69,10 +72,10 @@ aside.game-side-panel.game-side-panel button:hover:not(:disabled) { background: 
 .game-side-panel .game-side-guide p { margin-bottom: 1rem; }
 .game-side-guide::backdrop { background: #080a0cba; }
 @media (max-width: 800px) {
-  aside.game-side-panel.game-side-panel { right: 12px; width: 175px; }
+  aside.game-side-panel.game-side-panel:not(.game-side-panel-embedded) { right: 12px; width: 175px; }
 }
 @media (max-width: 560px) {
-  aside.game-side-panel.game-side-panel { right: 8px; width: min(9rem, 42vw); padding: 8px; gap: 5px; }
+  aside.game-side-panel.game-side-panel:not(.game-side-panel-embedded) { right: 8px; width: min(9rem, 42vw); padding: 8px; gap: 5px; }
   aside.game-side-panel.game-side-panel button { padding: 6px 5px; }
 }
 </style>

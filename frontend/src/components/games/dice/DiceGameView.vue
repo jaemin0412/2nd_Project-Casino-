@@ -11,11 +11,15 @@
       <button :disabled="cameraStatus === 'permission' || cameraStatus === 'loading'" @click="toggleCamera">
         {{ cameraOn ? '카메라 끄기' : cameraStatus === 'permission' || cameraStatus === 'loading' ? '카메라 준비 중…' : '카메라 연결' }}
       </button>
+      <GameCameraOptions v-model:preview="preview" v-model:left-hand="swapHand" v-model:head-look="headEnabled" :active="cameraOn">
+        <video ref="video" muted playsinline aria-hidden="true"></video>
+
+      </GameCameraOptions>
       <template v-if="cameraOn">
         <span class="tracking" :class="{ live: handPresent }">{{ handPresent ? '● 오른손 인식 중' : '○ 오른손을 보여주세요' }}</span>
         <small>검지 좌우로 선택 · 주먹으로 확정</small>
         <span class="tracking">{{ facePresent ? (headCalibrated ? '● 시선 보정 완료' : '정면을 잠깐 유지하세요') : '○ 얼굴 인식 대기' }}</span>
-        <label><input v-model="headEnabled" type="checkbox" /> 고개로 둘러보기</label>
+
         <label>시선 감도 <input v-model.number="headGain" aria-label="시선 감도" type="range" min="1" max="4" step=".2" /></label>
         <button @click="calibrate">정면 보정</button>
         <div class="look-controls">
@@ -26,9 +30,9 @@
         <details>
           <summary>인식 설정</summary>
           <label>검지 감도 <input v-model.number="handSensitivity" aria-label="검지 감도" type="range" min=".7" max="1.4" step=".1" /></label>
-          <label><input v-model="preview" type="checkbox" /> 카메라 미리보기</label>
+
           <label><input v-model="headReverse" type="checkbox" /> 고개 좌우 반전</label>
-          <label><input v-model="swapHand" type="checkbox" /> 오른손 판별 보정</label>
+
         </details>
       </template>
       <button v-if="state.game" :disabled="busy" @click="send('menu')">게임 선택</button>
@@ -37,14 +41,14 @@
     <dialog ref="guide" class="dice-guide" aria-label="주사위 게임 방법">
       <h2>게임 방법 · 모션 안내</h2>
       <p>검지를 좌우로 움직여 항목을 고르고, 손바닥을 보인 뒤 주먹을 쥐면 선택됩니다.</p>
-      <p>게임에 입장한 뒤 칩을 고르고 결과를 선택하면 베팅이 제출됩니다. 같은 버튼을 클릭하거나 방향키와 Enter로 조작할 수 있습니다.</p>
+      <p>게임에 입장한 뒤 칩을 고르고 결과를 선택하면 베팅이 제출됩니다. 마우스로 항목을 누른 뒤 모니터 오른쪽 아래의 선택 버튼을 누르세요. 방향키와 Enter로도 조작할 수 있습니다.</p>
       <section v-for="game in games" :key="game.id">
         <h3>{{ game.title }}</h3>
         <p>{{ game.question }} {{ game.example }}</p>
       </section>
       <button @click="guide?.close()">닫기 (Esc)</button>
     </dialog>
-    <video ref="video" class="tracking-video" :class="{ preview: cameraOn && preview }" autoplay muted playsinline></video>
+
 
     <Transition>
       <section v-if="showDice" class="upper glass reveal" :key="revealKey" aria-label="주사위 결과">
@@ -77,7 +81,7 @@
         <template v-if="!state.game">
         <div class="game-options" aria-label="게임 선택">
           <button v-for="game in games" :key="game.id" :class="{ locked: game.id === 'CRAPS' && state.connected < 2 }"
-            :aria-pressed="selected === game.id" :data-focus="focused === game.id" @focus="selected = game.id" @mouseenter="selected = game.id" @click="enterGame(game.id)">
+            :aria-pressed="selected === game.id" :data-focus="focused === game.id" @focus="focusOption(game.id)" @mouseenter="selected = game.id" @click="focusOption(game.id)">
             <span class="game-name">{{ game.title }} <small lang="en">{{ game.english }}</small></span>
             <span class="game-dice-mark" aria-hidden="true">
               <span v-for="(_, index) in game.count" :key="index" class="die-face">
@@ -103,7 +107,7 @@
               <p>베팅 금액</p>
               <div class="options amount-options">
                 <button v-for="value in chips" :key="value" :disabled="value > state.balance"
-                  :class="['shared-chip', 'chip-' + value]" :data-focus="focused === 'chip-' + value" @click="chooseChip(value)">${{ format(value) }}</button>
+                  :class="['shared-chip', 'chip-' + value]" :data-focus="focused === 'chip-' + value" @click="focusOption('chip-' + value)">${{ format(value) }}</button>
               </div>
               <p v-if="state.balance < chips[0]">연습 잔액이 아직 정산 중입니다.</p>
             </template>
@@ -112,7 +116,7 @@
               <div class="options betting-options">
                 <button v-for="[id, title] in selectedGame.choices" :key="id" :disabled="busy"
                   :class="state.game === 'CHUCK' ? 'number-die' : 'result-choice'" :aria-label="title"
-                  :data-focus="focused === id" @click="chooseResult(id)">
+                  :data-focus="focused === id" @click="focusOption(id)">
                   <span v-if="state.game === 'CHUCK'" class="die-face" aria-hidden="true">
                     <i v-for="pip in pips[id]" :key="pip" :style="{ gridArea: pip }"></i>
                   </span>
@@ -138,6 +142,9 @@
           <h1>{{ selectedGame.title }}</h1>
           <p>{{ state.game === 'CRAPS' ? '크랩스 참가자 ' + state.tablePlayers + '/2명 · 친구도 크랩스에 입장해야 시작합니다.' : '다음 판을 기다리는 중이에요.' }}</p>
         </template>
+        <div v-if="!state.game || (state.phase === 'BETTING' && !state.amount)" class="dice-confirm-row">
+          <button type="button" class="dice-confirm" :disabled="!canConfirm" @click="confirm">선택</button>
+        </div>
       </section>
     </Transition>
 
@@ -151,8 +158,10 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import api from '../../../api';
+import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { DiceMenuGesture } from '../../../three/games/dice/diceMenuGesture.js';
+import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
 import '../common/chipVisual.css';
 import { createDiceStage } from '../../../three/games/dice/diceStage.js';
@@ -180,8 +189,8 @@ const amount = ref(100), focused = ref('SIC_BO');
 const busy = ref(false), error = ref(''), cameraStatus = ref('off');
 const cameraOn = computed(() => cameraStatus.value === 'on');
 const handPresent = ref(false), facePresent = ref(false), headCalibrated = ref(false);
-const headEnabled = ref(true), headGain = ref(2.6), headReverse = ref(false);
-const swapHand = ref(false), preview = ref(false), handSensitivity = ref(1);
+const headEnabled = useGameCameraSetting('dice', 'headEnabled', true), headGain = useGameCameraSetting('dice', 'headGain', 2.6), headReverse = useGameCameraSetting('dice', 'headReverse', false);
+const swapHand = useGameCameraSetting('dice', 'swapHand', false), preview = useGameCameraSetting('dice', 'preview', false), handSensitivity = useGameCameraSetting('dice', 'handSensitivity', 1);
 const host = ref(), video = ref(), guide = ref(), stage = shallowRef();
 const gesture = new DiceMenuGesture();
 const abort = new AbortController();
@@ -190,7 +199,8 @@ watch([stage, headEnabled, headGain, headReverse], () => {
   if (!stage.value) return;
   Object.assign(stage.value.head, { enabled: headEnabled.value, gain: headGain.value, reverse: headReverse.value });
 });
-watch(handSensitivity, value => gesture.setSensitivity(value));
+watch(handSensitivity, value => gesture.setSensitivity(value), { immediate: true });
+watch(headEnabled, enabled => { if (camera) camera.trackHead = enabled; });
 watch(swapHand, (value) => {
   if (camera) camera.swapHand = value;
   gesture.block();
@@ -263,8 +273,19 @@ function move(direction) {
   focused.value = options[(index + direction + options.length) % options.length][0];
   if (!state.value.game) selected.value = focused.value;
 }
+const canConfirm = computed(() => !busy.value
+  && commands.value.some(([id]) => id === focused.value)
+  && (state.value.game || (state.value.now && (focused.value !== 'CRAPS' || state.value.connected >= 2))));
+
+function focusOption(id) {
+  if (busy.value) return;
+  focused.value = id;
+  if (!state.value.game) selected.value = id;
+}
+
 function confirm() {
-  if (!busy.value) commands.value.find(([id]) => id === focused.value)?.[1]();
+  if (!canConfirm.value) return;
+  commands.value.find(([id]) => id === focused.value)?.[1]();
 }
 function key(event) {
   if (guide.value?.open || event.repeat || ['INPUT', 'BUTTON'].includes(event.target?.tagName) && event.key === 'Enter') return;
@@ -333,7 +354,9 @@ function toggleCamera() {
   if (cameraOn.value) camera.stop();
   else {
     stage.value?.head.reset();
-    camera.start();
+    camera.trackHead = headEnabled.value;
+    camera.swapHand = swapHand.value;
+    void camera.start();
   }
 }
 async function exit() {
@@ -356,6 +379,7 @@ onMounted(() => {
   try { stage.value = createDiceStage(host.value); }
   catch { error.value = '3D 장면을 열지 못했습니다. 버튼으로 계속 진행할 수 있어요.'; }
   window.addEventListener('keydown', key);
+  toggleCamera();
   poll();
 });
 onBeforeUnmount(() => {
@@ -488,3 +512,20 @@ footer { position: absolute; bottom: 0; width: 100%; text-align: center; padding
 </style>
 
 <style scoped src="./diceSelection.css"></style>
+<style scoped>
+.dice-confirm-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: .85rem;
+}
+.lower button.dice-confirm {
+  min-width: 7rem;
+  min-height: 2.55rem;
+  border: 1px solid #e0c48b;
+  border-radius: 8px;
+  background: linear-gradient(#f5dfab, #c59b57);
+  color: #22180a;
+  font-weight: 800;
+}
+.lower button.dice-confirm:disabled { opacity: .5; cursor: default; }
+</style>

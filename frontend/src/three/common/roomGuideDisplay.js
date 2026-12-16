@@ -1,6 +1,7 @@
 import './roomGuideTheme.css';
 import * as THREE from 'three';
 import { loadRoomModels } from './modelLoader.js';
+import { playNpcVoice } from '../../utils/npcVoice.js';
 
 export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact = false, staffLight = 0, staffYaw = 0, speakingRange = 2.1, gestures = [], sections = [] }) {
   const desk = new THREE.Mesh(
@@ -155,7 +156,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } =
       if (!inRange() || dialog.open || document.querySelector('dialog[open]')) return;
       if (document.pointerLockElement) document.exitPointerLock();
       dialog.showModal();
-            onOpen?.();
+            if (!playNpcVoice(group.name)) onOpen?.();
       return true;
     }
     function talk(event) {

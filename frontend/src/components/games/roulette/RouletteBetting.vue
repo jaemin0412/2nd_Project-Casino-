@@ -73,6 +73,8 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import RouletteHandPointer from './RouletteHandPointer.vue';
 import '../common/chipVisual.css';
+import { playNpcVoice, stopNpcVoice } from '../../../utils/npcVoice.js';
+import { playRouletteChip } from '../../../utils/rouletteSfx.js';
 
 const props = defineProps({
   state: { type: Object, required: true },
@@ -83,6 +85,11 @@ const { CHIP_DENOMS: denominations, RED_NUMBERS, ROULETTE_GRID_NUMBERS, DOZEN_BE
 const board = ref(null);
 const betPanel = ref(null);
 const seconds = ref(5);
+watch(seconds, (remaining) => {
+  if (remaining === 0) {
+    playNpcVoice('roulette-dealer-start', { retryOnInput: true });
+  }
+});
 const chosen = ref(null);
 const chip = ref(denominations[0].value);
 const draft = ref({});
@@ -195,6 +202,7 @@ function place(target, value, byFist = false) {
   }
   draft.value[target] = (draft.value[target] ?? 0) + value;
   history.value.push({ target, value });
+  playRouletteChip();
   notice.value = '';
   if (!byFist) invalidate();
 }
@@ -218,10 +226,12 @@ function submit() {
   invalidate();
   if (total.value > (props.chipBalance ?? Infinity)) {
     notice.value = '보유 칩이 부족합니다.';
+    playNpcVoice('roulette-bet-failed');
     return;
   }
   if (Object.values(draft.value).some((value) => value < (props.minBet ?? 1))) {
     notice.value = `칸마다 최소 ${format(props.minBet)}칩을 놓아주세요.`;
+    playNpcVoice('roulette-bet-failed');
     return;
   }
   pending.value = true;
@@ -245,7 +255,13 @@ function onKeyDown(event) {
 watch(() => props.lastResult, (result) => {
   clearTimeout(resultTimer);
   showResult.value = Boolean(result?.parsed);
-  if (showResult.value) resultTimer = setTimeout(() => { showResult.value = false; }, 3200);
+  if (!showResult.value) return;
+
+  playNpcVoice(result.isWin ? 'roulette-bet-success' : 'roulette-bet-failed');
+
+  resultTimer = setTimeout(() => {
+    showResult.value = false;
+  }, 3200);
 });
 
 watch(() => props.playing, (playing, wasPlaying) => {
@@ -271,6 +287,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
 });
 onBeforeUnmount(() => {
+  stopNpcVoice();
   clearInterval(timer);
   clearTimeout(confirmFallback);
   clearTimeout(resultTimer);

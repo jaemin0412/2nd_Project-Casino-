@@ -77,13 +77,15 @@ import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
 import { HeadLook } from '../three/common/tracking/headLook.js';
 import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
+import { useRoomMusic } from '../composables/useRoomMusic.js';
+import { playNpcVoice, stopNpcVoice } from '../utils/npcVoice.js';
 import { io } from 'socket.io-client';
 import { createRemotePlayersManager } from '../three/common/remotePlayers.js';
 import ChatOverlay from './ChatOverlay.vue';
-const props = defineProps({ restoreView: Object });
-const emit = defineEmits(['open-game', 'hud-updated']);
 import { createChatBubble } from '../three/common/chatBubble.js';
-import { useRoomMusic } from '../composables/useRoomMusic';
+
+const props = defineProps({ restoreView: Object, hidePlayerHud: Boolean });
+const emit = defineEmits(['open-game', 'hud-updated']);
 
 const {
   isLoggedIn,
@@ -154,6 +156,15 @@ const slotHead = new HeadLook();
 const rouletteRotation = new THREE.Euler(0, 0, 0, 'YXZ');
 const rouletteOffset = new THREE.Quaternion();
 let roomLoadSeq = 0;
+let lastWelcomeRoomId = props.restoreView?.roomId ?? null;
+
+function playRoomWelcome() {
+  const roomId = currentRoom?.id;
+  if (!roomId || roomId === lastWelcomeRoomId) return;
+
+  lastWelcomeRoomId = roomId;
+  playNpcVoice(roomId, { retryOnInput: true });
+}
 const roomTransitionAd = ref(null);
 
 function finishRoomTransitionAd() {
@@ -161,6 +172,7 @@ function finishRoomTransitionAd() {
   if (ad?.id !== roomLoadSeq || !ad.ready) return;
   roomTransitionAd.value = null;
   isTransitioning.value = false;
+  playRoomWelcome();
 }
 let playerAvatar = null;
 let localChatBubble = null;
@@ -278,7 +290,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   const nextRoom = ROOMS[roomId] || ROOMS[DEFAULT_ROOM_ID];
   if (!nextRoom || !scene || !camera) return;
-
+  stopNpcVoice();
   const mySeq = ++roomLoadSeq;
   const keepThirdPerson = isThirdPerson; // 방 이동 전 3인칭 상태 기억
   resetMoveState();
@@ -372,12 +384,20 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   isGrounded = true;
   loadingProgress.value = 100;
 
-  if (useFade) {
+    if (useFade) {
     await wait(120);
     if (mySeq !== roomLoadSeq) return;
-    if (roomTransitionAd.value?.id === mySeq) roomTransitionAd.value.ready = true;
-    else isTransitioning.value = false;
+
+    if (roomTransitionAd.value?.id === mySeq) {
+      roomTransitionAd.value.ready = true;
+      return;
+    }
+
+    isTransitioning.value = false;
   }
+
+  playRoomWelcome();
+
 };
 
 const resumeWalk = () => {
@@ -602,17 +622,7 @@ const handleInteract = (zone) => {
         const line = '캐시노에 오신 것을 환영합니다. 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요.';
     showHudNotice('🎩 도어맨: ' + line);
 
-    const speech = window.speechSynthesis;
-    if (speech && 'SpeechSynthesisUtterance' in window && !speech.speaking) {
-      const voiceLine = new SpeechSynthesisUtterance(line);
-      voiceLine.lang = 'ko-KR';
-      const selectedVoice = speech.getVoices()
-  .find(voice => voice.name === 'Google의 한국의');
-
-if (selectedVoice) voiceLine.voice = selectedVoice;
-      voiceLine.rate = 0.95;
-      speech.speak(voiceLine);
-    };
+  playNpcVoice('entrance-room');
   } else if (zone.type === 'reception') {
     showHudNotice(
       '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."',
@@ -1118,6 +1128,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  stopNpcVoice(); 
   sceneDisposed = true;
   isTransitioning.value = false;
   roomLoadSeq++;

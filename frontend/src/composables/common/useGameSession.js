@@ -1,5 +1,6 @@
 import {ref} from 'vue';
 import {formatResult} from '../../games/common/formatGameResult.js';
+
 export function useGameSession({api,auth,sceneRef,notify,dispatchHudSync,sound,baccarat,getSlotMachineId,presentSlotResult}) {
 let sessionEpoch = 0;
 const activeGame = ref(null);
@@ -149,6 +150,7 @@ async function handlePlay({ betOption, betAmount, bets }) {
     ]);
 
     if (playEpoch !== sessionEpoch) return;
+    
     const resData = res.data.data || {};
     const formatted = formatResult(activeGame.value, resData);
     if (gameCode === 'SLOT') {
@@ -182,7 +184,7 @@ async function handlePlay({ betOption, betAmount, bets }) {
       auth.user?.chipBalance ?? resData.chipBalance ?? resData.afterBalance;
     dispatchHudSync(latestBalance);
   } catch (err) {
-    if (playEpoch !== sessionEpoch) return;
+    if (playEpoch !== sessionEpoch) return;     
     if (gameCode === 'BACCARAT') baccarat.get()?.cancel();
     if (gameCode === 'ROULETTE') sceneRef.value?.rouletteRound('stopSpin');
     notify(err.response?.data?.message || '베팅 처리에 실패했습니다.');

@@ -1,6 +1,8 @@
 package com.project.casino.controller;
 
 import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
 
 import javax.servlet.http.HttpSession;
 
@@ -104,7 +106,30 @@ public class GameController {
         if(roomId!=null)requireLegacyGame(baccaratRoomLookup.getRoom(roomId).getGameCode());
         String slotMachineId = req.get("slotMachineId") instanceof String
                 ? (String) req.get("slotMachineId") : null;
-        Object played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta, slotMachineId);
+        Object played;
+        if ("ROULETTE".equalsIgnoreCase(gameCode) && req.containsKey("bets")) {
+            Object draft = req.get("bets");
+            if (!(draft instanceof List) || ((List<?>) draft).size() > 46) {
+                throw new IllegalArgumentException("룰렛 베팅을 확인해주세요.");
+            }
+            List<BetDto> bets = new ArrayList<>();
+            for (Object entry : (List<?>) draft) {
+                if (!(entry instanceof Map)) throw new IllegalArgumentException("룰렛 베팅을 확인해주세요.");
+                Map<?, ?> fields = (Map<?, ?>) entry;
+                Object amount = fields.get("betAmount");
+                Object option = fields.get("betOption");
+                if (!(option instanceof String) || !(amount instanceof Integer || amount instanceof Long)) {
+                    throw new IllegalArgumentException("룰렛 베팅 금액을 확인해주세요.");
+                }
+                BetDto bet = new BetDto();
+                bet.setBetOption((String) option);
+                bet.setBetAmount(((Number) amount).longValue());
+                bets.add(bet);
+            }
+            played = gameService.playRouletteDraft(roomId, userId, bets);
+        } else {
+            played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta, slotMachineId);
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(played, "게임 플레이 및 정산이 완료되었습니다."));
     }

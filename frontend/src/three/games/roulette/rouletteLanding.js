@@ -7,12 +7,14 @@ function smooth(t, start, end) {
   return u * u * (3 - 2 * u);
 }
 
-export function makeLanding(index, count, number, startedAt, ballAngle, wheelAngle) {
+export function makeLanding(index, count, number, startedAt, ballAngle, wheelAngle, shortApproach = false) {
   const step = TAU / count;
-  const insideDistance = 4 * step;
   const startAngle = ballAngle + wheelAngle;
   let distance = wrap(index * step - startAngle);
-  if (distance < 2.4) distance += TAU;
+  if (!shortApproach && distance < 2.4) distance += TAU;
+  // Reserve part of the final partial turn for the pocket entry.
+  distance = Math.max(distance, 0.0001);
+  const insideDistance = Math.min(4 * step, distance * 0.45);
 
   const approachDistance = distance - insideDistance;
   const startSpeed = 6.5;
@@ -24,12 +26,13 @@ export function makeLanding(index, count, number, startedAt, ballAngle, wheelAng
     number, startedAt, step, startAngle, wheelAngle, approachDistance,
     insideDistance, startSpeed, insideSpeed, approachTime, insideTime,
     duration: approachTime + insideTime,
+    wheelSpeed: shortApproach ? Math.min(1.5, distance * 0.8 / (approachTime + insideTime)) : 1.5,
   };
 }
 
 export function sampleLanding(plan, time) {
   const elapsed = Math.min(Math.max((time - plan.startedAt) / 1000, 0), plan.duration);
-  const wheel = plan.wheelAngle + 1.5 * elapsed * (1 - elapsed / (2 * plan.duration));
+  const wheel = plan.wheelAngle + plan.wheelSpeed * elapsed * (1 - elapsed / (2 * plan.duration));
   let traveled;
   let radius;
   let height;

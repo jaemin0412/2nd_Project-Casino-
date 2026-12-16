@@ -3,7 +3,7 @@
     <GameSidePanel
       embedded
       label="룰렛 카메라 및 모션 안내"
-      help="검지로 구역을 가리키고 엄지를 모아 선택하세요. 검지 좌우로 칩을 고르고, 손바닥을 보인 뒤 주먹을 쥐면 칩을 담습니다. 검지를 아래로 내려 확인한 뒤, 손바닥을 한 번 펴고 주먹을 쥐면 최종 베팅됩니다."
+      help="검지로 칸을 가리키고, 칩은 2초 동안 가리켜 선택하세요. 주먹을 쥐면 칩 한 개를 놓고, 2초 이상 유지하면 반복합니다. BAT!를 고른 뒤 주먹을 쥐면 한 번만 확정합니다."
     >
       <button type="button" @click="toggleCamera" @keydown.space.stop.prevent="toggleCamera">
         {{ running ? '카메라 끄기' : '카메라 연결' }}
@@ -14,20 +14,20 @@
   <video ref="video" class="tracking-video" muted playsinline aria-hidden="true"></video>
 
   <Teleport to="body">
-    <span v-if="cursor" class="roulette-hand-cursor" :class="{ aimed: target }"
-      :style="{ left: cursor.x + 'px', top: cursor.y + 'px' }" aria-hidden="true">☝</span>
+    <span v-show="cursor" class="roulette-hand-cursor" :class="{ aimed: target }"
+      :style="{ left: (cursor?.x ?? 0) + 'px', top: (cursor?.y ?? 0) + 'px' }" aria-hidden="true"><RouletteHandCursor v-if="state === 'on'" /></span>
   </Teleport>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import RouletteHandCursor from './RouletteHandCursor.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
-import { MenuGesture } from '../../../three/games/blackjack/menuGesture.js';
-import { followIndex } from '../../../three/common/tracking/indexNavigation.js';
+import { classifyRouletteFist, moveRouletteCursor, RouletteBetGesture, ROULETTE_GESTURE } from '../../../games/roulette/betGesture.js';
 
-const props = defineProps({ board: Object, phase: String });
-const emit = defineEmits(['choose-zone', 'move-chip', 'add-chip', 'review', 'submit', 'look']);
+const props = defineProps({ board: Object, betPanel: Object, enabled: Boolean, action: Object, revision: Number, lockedControl: String });
+const emit = defineEmits(['dwell', 'hover', 'command', 'lost', 'look', 'unlock']);
 const video = ref(null);
 const state = ref('off');
 const error = ref('');
@@ -37,83 +37,112 @@ const running = computed(() => ['permission', 'loading', 'on'].includes(state.va
 const message = computed(() => error.value || ({
   permission: '브라우저에서 카메라를 허용하세요.',
   loading: '손 인식 준비 중…',
-  on: {
-    zones: '검지로 이동 · 엄지와 검지로 선택',
-    chips: '검지 좌우 · 주먹으로 칩 담기',
-    review: '손바닥을 펴고 주먹으로 확정',
-  }[props.phase] ?? '오른손을 보여주세요.',
+  on: '검지로 잠깐 가리켜 선택 · 주먹으로 칩 놓기',
 }[state.value] ?? ''));
 
-const menu = new MenuGesture();
+const gesture = new RouletteBetGesture();
 let camera;
 let trackingTimeout;
-let pinchReady = false;
-let pinchSince = null;
 let lastFrame = 0;
-let lastTarget = null;
+let previousTip = null;
+let downStart = null;
+let cursorArea = null;
 
 function clearPointer() {
   clearTimeout(trackingTimeout);
   cursor.value = null;
   target.value = null;
-  pinchReady = false;
-  pinchSince = null;
-  lastTarget = null;
   lastFrame = 0;
+  previousTip = null;
+  downStart = null;
+  cursorArea = null;
+  gesture.reset();
+  emit('hover', {});
+  emit('lost');
 }
 
-function findZone(points, aspect, now) {
-  const tip = points[8];
-  const board = props.board;
-  if (!board?.getClientRects().length || getComputedStyle(board).visibility !== 'visible') return;
-  const rect = board.getBoundingClientRect();
-  const x = Math.min(1, Math.max(0, (1 - tip.x - .17) / .66));
-  const y = Math.min(1, Math.max(0, (tip.y - .18) / .64));
-  cursor.value = followIndex(cursor.value, {
-    x: rect.left + 3 + x * (rect.width - 6),
-    y: rect.top + 3 + y * (rect.height - 6),
-  }, (now - (lastFrame || now - 33)) / 1000);
-  lastFrame = now;
-  const cell = document.elementFromPoint(cursor.value.x, cursor.value.y)?.closest('button[data-zone]');
-  target.value = cell && board.contains(cell) ? cell.dataset.zone : null;
-
-  const dist = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
-  const palmWidth = dist(points[5], points[17]);
-  if (palmWidth < .025) return;
-  const gap = dist(points[4], tip) / palmWidth;
-  if (gap > .53) pinchReady = true;
-  if (gap > .34 || !target.value || lastTarget !== target.value) pinchSince = null;
-  lastTarget = target.value;
-  const extendedIndex = dist(tip, points[0]) > dist(points[6], points[0]) * 1.1;
-  if (!extendedIndex || gap > .34 || !pinchReady || !target.value) return;
-  pinchSince ??= now;
-  if (now - pinchSince < 90) return;
-  pinchReady = false;
-  emit('choose-zone', target.value);
+function lowerIndex(points, now) {
+  const wrist = points[0];
+  const extended = (base) => {
+    const distance = (p) => Math.hypot(p.x - wrist.x, p.y - wrist.y);
+    return distance(points[base + 3]) > distance(points[base + 1]) * 1.07;
+  };
+  if (!extended(5) || [9, 13, 17].filter(extended).length >= 2) {
+    downStart = null;
+    return false;
+  }
+  const { x, y } = points[8];
+  if (!downStart || y < downStart.y - .018 || Math.abs(x - downStart.x) > .07 || now - downStart.now > 460) {
+    downStart = { x, y, now };
+    return false;
+  }
+  return y - downStart.y >= .105 && (y - downStart.y) * 1000 / Math.max(1, now - downStart.now) >= .28;
 }
 
 function onHandFrame({ points, confidence = 1, aspect = 4 / 3, timestamp }) {
   const now = timestamp ?? performance.now();
-  if (state.value !== 'on' || document.hidden || !['zones', 'chips', 'review'].includes(props.phase) ||
-      points?.length !== 21 || confidence < .30 || points.some((point) => !Number.isFinite(point.x + point.y))) {
+  const tip = points?.[8];
+  if (!props.enabled || !props.board || document.hidden || confidence < .30 ||
+      !tip || !Number.isFinite(tip.x + tip.y)) {
     clearPointer();
-    menu.update({ now, context: props.phase });
     return;
   }
+  if (lastFrame && now - lastFrame > ROULETTE_GESTURE.trackingGapMs) clearPointer();
   clearTimeout(trackingTimeout);
-  trackingTimeout = setTimeout(() => { clearPointer(); menu.block(); }, 420);
-  if (props.phase === 'zones') {
-    findZone(points, aspect, now);
-    return;
+  trackingTimeout = setTimeout(clearPointer, ROULETTE_GESTURE.trackingGapMs);
+  const area = props.betPanel ?? props.board;
+  const rect = area.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const fist = classifyRouletteFist(points, aspect);
+  const areaChanged = cursorArea !== area;
+  if (areaChanged) {
+    cursorArea = area;
+    if (props.betPanel && cursor.value) {
+      const chip = area.querySelector('.roulette-chip.focused')?.getBoundingClientRect();
+      const entry = chip ?? rect;
+      cursor.value = { x: entry.left + entry.width / 2, y: entry.top + entry.height / 2 };
+      gesture.invalidate();
+    }
   }
-  const result = menu.update({ points, confidence, aspect, now, context: props.phase, repeatable: props.phase === 'chips' });
-  if (props.phase === 'chips') {
-    if (result.undo) emit('review');
-    else if (result.move) emit('move-chip', result.move);
-    else if (result.select) emit('add-chip');
-  } else if (result.select) {
-    emit('submit');
+  cursor.value = moveRouletteCursor(
+    rect, cursor.value, areaChanged ? tip : previousTip, tip,
+    Boolean(props.lockedControl), lastFrame ? now - lastFrame : 33,
+  );
+  previousTip = { x: tip.x, y: tip.y };
+  lastFrame = now;
+
+  let hit;
+  if (props.lockedControl) {
+    const control = area.querySelector(`[data-dwell="${props.lockedControl}"]`);
+    if (control) {
+      const bounds = control.getBoundingClientRect();
+      cursor.value = { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+      hit = props.lockedControl;
+    }
+    if (points.length === 21 && lowerIndex(points, now)) {
+      downStart = null;
+      gesture.invalidate();
+      emit('unlock');
+      return;
+    }
+  } else {
+    downStart = null;
+    const control = document.elementFromPoint(cursor.value.x, cursor.value.y)?.closest('[data-dwell]');
+    hit = control && !control.disabled && area.contains(control) ? control.dataset.dwell : null;
   }
+  target.value = hit;
+  const selected = props.action;
+  const action = selected && props.lockedControl && (selected.confirm
+    ? hit === 'confirm'
+    : hit === 'chip:' + selected.chip)
+    ? selected : null;
+  const event = gesture.update({
+    x: tip.x, y: tip.y, now, hit, action,
+    fist,
+  });
+  emit('hover', event);
+  if (event.dwell && !props.lockedControl) emit('dwell', event.dwell);
+  if (event.command) emit('command', event.command);
 }
 
 function toggleCamera() {
@@ -127,7 +156,6 @@ function toggleCamera() {
       state.value = next;
       if (next !== 'on') {
         clearPointer();
-        menu.block();
         emit('look', null);
       }
     },
@@ -144,10 +172,8 @@ function toggleCamera() {
   void camera.start();
 }
 
-watch(() => props.phase, () => {
-  clearPointer();
-  menu.block();
-});
+watch(() => props.revision, () => { downStart = null; gesture.invalidate(); }, { flush: 'sync' });
+watch(() => props.enabled, (enabled) => { if (!enabled) clearPointer(); });
 onBeforeUnmount(() => {
   clearPointer();
   camera?.stop();
@@ -165,9 +191,10 @@ onBeforeUnmount(() => {
 .roulette-hand-cursor {
   position: fixed;
   z-index: 65;
-  transform: translate(-50%, -20%);
+  transform: translate(-50%, -12%);
   pointer-events: none;
-  font-size: 29px;
+  width: 52px;
+  height: 62px;
   filter: drop-shadow(0 2px 6px #000a);
 }
 .roulette-hand-cursor.aimed { filter: drop-shadow(0 0 7px #50ffac); }

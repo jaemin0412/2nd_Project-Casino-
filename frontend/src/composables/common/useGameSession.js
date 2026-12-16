@@ -118,7 +118,7 @@ async function handleStandUp() {
   if (leaveEpoch === sessionEpoch) sceneRef.value?.resumeWalk();
 }
 
-async function handlePlay({ betOption, betAmount }) {
+async function handlePlay({ betOption, betAmount, bets }) {
   if (!activeRoom.value || !activeGame.value || playing.value) return;
   const playEpoch = sessionEpoch;
   const gameCode = activeGame.value;
@@ -134,13 +134,15 @@ async function handlePlay({ betOption, betAmount }) {
   else if (gameCode === 'ROULETTE') sceneRef.value?.rouletteRound('startSpin');
   else sceneRef.value?.triggerPlayAnimation?.(activeGame.value);
 
+  const stake = gameCode === 'ROULETTE' && bets?.length
+    ? (bets.length === 1 ? bets[0] : { bets })
+    : { betOption, betAmount };
   try {
     const [res] = await Promise.all([
       api.post('/games/play', {
         roomId: activeRoom.value.roomId,
         gameCode: activeGame.value,
-        betOption,
-        betAmount,
+        ...stake,
         ...(gameCode === 'SLOT' ? { slotMachineId: getSlotMachineId?.() } : {}),
       }),
       new Promise((resolve) => setTimeout(resolve, 1300)),
@@ -158,7 +160,9 @@ async function handlePlay({ betOption, betAmount }) {
       if (playEpoch !== sessionEpoch) return;
     }
     if (gameCode === 'ROULETTE') {
-      await sceneRef.value?.rouletteRound('showResult', formatted.parsed?.winningNumber);
+      await sceneRef.value?.rouletteRound('showResult', formatted.parsed?.winningNumber, () => {
+        if (playEpoch === sessionEpoch) lastResult.value = formatted;
+      });
       if (playEpoch !== sessionEpoch) return;
     }
     lastResult.value = formatted;

@@ -50,10 +50,17 @@
     @interact="handleInteract"
   />
   <PokerGuideDialog v-if="showPokerGuide" @close="closePokerGuide" />
+  <ChatOverlay
+  v-if="chatSocket"
+  :socket="chatSocket"
+  :nickname="currentNickname"
+  :room-id="currentRoomId"
+  @typing-change="handleTypingChange"
+/>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -70,10 +77,13 @@ import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
 import { HeadLook } from '../three/common/tracking/headLook.js';
 import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
-import { useRoomMusic } from '../composables/useRoomMusic.js';
-
-const props = defineProps({ restoreView: Object, hidePlayerHud: Boolean });
+import { io } from 'socket.io-client';
+import { createRemotePlayersManager } from '../three/common/remotePlayers.js';
+import ChatOverlay from './ChatOverlay.vue';
+const props = defineProps({ restoreView: Object });
 const emit = defineEmits(['open-game', 'hud-updated']);
+import { createChatBubble } from '../three/common/chatBubble.js';
+import { useRoomMusic } from '../composables/useRoomMusic';
 
 const {
   isLoggedIn,
@@ -153,6 +163,24 @@ function finishRoomTransitionAd() {
   isTransitioning.value = false;
 }
 let playerAvatar = null;
+let localChatBubble = null;
+
+const showLocalChatBubble = (message) => {
+  localChatBubble?.dispose();
+  localChatBubble = createChatBubble(message);
+  if (localChatBubble && scene) {
+    localChatBubble.sprite.visible = isThirdPerson;
+    scene.add(localChatBubble.sprite);
+  }
+};
+let lobbySocket = null;
+const chatSocket = shallowRef(null);
+const currentRoomId = ref(DEFAULT_ROOM_ID);
+const currentNickname = computed(() => hudProfile.value?.nickname || 'Guest');
+
+let remotePlayers = null;
+let lastSocketSyncTime = 0;
+const lastSentSocketState = { roomId: '', nickname: '', x: NaN, y: NaN, z: NaN, rotY: NaN };
 let isThirdPerson = false;
 let roomColliders = null;
 
@@ -312,6 +340,8 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   roomNpcs = prepared.npcs;
   roomColliders = prepared.colliders;
   currentZoneBanner.value = nextRoom.bannerName;
+  currentRoomId.value = nextRoom.id;
+  remotePlayers?.setCurrentRoom(nextRoom.id);
 
   if (nextRoom.id.toLowerCase().includes('vip')) {
     startVipRankingSync();
@@ -599,13 +629,24 @@ if (selectedVoice) voiceLine.voice = selectedVoice;
   }
 };
 
-const onKeyDown = (e) => {
-  if (rouletteView && !e.target.closest?.('input, dialog, textarea')) {
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-      e.preventDefault();
-      adjustRouletteLook(e.code === 'ArrowLeft' ? .15 : -.15, 0);
-    }
+const triggerLocalAction = (action, timeScale = 1.0) => {
+  playerAvatar?.triggerAction(action, timeScale);
+  if (lobbySocket?.connected) {
+    lobbySocket.emit('lobby:action', {
+      roomId: currentRoom?.id || DEFAULT_ROOM_ID,
+      action,
+      timeScale,
+    });
   }
+};
+
+const isTypingInInput = () => {
+  const tag = document.activeElement?.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA';
+};
+
+const onKeyDown = (e) => {
+  if (isTypingInInput()) return;
   if (isOverlayOpen.value) return;
 
   if (e.code === 'KeyV' && !e.repeat) {
@@ -638,20 +679,28 @@ const onKeyDown = (e) => {
 
   // onKeyDown 내부 (seatedZone 체크 아래)
   if (e.code === 'KeyF' && !e.repeat && controls?.isLocked) {
-    playerAvatar?.triggerAction('punch', 1.15);
+    triggerLocalAction('punch', 1.15);
   }
   if (e.code === 'KeyG' && !e.repeat && controls?.isLocked) {
-    playerAvatar?.triggerAction('kick', 1.1);
+    triggerLocalAction('kick', 1.1);
   }
   if (e.code === 'KeyE' && !e.repeat && nearbyZone.value) {
     handleInteract(nearbyZone.value);
   }
-  if (e.code === 'Digit1' && !e.repeat && controls?.isLocked) playerAvatar?.triggerAction('dance', 1.0);
-  if (e.code === 'Digit2' && !e.repeat && controls?.isLocked) playerAvatar?.triggerAction('hiphop', 1.0);
-  if (e.code === 'Digit3' && !e.repeat && controls?.isLocked) playerAvatar?.triggerAction('talk', 1.0);
+  if (e.code === 'Digit1' && !e.repeat && controls?.isLocked) triggerLocalAction('dance', 1.0);
+  if (e.code === 'Digit2' && !e.repeat && controls?.isLocked) triggerLocalAction('hiphop', 1.0);
+  if (e.code === 'Digit3' && !e.repeat && controls?.isLocked) triggerLocalAction('talk', 1.0);
+};
+
+const handleTypingChange = (typing) => {
+  if (typing) {
+    resetMoveState();
+    controls?.unlock();
+  }
 };
 
 const onKeyUp = (e) => {
+  
   if (e.code === 'KeyW') moveState.forward = false;
   if (e.code === 'KeyS') moveState.backward = false;
   if (e.code === 'KeyA') moveState.left = false;
@@ -668,6 +717,30 @@ const handleResize = () => {
   renderer.setSize(width, height);
   postFx?.resize(width, height);
 };
+
+const handleWindowBlur = () => {
+  exitThirdPerson();
+  resetMoveState();
+};
+
+const emitLobbyJoin = () => {
+  if (!lobbySocket?.connected) return;
+  lobbySocket.emit('lobby:join', {
+    userId: hudProfile.value?.userId ?? hudProfile.value?.id ?? null,
+    nickname: hudProfile.value?.nickname || 'Guest',
+    roomId: currentRoom?.id || DEFAULT_ROOM_ID,
+    position: { x: feetPosVec.x, y: feetPosVec.y, z: feetPosVec.z },
+    rotationY: getCameraYaw(),
+  });
+};
+
+// refreshHud() 완료 또는 모달 로그인 성공 시 닉네임 즉시 재동기화
+watch(
+  () => [hudProfile.value?.userId ?? hudProfile.value?.id, hudProfile.value?.nickname],
+  ([, nickname]) => {
+    if (nickname) emitLobbyJoin();
+  },
+);
 
 onMounted(() => {
 
@@ -703,21 +776,46 @@ onMounted(() => {
   controls = new PointerLockControls(camera, renderer.domElement);
   playerAvatar = createPlayerAvatarController({ scene });
 
-  renderer.domElement.addEventListener('pointerdown', (event) => {
-    if (!rouletteView || event.button !== 0) return;
-    rouletteView.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    renderer.domElement.setPointerCapture(event.pointerId);
+  remotePlayers = createRemotePlayersManager(scene);
+  const realtimeUrl = `http://${window.location.hostname}:8081`;
+  lobbySocket = io(realtimeUrl, { transports: ['websocket', 'polling'] });
+  chatSocket.value = lobbySocket;
+
+  lobbySocket.on('connect', () => {
+    emitLobbyJoin();
   });
-  renderer.domElement.addEventListener('pointermove', (event) => {
-    const drag = rouletteView?.drag;
-    if (!drag || drag.id !== event.pointerId) return;
-    adjustRouletteLook((drag.x - event.clientX) * .006, (drag.y - event.clientY) * .004);
-    drag.x = event.clientX;
-    drag.y = event.clientY;
+
+  lobbySocket.on('lobby:players', (list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((p) => {
+      if (p?.socketId && p.socketId !== lobbySocket?.id) {
+        remotePlayers?.upsertPlayer(p);
+      }
+    });
   });
-  renderer.domElement.addEventListener('lostpointercapture', () => {
-    if (rouletteView) rouletteView.drag = null;
+  lobbySocket.on('lobby:playerJoined', (p) => {
+    if (p?.socketId && p.socketId !== lobbySocket?.id) remotePlayers?.upsertPlayer(p);
   });
+  lobbySocket.on('lobby:playerMoved', (p) => {
+    if (p?.socketId && p.socketId !== lobbySocket?.id) remotePlayers?.upsertPlayer(p);
+  });
+  lobbySocket.on('lobby:playerAction', ({ socketId, action, timeScale }) => {
+    if (socketId && socketId !== lobbySocket?.id) {
+      remotePlayers?.triggerPlayerAction(socketId, action, timeScale);
+    }
+  });
+  lobbySocket.on('lobby:playerLeft', ({ socketId }) => remotePlayers?.removePlayer(socketId));
+  lobbySocket.on('chat:message', (data) => {
+  if (!data?.message) return;
+  if (data.scope === 'room' && data.roomId !== currentRoom?.id) return;
+
+  if (data.socketId === lobbySocket?.id) {
+    showLocalChatBubble(data.message);
+  } else if (data.socketId) {
+    remotePlayers?.showChatBubble?.(data.socketId, data.message);
+  }
+});
+
 
   renderer.domElement.addEventListener('click', () => {
     if (!isOverlayOpen.value) controls.lock();
@@ -916,6 +1014,48 @@ onMounted(() => {
     }
 
     updateRoomNpcs(roomNpcs, camera, delta, clock.elapsedTime);
+
+    remotePlayers?.update(delta);
+
+    if (localChatBubble) {
+      localChatBubble.sprite.visible = isThirdPerson;
+      localChatBubble.sprite.position.set(feetPosVec.x, feetPosVec.y + 2.35, feetPosVec.z);
+      if (!localChatBubble.update(delta)) {
+        localChatBubble.dispose();
+        localChatBubble = null;
+      }
+    }
+
+    const now = performance.now();
+    if (lobbySocket?.connected && currentRoom) {
+      const nickname = hudProfile.value?.nickname || 'Guest';
+      const roomChanged = currentRoom.id !== lastSentSocketState.roomId;
+      const changed =
+        roomChanged ||
+        nickname !== lastSentSocketState.nickname ||
+        Math.abs(feetPosVec.x - lastSentSocketState.x) > 0.01 ||
+        Math.abs(feetPosVec.y - lastSentSocketState.y) > 0.01 ||
+        Math.abs(feetPosVec.z - lastSentSocketState.z) > 0.01 ||
+        Math.abs(yaw - lastSentSocketState.rotY) > 0.02;
+
+      if (changed && (roomChanged || now - lastSocketSyncTime >= 60)) {
+        lastSocketSyncTime = now;
+        lastSentSocketState.roomId = currentRoom.id;
+        lastSentSocketState.nickname = nickname;
+        lastSentSocketState.x = feetPosVec.x;
+        lastSentSocketState.y = feetPosVec.y;
+        lastSentSocketState.z = feetPosVec.z;
+        lastSentSocketState.rotY = yaw;
+
+        lobbySocket.emit('lobby:move', {
+          userId: hudProfile.value?.userId ?? hudProfile.value?.id ?? null,
+          nickname,
+          roomId: currentRoom.id,
+          position: { x: feetPosVec.x, y: feetPosVec.y, z: feetPosVec.z },
+          rotationY: yaw,
+        });
+      }
+    }
     currentRoomRuntime?.update(delta, {
       playerPosition: playerEyePos,
       seatedZone: seatedZone.value,
@@ -996,6 +1136,14 @@ onUnmounted(() => {
     disposeRoomGroup(currentRoomGroup);
   }
   playerAvatar?.dispose();
+  localChatBubble?.dispose();
+  localChatBubble = null;
+
+  lobbySocket?.disconnect();
+  lobbySocket = null;
+  chatSocket.value = null;
+  remotePlayers?.dispose();
+  remotePlayers = null;
   playerAvatar = null;
   controls?.dispose();
   postFx?.dispose();

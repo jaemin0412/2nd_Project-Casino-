@@ -27,7 +27,14 @@ export function createRouletteRuntime({ group }) {
   let winningNumber = null;
   let landing;
   let settle;
-  let resultTimeout;
+  let onPocket;
+  let turns;
+  let cameraMix = 0;
+  let phaseTime = 0;
+  const wheelTarget = new THREE.Vector3();
+  const overhead = new THREE.Vector3();
+  const headOn = new THREE.Quaternion();
+  const lookMatrix = new THREE.Matrix4();
   let idleStep = 0;
   createRouletteDealer(table, () => alive).then((loaded) => { dealer = loaded; }).catch((error) => {
     if (alive) console.warn('룰렛 딜러 모델을 불러오지 못했습니다.', error);
@@ -40,7 +47,8 @@ export function createRouletteRuntime({ group }) {
   function finish(hide) {
     phase = 'idle';
     if (hide) ball.visible = false;
-    clearTimeout(resultTimeout);
+    cameraMix = 0;
+    onPocket = null;
     settle?.();
     settle = null;
   }
@@ -48,44 +56,61 @@ export function createRouletteRuntime({ group }) {
   return {
     startSpin() {
       finish(true);
-      phase = 'launch';
+      phase = 'ready';
+      phaseTime = 0;
+      turns = 8 + Math.floor(Math.random() * 13);
       elapsed = 0;
       winningNumber = null;
       angle = RELEASE_ANGLE;
     },
-    showResult(number) {
+    showResult(number, onLand) {
       if (number == null || number === '' || phase === 'idle') return;
       number = Number(number);
       if (!WHEEL_NUMBERS.includes(number)) return;
       winningNumber = number;
+      onPocket = onLand;
       return new Promise((resolve) => {
         settle = resolve;
-        resultTimeout = setTimeout(() => {
-          const index = WHEEL_NUMBERS.indexOf(number);
-          angle = index * Math.PI * 2 / WHEEL_NUMBERS.length - rotor.rotation.y;
-          placeBall(1.51, -.118);
-          ball.visible = true;
-          finish(false);
-        }, 8000);
       });
     },
     stopSpin() {
       finish(true);
     },
+    applyCamera(camera, seat) {
+      camera.position.copy(seat);
+      if (!cameraMix) return;
+      table.localToWorld(wheelTarget.set(WHEEL_X, 0, 0));
+      table.localToWorld(overhead.set(WHEEL_X, 5.65, 0.36));
+      camera.position.lerp(overhead, cameraMix);
+      lookMatrix.lookAt(camera.position, wheelTarget, camera.up);
+      camera.quaternion.slerp(headOn.setFromRotationMatrix(lookMatrix), cameraMix);
+    },
     update(dt) {
       elapsed += dt;
+      phaseTime += dt;
+      const overheadActive = ['rolling', 'landing', 'hold'].includes(phase);
+      cameraMix = THREE.MathUtils.damp(cameraMix, overheadActive ? 1 : 0, 2.1, dt);
+      if (phase === 'ready' && phaseTime >= 0.8) {
+        phase = 'launch';
+        phaseTime = 0;
+      }
+      if (phase === 'hold' && phaseTime >= 1.1) {
+        phase = 'return';
+      }
+      if (phase === 'return' && cameraMix < 0.025) finish(false);
       if (rotatePod) pod.rotation.y += dt * .25;
       idleStep += dt;
       if (phase === 'launch') {
-        const grip = dealer?.update('LAUNCH', elapsed, dt);
+        const grip = dealer?.update('LAUNCH', phaseTime, dt);
         placeBall(TRACK_RADIUS, TRACK_HEIGHT);
         if (grip) {
-          const blend = THREE.MathUtils.smoothstep(elapsed, RELEASE_DURATION * .72, RELEASE_DURATION);
+          const blend = THREE.MathUtils.smoothstep(phaseTime, RELEASE_DURATION * .72, RELEASE_DURATION);
           ball.position.lerpVectors(grip, ball.position, blend);
           ball.position.y += Math.sin(blend * Math.PI) * .16;
           ball.visible = true;
         }
-        if (elapsed < RELEASE_DURATION) return;
+        if (phaseTime < RELEASE_DURATION) return;
+        idleStep = 0;
         ball.visible = true;
         phase = 'rolling';
       } else if (idleStep >= 1 / 24) {
@@ -95,12 +120,15 @@ export function createRouletteRuntime({ group }) {
 
       if (phase === 'rolling') {
         rotor.rotation.y += dt * 1.5;
-        angle += dt * 5;
+        const end = RELEASE_ANGLE + turns * Math.PI * 2;
+        const remaining = Math.max(0, end - angle);
+        const speed = 6.5 + 6 * Math.min(1, remaining / (Math.PI * 2));
+        angle = Math.min(end, angle + dt * speed);
         placeBall(TRACK_RADIUS, TRACK_HEIGHT);
-        if (winningNumber === null) return;
+        if (angle < end || winningNumber === null) return;
         landing = makeLanding(
           WHEEL_NUMBERS.indexOf(winningNumber), WHEEL_NUMBERS.length, winningNumber,
-          elapsed * 1000, angle, rotor.rotation.y,
+          elapsed * 1000, angle, rotor.rotation.y, true,
         );
         phase = 'landing';
       }
@@ -109,7 +137,12 @@ export function createRouletteRuntime({ group }) {
         rotor.rotation.y = frame.wheel;
         angle = frame.angle;
         placeBall(frame.radius, frame.height);
-        if (frame.done) finish(false);
+        if (frame.done) {
+          phase = 'hold';
+          onPocket?.();
+          onPocket = null;
+          phaseTime = 0;
+        }
       }
     },
     dispose() {

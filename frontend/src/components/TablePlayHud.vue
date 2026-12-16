@@ -2,6 +2,8 @@
   <RouletteBetting
     v-if="gameCode === 'ROULETTE'"
     :state="state"
+    :chip-balance="chipBalance"
+    :min-bet="room?.minBet"
     :playing="playing"
     :last-result="lastResult"
     @play="$emit('play', $event)"
@@ -104,6 +106,7 @@ import BaccaratBetting from './games/baccarat/BaccaratBetting.vue';
 import BaccaratRoadmap from './games/baccarat/BaccaratRoadmap.vue';
 const props = defineProps({
   gameCode: { type: String, required: true },
+  chipBalance: Number,
   room: { type: Object, default: null },
   playing: { type: Boolean, default: false },
   lastResult: { type: Object, default: null },

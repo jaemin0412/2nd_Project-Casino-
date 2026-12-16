@@ -264,6 +264,7 @@ async function handleOpenZone(zoneId) {
     <CasinoScene
       v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activeDice"
       :restore-view="roomRestore"
+      :hide-player-hud="Boolean(activeGame || activeCardGame || activeBlackjack || activeDice)"
       ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
@@ -310,6 +311,7 @@ async function handleOpenZone(zoneId) {
       <TablePlayHud
         ref="tablePlayHudRef"
         :gameCode="activeGame"
+        :chip-balance="auth.user?.chipBalance"
         :room="activeRoom"
         :playing="playing"
         :lastResult="lastResult"

@@ -24,6 +24,7 @@
   />
 
   <CasinoHudOverlay
+    :hide-player-hud="hidePlayerHud"
     :is-logged-in="isLoggedIn"
     :hud-profile="hudProfile"
     :hud-loading="hudLoading"
@@ -71,7 +72,7 @@ import { HeadLook } from '../three/common/tracking/headLook.js';
 import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
 import { useRoomMusic } from '../composables/useRoomMusic.js';
 
-const props = defineProps({ restoreView: Object });
+const props = defineProps({ restoreView: Object, hidePlayerHud: Boolean });
 const emit = defineEmits(['open-game', 'hud-updated']);
 
 const {
@@ -431,9 +432,9 @@ function trackRouletteLook(sample) {
   else rouletteHead.frame(sample.face, performance.now(), sample.headPose);
 }
 
-function rouletteRound(action, number) {
+function rouletteRound(action, ...args) {
   if (currentRoom?.id !== 'roulette-room') return;
-  return currentRoomRuntime?.[action]?.(number);
+  return currentRoomRuntime?.[action]?.(...args);
 }
 
 function adjustRouletteLook(dx, dy) {
@@ -891,6 +892,7 @@ onMounted(() => {
       playerPosition: playerEyePos,
       seatedZone: seatedZone.value,
     });
+    if (rouletteView) currentRoomRuntime?.applyCamera?.(camera, playerEyePos);
 
     let closest = null;
     let minDist = Infinity;

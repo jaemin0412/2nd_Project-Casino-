@@ -1,6 +1,6 @@
 <template>
   <!-- 우측 상단 GTA 스타일 보유 칩 · 스탯 HUD -->
-  <aside class="player-hud" :style="hudBorderStyle">
+  <aside v-if="!hidePlayerHud" class="player-hud" :style="hudBorderStyle">
     <div class="hud-top">
       <span class="vip-badge" :class="{ isVip: isVipUser }" :style="vipBadgeStyle">
         <span
@@ -138,6 +138,7 @@
 
 <script setup>
 defineProps({
+  hidePlayerHud: Boolean,
   isLoggedIn: Boolean,
   hudProfile: Object,
   hudLoading: Boolean,

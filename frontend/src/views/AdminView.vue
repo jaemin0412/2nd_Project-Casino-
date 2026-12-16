@@ -14,6 +14,7 @@ import { pokerRoom } from '../three/rooms/poker/room.js';
 import { rouletteRoom } from '../three/rooms/roulette/room.js';
 import { buildRoomShell, disposeRoomGroup } from '../three/common/roomHelpers';
 import { loadRoomModels } from '../three/common/modelLoader';
+import { useRouter } from 'vue-router';
 
 const ADMIN_ROOMS = {
   lobby: lobbyRoom,
@@ -78,6 +79,16 @@ let animFrameId = null;
 
 const menuOpen = ref(false); // 평소에는 접힌(숨겨진) 상태로 시작
 let closeMenuTimer = null;
+
+const router = useRouter();
+
+function goBackToGame() {
+  if (window.history.length > 1) {
+    router.back();
+  } else {
+    router.push('/');
+  }
+}
 
 function openSideMenu() {
   if (closeMenuTimer) {
@@ -415,6 +426,8 @@ onBeforeUnmount(() => {
       <button :class="{ active: activeTab === 'logs' }" @click="switchTab('logs'); menuOpen = false">로그 · 이상거래</button>
       <button :class="{ active: activeTab === 'inquiries' }" @click="switchTab('inquiries'); menuOpen = false">문의 관리</button>
       <button :class="{ active: activeTab === 'ops' }" @click="switchTab('ops'); menuOpen = false">방 · 게임 · 공지/VIP</button>
+      <div class="side-divider"></div>
+      <button class="exit-game-btn" @click="goBackToGame">← 게임으로 돌아가기</button>
     </nav>
   </aside>
 
@@ -593,10 +606,40 @@ onBeforeUnmount(() => {
         </table>
       </div>
     </main>
+    <button class="floating-exit-btn" @click="goBackToGame">← 게임으로 돌아가기</button>
   </section>
 </template>
 
 <style scoped>
+.side-divider {
+  height: 1px;
+  background: #3c2f22;
+  margin: 6px 0;
+}
+.side-nav button.exit-game-btn {
+  border-color: #f3cf8b;
+  background: rgba(243, 207, 139, 0.14);
+  color: #f3cf8b;
+  font-weight: 700;
+}
+.floating-exit-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 18px;
+  z-index: 35;
+  padding: 10px 16px;
+  border: 1px solid #f3cf8b;
+  border-radius: 8px;
+  background: rgba(20, 16, 13, 0.9);
+  color: #f3cf8b;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+.floating-exit-btn:hover {
+  background: linear-gradient(145deg, #f3cf8b, #a16b32);
+  color: #24170c;
+}
 .admin-shell {
   display: flex;
   width: 100vw;

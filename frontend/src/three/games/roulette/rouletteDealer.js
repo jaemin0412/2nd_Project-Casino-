@@ -43,7 +43,7 @@ export function createRouletteDealerPod() {
   }
   return pod;
 }
-export const RELEASE_DURATION = 0.86;
+export const RELEASE_DURATION = 1.85;
 
 export function createRouletteDealer(parent, isAlive = () => true) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);

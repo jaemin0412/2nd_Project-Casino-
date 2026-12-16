@@ -9,7 +9,9 @@ import { createPlayingCard, bendCard, disposeCard } from '../../common/cards/pla
 import { seatView, FOCUS } from './seatView.js';
 import { PlayerMonitor } from './playerMonitor.js';
 import { applyCardPeek } from './peekGeometry.js';
-import { canvasSign } from '../../common/casinoDecor.js';
+import { buildRoomShell } from '../../common/roomHelpers.js';
+import { blackjackRoom } from '../../rooms/blackjack/room.js';
+import { buildBlackjackPopupInterior, createBrandPopup } from '../../rooms/blackjack/brandPopup.js';
 
 export class BlackjackScene {
   constructor(
@@ -35,8 +37,7 @@ export class BlackjackScene {
     this.peek = { handId: null, progress: 0, holding: false };
     this.viewYaw = 0;
     this.scene = new T.Scene();
-    this.scene.background = new T.Color(0x10131c);
-    this.scene.fog = new T.Fog(0x10131c, 8, 18);
+    this.scene.background = new T.Color(blackjackRoom.theme.wallColor);
     this.camera = new T.PerspectiveCamera(60, 1, 0.03, 30);
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
@@ -57,6 +58,11 @@ export class BlackjackScene {
     this.handScene = new T.Scene();
     this.handScene.add(new T.HemisphereLight(0xffefd7, 0x303f56, 0.9));
     this.handScene.add(key.clone());
+    const backdrop = new T.Group();
+    buildRoomShell(backdrop, [], { ...blackjackRoom.size, ...blackjackRoom.theme });
+    buildBlackjackPopupInterior(backdrop, { includeGuide: false });
+    this.scene.add(backdrop);
+    this.brandPopup = createBrandPopup(backdrop, this.camera);
     this.buildTable();
     this.monitor = new PlayerMonitor(this.scene, {
       onBet: (v) => {
@@ -214,40 +220,6 @@ export class BlackjackScene {
     rim.rotation.x = Math.PI / 2;
     rim.position.set(0, 1.15, -1.5);
     this.scene.add(rim);
-    const stage = new T.Mesh(
-      new T.PlaneGeometry(25, 25),
-      new T.MeshStandardMaterial({ color: 0x11131b, roughness: 0.6, metalness: 0.25 }),
-    );
-    stage.rotation.x = -Math.PI / 2;
-    stage.position.y = -0.03;
-    this.scene.add(stage);
-    const wall = new T.Mesh(
-      new T.PlaneGeometry(17, 8),
-      new T.MeshStandardMaterial({
-        color: 0x080c15,
-        metalness: 0.08,
-        roughness: 0.88,
-        envMapIntensity: 0.25,
-      }),
-    );
-    wall.position.set(0, 3, -5.5);
-    this.scene.add(wall);
-    for (const x of [-5, -3, 3, 5]) {
-      const bar = new T.Mesh(
-        new T.BoxGeometry(0.045, 4.6, 0.05),
-        new T.MeshBasicMaterial({ color: x < 0 ? 0x467dd0 : 0xbf4251 }),
-      );
-      bar.position.set(x, 2.8, -5.4);
-      this.scene.add(bar);
-    }
-    const sign = canvasSign(
-      'CASH-NO · BLACKJACK',
-      '3:2 BLACKJACK · DEALER STANDS ON SOFT 17',
-      4.8,
-      0.65,
-    );
-    sign.position.set(0, 3.5, -5.3);
-    this.scene.add(sign);
     this.people = new T.Group();
     this.people.name = 'blackjack-shared-participants';
     this.scene.add(this.people);
@@ -676,6 +648,8 @@ export class BlackjackScene {
       }
     }
     this.monitor.sync(this.state, this.betAmount, this.inputBlocked, now);
+    this.camera.updateMatrixWorld();
+    this.brandPopup.update(dt);
     this.renderer.render(this.scene, this.camera);
     this.renderer.autoClear = false;
     this.renderer.clearDepth();
@@ -707,6 +681,7 @@ export class BlackjackScene {
     this.observer.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.pointerDown);
     this.renderer.domElement.removeEventListener('pointermove', this.pointerMove);
+    this.brandPopup.dispose();
     this.disposeObject(this.scene);
     this.disposeObject(this.handScene);
     this.environment.dispose();

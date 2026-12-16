@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {drawPublicRound,roundRect} from './roundCanvas.js';
+import { drawChipFace } from '../../common/chips/chipFace.js';
 import {CHIP_DENOMS} from '../../../games/common/chips.js';
 
 const options=['PLAYER','TIE','BANKER'];
@@ -32,7 +33,12 @@ export class PlayerMonitor {
     options.forEach((option,i)=>{const x=20+i*420,active=this.command.stage==='ZONE'&&this.command.zone===option,chosen=this.bet.option===option;
       c.fillStyle=i===0?'rgba(106,27,47,.93)':i===1?'rgba(17,68,48,.93)':'rgba(18,57,102,.93)';roundRect(c,x,491,400,105,13);c.fill();c.strokeStyle=active?'#ffe39c':chosen?'#ead7a2':'#8b988e';c.lineWidth=active?6:2;c.stroke();c.textAlign='center';c.fillStyle='#fff9e9';c.font='bold 34px Georgia';c.fillText(option,x+200,539);c.font='22px sans-serif';c.fillStyle='#d5dccd';c.fillText(chosen&&this.bet.amount?Number(this.bet.amount).toLocaleString()+' 칩':i===0?'2.0×':i===1?'9.0×':'1.95×',x+200,574);
     });
-    CHIP_DENOMS.forEach((chip,i)=>{const x=25+i*315,selected=this.command.chip===chip.value;c.fillStyle=selected?'rgba(114,88,43,.94)':'rgba(21,31,39,.94)';roundRect(c,x,615,300,78,12);c.fill();c.strokeStyle=selected?'#f5d796':'#586968';c.lineWidth=selected?4:1;c.stroke();c.fillStyle='#fff5da';c.font='bold 30px sans-serif';c.textAlign='center';c.fillText(chip.value.toLocaleString(),x+150,664);});
+    CHIP_DENOMS.forEach((chip, i) => {
+      c.save();
+      c.translate(160 + i * 320, 655);
+      drawChipFace(c, chip, 40, chip.value, this.command.chip === chip.value, 8);
+      c.restore();
+    });
     if(locked){c.fillStyle='rgba(8,13,23,.48)';c.fillRect(10,488,1260,215);c.fillStyle='#dcd2b9';c.font='23px sans-serif';c.textAlign='center';c.fillText(this.state.myBet?'베팅 완료 · 공용 카드 공개를 기다려주세요':'딜러 진행 중 · 공개 카드 확인',640,594);}
     this.map.needsUpdate=true;
   }

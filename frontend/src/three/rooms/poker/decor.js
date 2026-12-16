@@ -266,6 +266,10 @@ export function bar(g, x, z, yaw = 0, w = 3.8) {
   const p = new T.Group();
   p.position.set(x, 0, z);
   p.rotation.y = yaw;
+  const footprint = box(p, w + 0.18, 1.05, 1.35, 0, 0.525, -0.25);
+  footprint.name = 'poker-bar-service-collider';
+  footprint.visible = false;
+  footprint.userData.forceCollider = true;
   box(p, w, 1.05, 0.65, 0, 0.525, 0, velvet);
   box(p, w + 0.18, 0.09, 0.85, 0, 1.1, 0, black);
   box(p, w, 0.035, 0.7, 0, 0.16, 0);

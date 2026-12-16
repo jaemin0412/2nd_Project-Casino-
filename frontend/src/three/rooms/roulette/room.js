@@ -2,12 +2,13 @@ import { rouletteModels } from './models.js';
 import { rouletteMovement } from './movement.js';
 import { rouletteSeats } from './seats.js';
 import { rouletteInteractables } from './interactions.js';
+import { createRouletteRuntime } from './runtime.js';
 import { buildRouletteInterior } from './interior.js';
 
 export const rouletteRoom = {
   id: 'roulette-room',
   bannerName: 'ROULETTE ROOM · 유러피안 룰렛실',
-  size: { width: 16, height: 6.5, depth: 16 },
+  size: { width: 20, height: 7.2, depth: 20 },
   theme: {
     floorColor: 0x0d241b,
     wallColor: 0x0f1a16,
@@ -36,4 +37,5 @@ export const rouletteRoom = {
     },
   ],
   buildInterior: buildRouletteInterior,
+  createRuntime: createRouletteRuntime,
 };

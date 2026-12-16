@@ -1,160 +1,119 @@
 <template>
-  <div class="hand-panel">
-    <button type="button" @click="toggleCamera" @keydown="onCameraKeyDown">
-      {{ running ? '카메라 끄기' : '손 커서 켜기' }}
-    </button>
-    <span v-if="message" role="status">{{ message }}</span>
-    <video ref="video" muted playsinline aria-hidden="true"></video>
-  </div>
+  <Teleport defer to="#roulette-camera-controls">
+    <GameSidePanel
+      embedded
+      label="룰렛 카메라 및 모션 안내"
+      help="검지로 구역을 가리키고 엄지를 모아 선택하세요. 검지 좌우로 칩을 고르고, 손바닥을 보인 뒤 주먹을 쥐면 칩을 담습니다. 검지를 아래로 내려 확인한 뒤, 손바닥을 한 번 펴고 주먹을 쥐면 최종 베팅됩니다."
+    >
+      <button type="button" @click="toggleCamera" @keydown.space.stop.prevent="toggleCamera">
+        {{ running ? '카메라 끄기' : '카메라 연결' }}
+      </button>
+      <span v-if="message" role="status">{{ message }}</span>
+    </GameSidePanel>
+  </Teleport>
+  <video ref="video" class="tracking-video" muted playsinline aria-hidden="true"></video>
 
   <Teleport to="body">
-    <span v-if="cursor" class="roulette-hand-cursor" :class="{ carrying: carriedChip }"
-      :style="{
-        left: cursor.x + 'px',
-        top: cursor.y + 'px',
-        backgroundColor: carriedChip?.color,
-        color: carriedChip?.text,
-      }"
-      aria-hidden="true">{{ carriedChip ? formatChipText(carriedChip.value) : '' }}</span>
+    <span v-if="cursor" class="roulette-hand-cursor" :class="{ aimed: target }"
+      :style="{ left: cursor.x + 'px', top: cursor.y + 'px' }" aria-hidden="true">☝</span>
   </Teleport>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import GameSidePanel from '../common/GameSidePanel.vue';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
-import { CHIP_DENOMS, formatChipText } from '../../../games/common/chips.js';
+import { MenuGesture } from '../../../three/games/blackjack/menuGesture.js';
+import { followIndex } from '../../../three/common/tracking/indexNavigation.js';
 
-const props = defineProps({
-  board: { type: Object, default: null },
-  playing: Boolean,
-});
-const emit = defineEmits(['hover-number', 'drop-chip']);
-
+const props = defineProps({ board: Object, phase: String });
+const emit = defineEmits(['choose-zone', 'move-chip', 'add-chip', 'review', 'submit', 'look']);
 const video = ref(null);
 const state = ref('off');
 const error = ref('');
 const cursor = shallowRef(null);
-const hovered = ref(null);
-const carriedChip = shallowRef(null);
-const hoveredChip = shallowRef(null);
+const target = ref(null);
 const running = computed(() => ['permission', 'loading', 'on'].includes(state.value));
-const message = computed(() => {
-  if (error.value) return error.value;
-  if (state.value === 'permission') return '브라우저에서 카메라를 허용하세요.';
-  if (state.value === 'loading') return '손 인식 준비 중…';
-  if (state.value !== 'on') return '';
-  if (props.playing) return '스핀 중에는 칩을 놓을 수 없어요.';
-  if (carriedChip.value) {
-    return hovered.value === null
-      ? '칩을 숫자 칸으로 옮기세요.'
-      : `${hovered.value}번 · 손가락을 벌려 놓으세요.`;
-  }
-  if (hoveredChip.value) return `${hoveredChip.value.value.toLocaleString()}칩 · 엄지와 검지로 집으세요.`;
-  if (hovered.value !== null) return `${hovered.value}번을 가리키는 중`;
-  return '오른손 검지를 칩 위에 올리고 집어보세요.';
-});
+const message = computed(() => error.value || ({
+  permission: '브라우저에서 카메라를 허용하세요.',
+  loading: '손 인식 준비 중…',
+  on: {
+    zones: '검지로 이동 · 엄지와 검지로 선택',
+    chips: '검지 좌우 · 주먹으로 칩 담기',
+    review: '손바닥을 펴고 주먹으로 확정',
+  }[props.phase] ?? '오른손을 보여주세요.',
+}[state.value] ?? ''));
 
+const menu = new MenuGesture();
 let camera;
-let lostTimer;
-let gripReady = false;
-let releaseSince = null;
-
-function setHovered(number) {
-  if (hovered.value === number) return;
-  hovered.value = number;
-  emit('hover-number', number);
-}
+let trackingTimeout;
+let pinchReady = false;
+let pinchSince = null;
+let lastFrame = 0;
+let lastTarget = null;
 
 function clearPointer() {
-  clearTimeout(lostTimer);
+  clearTimeout(trackingTimeout);
   cursor.value = null;
-  setHovered(null);
-  hoveredChip.value = null;
-  carriedChip.value = null;
-  gripReady = false;
-  releaseSince = null;
+  target.value = null;
+  pinchReady = false;
+  pinchSince = null;
+  lastTarget = null;
+  lastFrame = 0;
 }
 
-function updateGrip(points, aspect, time, chip, number) {
-  const [thumb, indexTip, indexBase, pinkyBase] = [points[4], points[8], points[5], points[17]];
-  const distance = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
-  const palmWidth = distance(indexBase, pinkyBase);
-  if (!palmWidth || !Number.isFinite(palmWidth)) {
-    clearPointer();
-    return;
-  }
-  const gap = distance(thumb, indexTip) / palmWidth;
-  if (gap >= 0.49) {
-    if (carriedChip.value) {
-      releaseSince ??= time;
-      if (time - releaseSince < 70) return;
-      const amount = carriedChip.value.value;
-      carriedChip.value = null;
-      if (number !== null) emit('drop-chip', { number, amount });
-    }
-    gripReady = true;
-    return;
-  }
-  releaseSince = null;
-  if (gap <= 0.30 && gripReady) {
-    gripReady = false;
-    if (chip) carriedChip.value = chip;
-  }
-}
-
-function onHandFrame({ points, confidence, aspect = 4 / 3, timestamp }) {
+function findZone(points, aspect, now) {
+  const tip = points[8];
   const board = props.board;
-  const tip = points?.[8];
-  if (state.value !== 'on' || props.playing || !board || !tip || confidence < 0.4 ||
-      !Number.isFinite(tip.x) || !Number.isFinite(tip.y) ||
-      document.hidden || getComputedStyle(board).visibility !== 'visible') {
-    clearPointer();
-    return;
-  }
+  if (!board?.getClientRects().length || getComputedStyle(board).visibility !== 'visible') return;
+  const rect = board.getBoundingClientRect();
+  const x = Math.min(1, Math.max(0, (1 - tip.x - .17) / .66));
+  const y = Math.min(1, Math.max(0, (tip.y - .18) / .64));
+  cursor.value = followIndex(cursor.value, {
+    x: rect.left + 3 + x * (rect.width - 6),
+    y: rect.top + 3 + y * (rect.height - 6),
+  }, (now - (lastFrame || now - 33)) / 1000);
+  lastFrame = now;
+  const cell = document.elementFromPoint(cursor.value.x, cursor.value.y)?.closest('button[data-zone]');
+  target.value = cell && board.contains(cell) ? cell.dataset.zone : null;
 
-  const table = board.closest('.table-hud');
-  const rack = table?.querySelector('.chip-rack');
-  if (!rack) {
-    clearPointer();
-    return;
-  }
-  const boardRect = board.getBoundingClientRect();
-  const rackRect = rack.getBoundingClientRect();
-  const height = Math.max(boardRect.bottom, rackRect.bottom) - boardRect.top;
-  // 카메라 화면 중앙 64%를 숫자판과 칩 랙 전체에 대응시킵니다.
-  const x = (1 - tip.x - 0.18) / 0.64;
-  const y = (tip.y - 0.18) / 0.64;
-  if (!boardRect.width || !height || x < 0 || x > 1 || y < 0 || y > 1) {
-    clearPointer();
-    return;
-  }
+  const dist = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+  const palmWidth = dist(points[5], points[17]);
+  if (palmWidth < .025) return;
+  const gap = dist(points[4], tip) / palmWidth;
+  if (gap > .53) pinchReady = true;
+  if (gap > .34 || !target.value || lastTarget !== target.value) pinchSince = null;
+  lastTarget = target.value;
+  const extendedIndex = dist(tip, points[0]) > dist(points[6], points[0]) * 1.1;
+  if (!extendedIndex || gap > .34 || !pinchReady || !target.value) return;
+  pinchSince ??= now;
+  if (now - pinchSince < 90) return;
+  pinchReady = false;
+  emit('choose-zone', target.value);
+}
 
-  const targetX = boardRect.left + x * boardRect.width;
-  const targetY = boardRect.top + y * height;
-  const point = {
-    x: cursor.value ? cursor.value.x * 0.30 + targetX * 0.70 : targetX,
-    y: cursor.value ? cursor.value.y * 0.30 + targetY * 0.70 : targetY,
-  };
-
-  const hit = document.elementFromPoint(point.x, point.y);
-  if (!hit || !table.contains(hit)) {
+function onHandFrame({ points, confidence = 1, aspect = 4 / 3, timestamp }) {
+  const now = timestamp ?? performance.now();
+  if (state.value !== 'on' || document.hidden || !['zones', 'chips', 'review'].includes(props.phase) ||
+      points?.length !== 21 || confidence < .30 || points.some((point) => !Number.isFinite(point.x + point.y))) {
     clearPointer();
+    menu.update({ now, context: props.phase });
     return;
   }
-  const cell = board.contains(hit) ? hit.closest('button[data-roulette-number]') : null;
-  const chipButton = rack.contains(hit) ? hit.closest('button[data-roulette-chip]') : null;
-  const number = cell ? Number(cell.dataset.rouletteNumber) : null;
-  const chip = chipButton
-    ? CHIP_DENOMS.find(({ value }) => value === Number(chipButton.dataset.rouletteChip))
-    : null;
-  cursor.value = point;
-  setHovered(number);
-  hoveredChip.value = chip ?? null;
-  if (points[4] && points[5] && points[17]) {
-    updateGrip(points, aspect, timestamp ?? performance.now(), chip, number);
+  clearTimeout(trackingTimeout);
+  trackingTimeout = setTimeout(() => { clearPointer(); menu.block(); }, 420);
+  if (props.phase === 'zones') {
+    findZone(points, aspect, now);
+    return;
   }
-  clearTimeout(lostTimer);
-  lostTimer = setTimeout(clearPointer, 350);
+  const result = menu.update({ points, confidence, aspect, now, context: props.phase, repeatable: props.phase === 'chips' });
+  if (props.phase === 'chips') {
+    if (result.undo) emit('review');
+    else if (result.move) emit('move-chip', result.move);
+    else if (result.select) emit('add-chip');
+  } else if (result.select) {
+    emit('submit');
+  }
 }
 
 function toggleCamera() {
@@ -164,29 +123,31 @@ function toggleCamera() {
   }
   error.value = '';
   camera ??= new HandCamera(video.value, {
-    handsOnly: true,
     onState(next) {
       state.value = next;
-      if (next !== 'on') clearPointer();
+      if (next !== 'on') {
+        clearPointer();
+        menu.block();
+        emit('look', null);
+      }
     },
-    onResult: onHandFrame,
+    onResult(sample) {
+      if (sample.faceSampled) {
+        emit('look', sample.face || sample.headPose ? sample : null);
+        return;
+      }
+      onHandFrame(sample);
+    },
     onError(message) { error.value = message; },
   });
-  camera.trackHead = false;
+  camera.trackHead = true;
   void camera.start();
 }
 
-function onCameraKeyDown(event) {
-  if (event.code !== 'Space') return;
-  event.preventDefault();
-  event.stopPropagation();
-  if (!event.repeat) toggleCamera();
-}
-
-watch(() => props.playing, (playing) => {
-  if (playing) clearPointer();
+watch(() => props.phase, () => {
+  clearPointer();
+  menu.block();
 });
-
 onBeforeUnmount(() => {
   clearPointer();
   camera?.stop();
@@ -194,52 +155,20 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.hand-panel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 6px;
-  color: #f4e5bc;
-  font-size: 12px;
-}
-
-.hand-panel button {
-  flex-shrink: 0;
-  border: 1px solid #b79049;
-  border-radius: 7px;
-  padding: 5px 10px;
-  background: #172b24;
-  color: #ffe7a8;
-  cursor: pointer;
-}
-
-.hand-panel video {
+.tracking-video {
   position: absolute;
   width: 1px;
   height: 1px;
   opacity: 0;
   pointer-events: none;
 }
-
 .roulette-hand-cursor {
   position: fixed;
-  z-index: 48;
-  width: 19px;
-  height: 19px;
-  border: 2px solid #9df7ff;
-  border-radius: 50%;
-  background: #45caff32;
-  box-shadow: 0 0 8px #54ddffb0;
-  transform: translate(-50%, -50%);
+  z-index: 65;
+  transform: translate(-50%, -20%);
   pointer-events: none;
+  font-size: 29px;
+  filter: drop-shadow(0 2px 6px #000a);
 }
-
-.roulette-hand-cursor.carrying {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 3px dashed #fff9;
-  font: 800 11px system-ui, sans-serif;
-}
+.roulette-hand-cursor.aimed { filter: drop-shadow(0 0 7px #50ffac); }
 </style>

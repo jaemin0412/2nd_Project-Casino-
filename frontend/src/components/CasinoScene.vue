@@ -52,7 +52,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -67,6 +67,7 @@ import { createPostProcessing } from '../three/common/graphicsEnhance.js';
 import { useCasinoHud } from '../composables/useCasinoHud.js';
 import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
+import { HeadLook } from '../three/common/tracking/headLook.js';
 import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
 
 const props = defineProps({ restoreView: Object });
@@ -129,6 +130,10 @@ let postFx = null;
 let currentRoom = null;
 let currentRoomGroup = null;
 let currentRoomRuntime = null;
+let rouletteView = null;
+const rouletteHead = new HeadLook();
+const rouletteRotation = new THREE.Euler(0, 0, 0, 'YXZ');
+const rouletteOffset = new THREE.Quaternion();
 let roomLoadSeq = 0;
 const roomTransitionAd = ref(null);
 
@@ -336,6 +341,15 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
 };
 
 const resumeWalk = () => {
+  if (rouletteView && camera) {
+    camera.position.copy(rouletteView.position);
+    camera.quaternion.copy(rouletteView.rotation);
+    playerEyePos.copy(rouletteView.position);
+    seatedZone.value = rouletteView.previousSeat;
+    if (seatedZone.value) seatTargetPos.copy(rouletteView.position);
+    rouletteView = null;
+    rouletteHead.reset();
+  }
   isGameModalOpen.value = false;
   resetMoveState();
   refreshHud();
@@ -377,7 +391,53 @@ function prepareForGameExit() {
   pauseWalk();
 }
 
-defineExpose({ resumeWalk, pauseWalk, refreshHud, goToRoom, captureView, prepareForGameExit });
+async function seatRoulette() {
+  if (currentRoom?.id !== 'roulette-room') await goToRoom('roulette-room');
+  if (currentRoom?.id !== 'roulette-room' || !camera) return false;
+  if (isTransitioning.value) {
+    await new Promise((resolve) => {
+      const stop = watch(isTransitioning, (active) => {
+        if (!active) { stop(); resolve(); }
+      });
+    });
+  }
+  if (sceneDisposed || currentRoom?.id !== 'roulette-room') return false;
+  pauseWalk();
+  rouletteView = {
+    position: camera.position.clone(), rotation: camera.quaternion.clone(),
+    previousSeat: seatedZone.value,
+    yaw: 0, pitch: 0, base: new THREE.Quaternion(), drag: null,
+  };
+  seatedZone.value = null;
+  camera.position.set(0.45, 1.63, 1.38);
+  camera.lookAt(0.66, 1.24, -1.10);
+  playerEyePos.copy(camera.position);
+  rouletteView.base.copy(camera.quaternion);
+  rouletteHead.reset();
+  return true;
+}
+
+function trackRouletteLook(sample) {
+  if (!rouletteView) return;
+  if (!sample) rouletteHead.reset();
+  else rouletteHead.frame(sample.face, performance.now(), sample.headPose);
+}
+
+function rouletteRound(action, number) {
+  if (currentRoom?.id !== 'roulette-room') return;
+  return currentRoomRuntime?.[action]?.(number);
+}
+
+function adjustRouletteLook(dx, dy) {
+  if (!rouletteView) return;
+  rouletteView.yaw = THREE.MathUtils.clamp(rouletteView.yaw + dx, -Math.PI * .92, Math.PI * .92);
+  rouletteView.pitch = THREE.MathUtils.clamp(rouletteView.pitch + dy, -.48, .48);
+}
+
+defineExpose({
+  resumeWalk, pauseWalk, refreshHud, goToRoom, captureView, prepareForGameExit,
+  seatRoulette, trackRouletteLook, rouletteRound,
+});
 
 const SEAT_THIRD_PERSON_DIST = 4.2;
 const seatYaw = ref(0);
@@ -492,6 +552,12 @@ const handleInteract = (zone) => {
 };
 
 const onKeyDown = (e) => {
+  if (rouletteView && !e.target.closest?.('input, dialog, textarea')) {
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      e.preventDefault();
+      adjustRouletteLook(e.code === 'ArrowLeft' ? .15 : -.15, 0);
+    }
+  }
   if (isOverlayOpen.value) return;
 
   if (e.code === 'KeyV' && !e.repeat) {
@@ -588,6 +654,22 @@ onMounted(() => {
 
   controls = new PointerLockControls(camera, renderer.domElement);
   playerAvatar = createPlayerAvatarController({ scene });
+
+  renderer.domElement.addEventListener('pointerdown', (event) => {
+    if (!rouletteView || event.button !== 0) return;
+    rouletteView.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    renderer.domElement.setPointerCapture(event.pointerId);
+  });
+  renderer.domElement.addEventListener('pointermove', (event) => {
+    const drag = rouletteView?.drag;
+    if (!drag || drag.id !== event.pointerId) return;
+    adjustRouletteLook((drag.x - event.clientX) * .006, (drag.y - event.clientY) * .004);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  renderer.domElement.addEventListener('lostpointercapture', () => {
+    if (rouletteView) rouletteView.drag = null;
+  });
 
   renderer.domElement.addEventListener('click', () => {
     if (!isOverlayOpen.value) controls.lock();
@@ -775,6 +857,16 @@ onMounted(() => {
       camera.position.lerp(desiredCamPos, Math.min(1, delta * 18));
     }
 
+    if (rouletteView) {
+      const head = rouletteHead.update(delta);
+      rouletteRotation.set(
+        rouletteView.pitch + THREE.MathUtils.clamp(head.pitch, -.22, .22),
+        rouletteView.yaw + THREE.MathUtils.clamp(head.yaw, -.75, .75),
+        0,
+      );
+      camera.quaternion.copy(rouletteView.base).multiply(rouletteOffset.setFromEuler(rouletteRotation));
+    }
+
     updateRoomNpcs(roomNpcs, camera, delta, clock.elapsedTime);
     currentRoomRuntime?.update(delta, {
       playerPosition: playerEyePos,
@@ -838,6 +930,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   sceneDisposed = true;
+  isTransitioning.value = false;
   roomLoadSeq++;
   currentRoomRuntime?.dispose();
   currentRoomRuntime = null;

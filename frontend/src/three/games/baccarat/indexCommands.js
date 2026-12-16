@@ -1,8 +1,8 @@
 import { MenuGesture } from '../blackjack/menuGesture.js';
 import { HAND_LOSS_GRACE_MS } from './commandGesture.js';
 
-const ARM_MS = 65;
-const FIST_MS = 65;
+const ARM_MS = 50;
+const FIST_MS = 50;
 const SELECT_COOLDOWN_MS = 240;
 const HOLD_MS = 1500;
 const REPEAT_MS = 300;
@@ -48,7 +48,7 @@ export class IndexCommands {
     let command;
     if (palm) {
       this.palmSince ??= now;
-      if (now - this.palmSince >= ARM_MS) this.armedUntil = now + 900;
+      if (now - this.palmSince >= ARM_MS) this.armedUntil = now + 1100;
     } else this.palmSince = null;
 
     if (fist) {

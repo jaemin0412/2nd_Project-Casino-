@@ -2,7 +2,7 @@ import { addPortalDoor } from '../../common/roomHelpers';
 
 export function buildRoulettePortals(group) {
 addPortalDoor(group, {
-      pos: [0, 0, 7.82],
+      pos: [0, 0, 9.82],
       rotY: Math.PI,
       title: 'EXIT TO LOBBY',
       subtitle: '메인 로비로 이동',

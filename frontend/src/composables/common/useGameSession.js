@@ -75,6 +75,11 @@ async function handleSelectTable(gameCode) {
     }
 
     if (enterEpoch !== sessionEpoch) return;
+    if (gameCode === 'ROULETTE') {
+      const seated = await sceneRef.value?.seatRoulette();
+      if (enterEpoch !== sessionEpoch) return;
+      if (!seated) throw new Error('룰렛 테이블에 착석하지 못했습니다.');
+    }
     if(gameCode === 'BACCARAT')baccarat.capture();
     activeGame.value = gameCode;
     activeRoom.value = room;
@@ -100,6 +105,7 @@ async function handleStandUp() {
   const leaveEpoch = ++sessionEpoch;
   const roomId = activeRoom.value?.roomId;
   if(activeGame.value === 'BACCARAT'){baccarat.get()?.leave?.();baccarat.leave();baccaratTable.value=null;}
+  if (activeGame.value === 'ROULETTE') sceneRef.value?.rouletteRound('stopSpin');
   activeGame.value = null;
   activeRoom.value = null;
   recentRounds.value = [];
@@ -125,6 +131,7 @@ async function handlePlay({ betOption, betAmount }) {
   playing.value = true;
   lastResult.value = null;
   if(gameCode === 'BACCARAT')baccarat.get()?.prepare();
+  else if (gameCode === 'ROULETTE') sceneRef.value?.rouletteRound('startSpin');
   else sceneRef.value?.triggerPlayAnimation?.(activeGame.value);
 
   try {
@@ -150,6 +157,10 @@ async function handlePlay({ betOption, betAmount }) {
       await baccarat.get()?.present(formatted.parsed);
       if (playEpoch !== sessionEpoch) return;
     }
+    if (gameCode === 'ROULETTE') {
+      await sceneRef.value?.rouletteRound('showResult', formatted.parsed?.winningNumber);
+      if (playEpoch !== sessionEpoch) return;
+    }
     lastResult.value = formatted;
 
     if (formatted.isWin) sound.win();
@@ -169,6 +180,7 @@ async function handlePlay({ betOption, betAmount }) {
   } catch (err) {
     if (playEpoch !== sessionEpoch) return;
     if (gameCode === 'BACCARAT') baccarat.get()?.cancel();
+    if (gameCode === 'ROULETTE') sceneRef.value?.rouletteRound('stopSpin');
     notify(err.response?.data?.message || '베팅 처리에 실패했습니다.');
   } finally {
     if (playEpoch === sessionEpoch) playing.value = false;

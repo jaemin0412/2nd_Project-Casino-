@@ -88,30 +88,14 @@ async function enterBlackjack(){
 function onBlackjackBalance(balance){if(auth.user&&Number.isFinite(balance)){auth.user.chipBalance=balance;dispatchHudSync(balance);}}
 function onBlackjackSettled(){auth.fetchMe().then(()=>dispatchHudSync(auth.user?.chipBalance)).catch(()=>{});}
 function closeBlackjack(){activeBlackjack.value=null;}
-const PokerGameView = defineAsyncComponent(() => import('../components/games/poker/PokerGameView.vue'));
-const activePoker = ref(null);
-const pokerEntering = ref(false);
-
-async function enterPoker() {
-  if (pokerEntering.value || activePoker.value || activeBlackjack.value || activeGame.value) return;
-  pokerEntering.value = true;
-  try {
-    const captured = sceneRef.value?.captureView?.() || roomRestore.value;
-    const seat = /^poker-chair-([1-8])$/.exec(captured?.seatId || '');
-    const response = await api.post('/poker/join', { preferredSeat: seat ? Number(seat[1]) : 1 });
-    const room = response.data.data;
-    if (!room?.roomId) throw new Error('포커 테이블 번호를 받지 못했습니다.');
-    roomRestore.value = captured;
-    sceneRef.value?.prepareForGameExit();
-    activePoker.value = room;
-  } catch (error) {
-    notify(error.response?.data?.message || error.message || '포커 입장에 실패했습니다.');
-    sceneRef.value?.resumeWalk();
-  } finally {
-    pokerEntering.value = false;
-  }
+const DiceGameView = defineAsyncComponent(() => import('../components/games/dice/DiceGameView.vue'));
+const activeDice = ref(false);
+function enterDice() {
+  if (activeDice.value || activeBlackjack.value || activeGame.value) return;
+  roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
+  sceneRef.value?.prepareForGameExit();
+  activeDice.value = true;
 }
-
 const activeCardGame = ref(null);
 
 const statusToast = ref('');
@@ -166,7 +150,7 @@ function closeTablet() {
 
 function openCardGame(gameCode) {
   if(gameCode==='BLACKJACK')return enterBlackjack();
-  if (gameCode === 'POKER') return enterPoker();
+  if (gameCode === 'DICE') return enterDice();
   activeCardGame.value = gameCode;
   sceneRef.value?.pauseWalk();
 }
@@ -255,7 +239,7 @@ async function handleOpenZone(zoneId) {
     return;
   }
   if (zoneId === 'poker') {
-    openCardGame('POKER');
+    openCardGame('DICE');
     return;
   }
 
@@ -278,27 +262,27 @@ async function handleOpenZone(zoneId) {
     </div>
 
     <CasinoScene
-      v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activePoker"
+      v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activeDice"
       :restore-view="roomRestore"
       ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
     />
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activePoker" class="controls-guide">
+    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice" class="controls-guide">
       <span><strong>V키</strong> 시점 변경</span>
       <span><strong>WASD</strong> 이동</span>
       <span><strong>TAB</strong> 전적/자산</span>
       <span><strong>ESC</strong> 커서 해제</span>
     </div>
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activePoker" class="quick-warp">
+    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice" class="quick-warp">
       <span class="warp-title">QUICK JUMP</span>
       <button @click="handleSelectTable('BACCARAT')">🃏 바카라</button>
       <button @click="handleSelectTable('ROULETTE')">🎡 룰렛</button>
       <button @click="handleOpenZone('slot-left-1')">🎰 슬롯</button>
       <button @click="openCardGame('BLACKJACK')">🂡 블랙잭</button>
-      <button @click="openCardGame('POKER')">♠️ 포커</button>
+      <button @click="openCardGame('DICE')">🎲 주사위</button>
       <div class="warp-divider"></div>
       <button
         v-if="auth.user?.role === 'ADMIN'"
@@ -312,7 +296,7 @@ async function handleOpenZone(zoneId) {
     <BaccaratGameHud :table-state="baccaratTable" ref="baccaratHud" v-if="activeGame === 'BACCARAT'" @change="baccaratBet = $event" :room="activeRoom" :playing="playing" :last-result="lastResult" :recent-rounds="recentRounds" @play="handlePlay" @stand-up="handleStandUp" />
 
     <GameStageOverlay
-      v-if="activeGame && activeGame !== 'BACCARAT'"
+      v-if="activeGame && !['BACCARAT', 'ROULETTE'].includes(activeGame)"
       ref="gameStageRef"
       :gameCode="activeGame"
       :playing="playing"
@@ -331,18 +315,14 @@ async function handleOpenZone(zoneId) {
         :lastResult="lastResult"
         :recentRounds="recentRounds"
         @play="handlePlay"
+        @look="sceneRef?.trackRouletteLook($event)"
         @stand-up="handleStandUp"
       />
     </div>
 
     <BlackjackGameView v-if="activeBlackjack" :room-id="activeBlackjack.roomId" @balance="onBlackjackBalance" @settled="onBlackjackSettled" @exit="closeBlackjack" />
 
-    <PokerGameView
-      v-if="activePoker"
-      :room-id="activePoker.roomId"
-      @balance="onBlackjackBalance"
-      @exit="activePoker = null"
-    />
+    <DiceGameView v-if="activeDice" @exit="activeDice = false" />
 
     <CardTableOverlay
       v-if="activeCardGame"

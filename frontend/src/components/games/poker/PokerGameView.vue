@@ -115,6 +115,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { PokerScene } from '../../../three/games/poker/PokerScene.js';
 import { usePokerTable } from '../../../composables/games/poker/usePokerTable.js';
+import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { POKER_INPUT, POKER_VIEW } from '../../../three/games/poker/pokerTuning.js';
 import { PokerMenuGesture } from '../../../three/games/poker/menuGesture.js';
@@ -140,8 +141,8 @@ const opened = ref([false, false]),
   menuOptions = ref([]);
 const handSensitivity = ref(1),
   fistDelay = ref(POKER_INPUT.fistHoldMs),
-  headSensitivity = ref(POKER_VIEW.headGain),
-  swapHand = ref(false),
+  headSensitivity = useGameCameraSetting('poker', 'headSensitivity', POKER_VIEW.headGain),
+  swapHand = useGameCameraSetting('poker', 'swapHand', false),
   inputFps = ref(0);
 const gesture = new PokerCardInput(),
   menuGesture = new PokerMenuGesture();
@@ -416,6 +417,9 @@ onMounted(async () => {
     syncControls();
     await scene.start();
     if (dead) return;
+    camera.swapHand = swapHand.value;
+    scene.head.gain = headSensitivity.value;
+    void camera.start();
     loaded.value = true;
     if (state.value) scene.sync(state.value);
     syncControls();

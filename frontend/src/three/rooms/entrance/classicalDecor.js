@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fireBowlPositions } from './fireBowlLayout.js';
 
 function createStonePlazaTexture() {
   const canvas = document.createElement('canvas');
@@ -173,20 +174,6 @@ function createFireBowlPillar(x, z, stoneMat, trimMat) {
   bowl.position.y = 1.49;
   group.add(bowl);
 
-  const flameOuter = new THREE.Mesh(
-    new THREE.ConeGeometry(0.32, 0.62, 12),
-    new THREE.MeshBasicMaterial({ color: 0xff7b29 })
-  );
-  flameOuter.position.y = 1.92;
-  group.add(flameOuter);
-
-  const flameInner = new THREE.Mesh(
-    new THREE.ConeGeometry(0.18, 0.4, 10),
-    new THREE.MeshBasicMaterial({ color: 0xfff3b0 })
-  );
-  flameInner.position.y = 1.86;
-  group.add(flameInner);
-
   return group;
 }
 
@@ -329,10 +316,9 @@ export function buildEntranceClassicalDecor(group, size = { width: 16, height: 7
   });
 
   // 5. 화로(파이어 볼) 석조 기둥 6기 (레드카펫 양옆 야간 연출)
-  [10.5, 2.5, -5.5].forEach((z) => {
-    decor.add(createFireBowlPillar(-3.2, z, stoneMat, trimMat));
-    decor.add(createFireBowlPillar(3.2, z, stoneMat, trimMat));
-  });
+  for (const [x, z] of fireBowlPositions) {
+    decor.add(createFireBowlPillar(x, z, stoneMat, trimMat));
+  }
 
   // 6. 좌측 레드카펫 포토월 & 우측 웰컴 체크인 데스크
   decor.add(createPhotoWall(-halfW + 0.35, -1.5));

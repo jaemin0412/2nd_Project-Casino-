@@ -3,6 +3,7 @@ import { slotMovement } from './movement.js';
 import { slotSeats } from './seats.js';
 import { slotInteractables } from './interactions.js';
 import { buildSlotInterior } from './interior.js';
+import { createSlotPlayRuntime } from './playRuntime.js';
 import { addRoomGuideDisplay, withRoomGuide } from '../../common/roomGuideDisplay.js';
 import { slotStaffModels } from './staff.js';
 
@@ -51,14 +52,14 @@ export const slotRoom = {
       ],
       sections: [],
       gestures: [
-        ['🤏 ↓', '클래식 레버', '엄지와 검지로 레버를 집은 뒤 아래로 당기세요.'],
+        ['🤏 ↓', '클래식 레버', '주먹을 쥐면 레버가 당겨집니다.'],
         ['👆', '디지털 스핀 버튼', '검지로 버튼을 가리킨 뒤 손을 카메라 쪽으로 밀어 누르세요.'],
       ],
         
     });
   },
 
-  createRuntime: withRoomGuide(() => null, {
+  createRuntime: withRoomGuide(createSlotPlayRuntime, {
     existingStaff: true,
     onOpen() {
       const speech = window.speechSynthesis;

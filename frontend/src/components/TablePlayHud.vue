@@ -10,6 +10,16 @@
     @look="$emit('look', $event)"
     @exit="$emit('stand-up')"
   />
+  <SlotCabinetHud
+    v-else-if="gameCode === 'SLOT'"
+    :state="state"
+    :playing="playing"
+    :last-result="lastResult"
+    :machine-id="slotMachineId"
+    @lever-pull="$emit('lever-pull', $event)"
+    @look="$emit('look', $event)"
+    @exit="$emit('stand-up')"
+  />
   <template v-else>
 
   <!-- 1. 상단 중앙: 시뮬레이터 단계 배너 -->
@@ -101,18 +111,20 @@
 import './games/common/chipVisual.css';
 import ResultPopup from './ResultPopup.vue';
 import {useTableBetting} from '../composables/common/useTableBetting.js';
+import SlotCabinetHud from './games/slot/SlotCabinetHud.vue';
 import RouletteBetting from './games/roulette/RouletteBetting.vue';
 import BaccaratBetting from './games/baccarat/BaccaratBetting.vue';
 import BaccaratRoadmap from './games/baccarat/BaccaratRoadmap.vue';
 const props = defineProps({
   gameCode: { type: String, required: true },
   chipBalance: Number,
+  slotMachineId: String,
   room: { type: Object, default: null },
   playing: { type: Boolean, default: false },
   lastResult: { type: Object, default: null },
   recentRounds: { type: Array, default: () => [] },
 });
-const emit = defineEmits(['play', 'stand-up', 'look']);
+const emit = defineEmits(['play', 'stand-up', 'look', 'lever-pull']);
 const state=useTableBetting(props,emit);
 const {betAmount,activeChip,selectedOption,isMuted,showResultPopup,CHIP_DENOMS,RED_NUMBERS,ROULETTE_GRID_NUMBERS,DOZEN_BETS,OUTSIDE_BETS,popupPayout,winningRouletteNumber,baccaratRoadmap,formatChipText,getPlacedChipStyle,selectOption,placeRouletteChip,selectChip,adjustBet,resetBet,toggleMute,submitPlay,onKeyDown}=state;
 defineExpose({ submitPlay });

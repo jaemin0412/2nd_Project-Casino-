@@ -2,7 +2,11 @@ export const ROULETTE_GESTURE = {
   dwellMs: 350,
   chipDwellMs: 2000,
   closeDwellMs: 850,
-  settleRadius: 0.013,
+  confirmDwellMs: 850,
+  cursorGraceMs: 900,
+  chipHoverGraceMs: 250,
+  chipSampleGapMs: 450,
+  chipAimRadius: .021,
   trackingGapMs: 240,
   fistDebounceMs: 65,
   repeatDelayMs: 2000,
@@ -30,10 +34,11 @@ export class RouletteBetGesture {
   }
 
   reset() {
-    this.last = this.hit = this.blockedAt = null;
+    this.last = this.hit = null;
     this.cancelFist();
     this.dwellSince = 0;
     this.dwelled = false;
+    this.hoverMissSince = null;
   }
 
   cancelFist() {
@@ -44,17 +49,36 @@ export class RouletteBetGesture {
   }
 
   invalidate() {
-    this.blockedAt = this.last;
     this.hit = null;
+    this.hoverMissSince = null;
     this.cancelFist();
   }
 
-  update({ x, y, now, hit, action, fist }) {
+  update({ x, y, now, hit, action, fist, missingSince = null }) {
     const s = this.settings;
-    if (this.last && now - this.last.now > s.trackingGapMs) this.reset();
+    const gap = this.last ? now - this.last.now : 0;
+    const sameChip = hit?.startsWith('chip:') && hit === this.hit;
+    const allowedGap = sameChip && missingSince === null ? s.chipSampleGapMs : s.trackingGapMs;
+    if (gap > allowedGap) {
+      if (sameChip && gap <= s.cursorGraceMs) {
+        this.dwellSince += gap;
+        this.cancelFist();
+      } else this.reset();
+    } else if (sameChip && missingSince !== null) {
+      this.dwellSince += Math.max(0, now - missingSince);
+    }
     this.last = { x, y, now };
-    if (this.blockedAt && Math.hypot(x - this.blockedAt.x, y - this.blockedAt.y) > s.settleRadius) {
-      this.blockedAt = null;
+
+    if (!hit && this.hit?.startsWith('chip:') && !this.dwelled) {
+      this.hoverMissSince ??= now;
+      if (now - this.hoverMissSince < s.chipHoverGraceMs) {
+        return { hit: this.hit, progress: Math.min(1, (this.hoverMissSince - this.dwellSince) / s.chipDwellMs) };
+      }
+    }
+    if (this.hoverMissSince !== null) {
+      if (sameChip && now - this.hoverMissSince < s.chipHoverGraceMs) this.dwellSince += now - this.hoverMissSince;
+      else if (sameChip) this.hit = null;
+      this.hoverMissSince = null;
     }
     if (hit !== this.hit) {
       this.hit = hit;
@@ -64,8 +88,8 @@ export class RouletteBetGesture {
     }
 
     const result = {};
-    if (!this.blockedAt && hit) {
-      const duration = hit.startsWith('chip:') ? s.chipDwellMs : hit === 'close' ? s.closeDwellMs : s.dwellMs;
+    if (hit) {
+      const duration = hit.startsWith('chip:') ? s.chipDwellMs : hit === 'close' ? s.closeDwellMs : hit === 'confirm' ? s.confirmDwellMs : s.dwellMs;
       const progress = Math.min(1, (now - this.dwellSince) / duration);
       Object.assign(result, { hit, progress });
       if (progress === 1 && !this.dwelled) {
@@ -115,11 +139,11 @@ export function moveRouletteCursor(rect, cursor, previousTip, tip, locked, elaps
   const left = rect.left + inset;
   const top = rect.top + inset;
   const clamp = (value, max) => Math.max(0, Math.min(max, value));
-  const maxStep = 1300 * Math.min(75, Math.max(1, elapsedMs)) / 1000;
+  const maxStep = 1550 * Math.min(75, Math.max(1, elapsedMs)) / 1000;
   const delta = (value, span, range) => {
     const distance = Math.abs(value);
-    const gain = Math.min(.92, .42 + distance * 12);
-    const movement = Math.max(0, distance - .0011) * span / range * gain;
+    const gain = Math.min(1.05, .57 + distance * 12);
+    const movement = Math.max(0, distance - .0007) * span / range * gain;
     return Math.sign(value) * Math.min(maxStep, movement);
   };
   const x = cursor && previousTip

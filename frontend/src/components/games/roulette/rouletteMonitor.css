@@ -12,28 +12,47 @@
   z-index: 43;
 }
 .roulette-result-monitor {
+  --result-light: #eac47e;
   position: fixed;
   z-index: 44;
   left: 50%;
-  top: 50%;
+  top: 48%;
   transform: translate(-50%, -50%);
   display: grid;
   justify-items: center;
-  gap: 12px;
-  min-width: min(290px, 75vw);
-  padding: 18px 26px 22px;
-  background: linear-gradient(150deg, #286044ef, #0b301fed);
-  border: 1px solid #8ebf87;
-  border-radius: 14px;
-  box-shadow: 0 15px 42px #0009, inset 0 0 25px #86d29928;
+  gap: 14px;
+  width: min(360px, 78vw);
+  padding: 20px 26px 26px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(118deg, #fff1 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 50% 5%, #3d7557, #102e25 72%);
+  border: 1px solid var(--result-light);
+  border-radius: 18px;
+  box-shadow: 0 18px 65px #000a, inset 0 0 0 5px #071e1766, inset 0 0 40px #6ab28624;
   pointer-events: none;
 }
+.roulette-result-monitor.is-loss { --result-light: #87b8d9; }
+.result-pocket {
+  color: #f2e3be;
+  font-size: .74rem;
+  font-weight: 650;
+  letter-spacing: .18em;
+}
 .roulette-result-monitor > strong {
-  font: italic 800 clamp(1.8rem, 4vw, 3.1rem)/1 "Georgia", serif;
+  font: italic 800 clamp(1.8rem, 4vw, 3.1rem)/1 Georgia, serif;
   letter-spacing: .07em;
 }
-.roulette-result-monitor .success { color: #ffdf70; text-shadow: 0 0 16px #ffd2697d; }
-.roulette-result-monitor .fail { color: #9bccff; text-shadow: 0 0 16px #75b3ff87; }
+.roulette-result-monitor .success { color: #ffdf70; text-shadow: 0 0 20px #ffd2699c; }
+.roulette-result-monitor .fail { color: #a6d7ff; text-shadow: 0 0 20px #75b3ff91; }
+@media (prefers-reduced-motion: no-preference) {
+  .roulette-result-monitor { animation: roulette-result-in .44s cubic-bezier(.19, 1, .22, 1) both; }
+  @keyframes roulette-result-in {
+    from { opacity: 0; transform: translate(-50%, -44%) scale(.94); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+}
 .roulette-countdown {
   position: fixed;
   bottom: 13%;
@@ -121,7 +140,7 @@ button.zone {
 .zone.covered { border-color: #91dbad; box-shadow: inset 0 0 0 2px #65e69e88; }
 .zone.dwelling { filter: brightness(1.18); outline: 1px solid #eace91; }
 .draft-cell { display: block; color: #bcf9d7; font-size: .72em; }
-.dwelling {
+.dwelling:not(.roulette-chip) {
   background-image: linear-gradient(90deg, #83f3b480 var(--dwell), transparent var(--dwell)) !important;
 }
 .chip-tray-slot {
@@ -165,7 +184,13 @@ button.zone {
 .roulette-tile.red { background: linear-gradient(145deg, #a93e47, #651b28); }
 .roulette-tile.black { background: linear-gradient(145deg, #353c43, #141a20); }
 .roulette-tile.zero { background: linear-gradient(145deg, #26865b, #114d33); }
-.roulette-tile.outcome-tile { width: 118px; height: 60px; font-size: 2.2rem; }
+.roulette-tile.outcome-tile {
+  width: 144px;
+  height: 75px;
+  font-size: 3rem;
+  border: 2px solid #dcc18a;
+  box-shadow: inset 0 0 0 3px #191f1980, 0 7px 20px #0009;
+}
 .chip-options {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(85px, 1.6fr);
@@ -179,6 +204,15 @@ button.zone {
   justify-self: center;
   font-size: inherit;
   cursor: pointer;
+}
+.roulette-chip.dwelling::after {
+  content: "";
+  position: absolute;
+  inset: auto 8% -8px;
+  height: 4px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #92ffc6 var(--dwell), #657d6d var(--dwell));
+  pointer-events: none;
 }
 .roulette-chip.focused { outline: 2px solid #7aeea5; }
 .chip-check {
@@ -225,7 +259,7 @@ button.bat-button {
 button.bat-button:hover:not(:disabled) { filter: brightness(1.08); }
 button.bat-button:disabled { opacity: .55; cursor: default; }
 button.bat-button.armed { outline: 2px solid #93f2ac; outline-offset: 2px; }
-button.bat-button.dwelling {
+button.bat-button.dwelling:not(.roulette-chip) {
   background-image: linear-gradient(90deg, #a8f3aa var(--dwell), transparent var(--dwell)), linear-gradient(180deg, #fff1bb, #eab855) !important;
 }
 .roulette-monitor footer button:disabled { opacity: .5; cursor: default; }

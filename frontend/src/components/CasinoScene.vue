@@ -83,6 +83,7 @@ import ChatOverlay from './ChatOverlay.vue';
 const props = defineProps({ restoreView: Object });
 const emit = defineEmits(['open-game', 'hud-updated']);
 import { createChatBubble } from '../three/common/chatBubble.js';
+import { useRoomMusic } from '../composables/useRoomMusic';
 
 const {
   isLoggedIn,

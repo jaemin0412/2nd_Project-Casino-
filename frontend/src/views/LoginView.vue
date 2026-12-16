@@ -52,6 +52,11 @@ async function handleSubmit() {
 
 <template>
   <section class="login-screen">
+  <div class="login-breathing" aria-hidden="true">
+  <div class="login-breathing-crop">
+    <img src="/login-character.png" alt="" />
+  </div>
+</div>
     <form class="login-panel" @submit.prevent="handleSubmit">
       <div class="club-tag">
         CAS<span class="cash-h">H<span class="cash-mark" aria-hidden="true">💵</span></span>-NO
@@ -197,7 +202,7 @@ async function handleSubmit() {
   color: #f5ead4;
   background:
     radial-gradient(circle at 78% 45%, rgba(212, 175, 55, 0.12), transparent 45%),
-    #17110c url('/login-lounge.png') center / cover no-repeat;
+    #17110c url('/login-room.png') center / cover no-repeat;
 }
 
 .login-panel {
@@ -388,5 +393,57 @@ async function handleSubmit() {
 .mode-toggle:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+.login-screen {
+  position: relative;
+}
+
+.login-panel {
+  z-index: 1;
+}
+
+.login-breathing {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+
+.login-breathing-crop {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100cqw, calc(100cqh * 1.77683));
+  aspect-ratio: 1672 / 941;
+  transform: translate(-50%, -50%);
+  clip-path: polygon(
+  0 0, 100% 0, 100% 100%, 21% 100%,
+  20% 94%, 18% 89%, 15% 84%, 11% 80%, 0 75%
+);
+}
+
+.login-breathing-crop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 28% 78%;
+  animation: login-breath 5.8s ease-in-out infinite;
+}
+
+@keyframes login-breath {
+  0%, 85%, 100% {
+    transform: translateY(0) scaleY(1);
+  }
+
+  36% {
+    transform: translateY(-2px) scaleY(1.008);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-breathing-crop img {
+    animation: none;
+  }
 }
 </style>

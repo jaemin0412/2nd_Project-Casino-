@@ -44,7 +44,7 @@ async function refreshRoomState(roomId, epoch = sessionEpoch) {
   }
 }
 
-async function handleSelectTable(gameCode) {
+async function handleSelectTable(gameCode, zonePosition) {
   const enterEpoch = ++sessionEpoch;
   playing.value = false;
   try {
@@ -80,6 +80,14 @@ async function handleSelectTable(gameCode) {
       if (enterEpoch !== sessionEpoch) return;
       if (!seated) throw new Error('룰렛 테이블에 착석하지 못했습니다.');
     }
+    if (gameCode === 'SLOT') {
+      const seated = await sceneRef.value?.seatSlot(getSlotMachineId?.(), zonePosition);
+      if (enterEpoch !== sessionEpoch) return;
+      if (!seated) {
+        try { await api.post('/rooms/' + room.roomId + '/leave', {}); } catch {}
+        throw new Error('선택한 슬롯 기계에 착석하지 못했습니다.');
+      }
+    }
     if(gameCode === 'BACCARAT')baccarat.capture();
     activeGame.value = gameCode;
     activeRoom.value = room;
@@ -106,6 +114,7 @@ async function handleStandUp() {
   const roomId = activeRoom.value?.roomId;
   if(activeGame.value === 'BACCARAT'){baccarat.get()?.leave?.();baccarat.leave();baccaratTable.value=null;}
   if (activeGame.value === 'ROULETTE') sceneRef.value?.rouletteRound('stopSpin');
+  if (activeGame.value === 'SLOT') sceneRef.value?.slotRound('cancelSlot');
   activeGame.value = null;
   activeRoom.value = null;
   recentRounds.value = [];
@@ -132,6 +141,7 @@ async function handlePlay({ betOption, betAmount, bets }) {
   lastResult.value = null;
   if(gameCode === 'BACCARAT')baccarat.get()?.prepare();
   else if (gameCode === 'ROULETTE') sceneRef.value?.rouletteRound('startSpin');
+  else if (gameCode === 'SLOT') sceneRef.value?.slotRound('startSlot');
   else sceneRef.value?.triggerPlayAnimation?.(activeGame.value);
 
   const stake = gameCode === 'ROULETTE' && bets?.length
@@ -185,6 +195,7 @@ async function handlePlay({ betOption, betAmount, bets }) {
     if (playEpoch !== sessionEpoch) return;
     if (gameCode === 'BACCARAT') baccarat.get()?.cancel();
     if (gameCode === 'ROULETTE') sceneRef.value?.rouletteRound('stopSpin');
+    if (gameCode === 'SLOT') sceneRef.value?.slotRound('cancelSlot');
     notify(err.response?.data?.message || '베팅 처리에 실패했습니다.');
   } finally {
     if (playEpoch === sessionEpoch) playing.value = false;

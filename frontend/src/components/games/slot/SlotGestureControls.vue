@@ -20,7 +20,7 @@
 
 <script setup>
 import GameSidePanel from '../common/GameSidePanel.vue';
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { readSlotHand, SlotGesture } from '../../../three/games/slot/slotGesture.js';
 
@@ -142,6 +142,8 @@ watch(swapHand, (left) => {
 watch(() => props.playing, (playing) => {
   if (playing) gesture.clearAim();
 });
+onMounted(toggleCamera);
+
 onBeforeUnmount(() => camera?.stop());
 </script>
 

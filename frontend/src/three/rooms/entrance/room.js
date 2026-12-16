@@ -3,6 +3,7 @@ import { entranceMovement } from './movement.js';
 import { entranceSeats } from './seats.js';
 import { entranceInteractables } from './interactions.js';
 import { buildEntranceInterior } from './interior.js';
+import { createFireBowlRuntime } from './fireBowlRuntime.js';
 
 export const entranceRoom = {
   id: 'entrance-room',
@@ -25,4 +26,5 @@ export const entranceRoom = {
     { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [0, 4.5, -13.2] },
   ],
   buildInterior: buildEntranceInterior,
+  createRuntime: createFireBowlRuntime,
 };

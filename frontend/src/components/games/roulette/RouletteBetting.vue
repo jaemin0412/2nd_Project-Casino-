@@ -1,13 +1,15 @@
 <template>
   <div id="roulette-camera-controls" class="camera-controls"></div>
   <RouletteHandPointer :board="board" :bet-panel="betPanel" :enabled="available" :revision="revision" :action="action" :locked-control="lockedControl"
-    @look="emit('look', $event)" @dwell="activate" @hover="hover = $event" @command="handleFist" @lost="cancelConfirmation" @unlock="unlockControl" />
+    @look="emit('look', $event)" @dwell="activate" @hover="hover = $event" @command="handleFist" @unlock="unlockControl" />
 
   <button type="button" class="exit" @click="emit('exit')">방으로 돌아가기</button>
-  <div v-if="showResult && lastResult?.parsed" class="roulette-result-monitor" role="status">
-    <strong :class="lastResult.isWin ? 'success' : 'fail'">{{ lastResult.isWin ? 'SUCCESS' : 'FAIL' }}</strong>
+  <div v-if="showResult && lastResult?.parsed" class="roulette-result-monitor"
+    :class="lastResult.isWin ? 'is-win' : 'is-loss'" role="status">
+    <span class="result-pocket" aria-hidden="true">당첨 번호</span>
     <span class="roulette-tile outcome-tile" :class="resultTone"
       :aria-label="'당첨 번호 ' + lastResult.parsed.winningNumber">{{ lastResult.parsed.winningNumber }}</span>
+    <strong :class="lastResult.isWin ? 'success' : 'fail'">{{ lastResult.isWin ? 'SUCCESS' : 'FAIL' }}</strong>
   </div>
   <p v-if="seconds" class="roulette-countdown" role="status">베팅 시작까지 {{ seconds }}초</p>
 
@@ -45,9 +47,8 @@
           </button>
           <div class="draft-confirm">
             <button type="button" class="bat-button" aria-label="배팅 완료" data-dwell="confirm" :disabled="!total"
-              :class="{ dwelling: hover.hit === 'confirm', armed }" :style="progressStyle('confirm')"
+              :class="{ dwelling: hover.hit === 'confirm' }" :style="progressStyle('confirm')"
               @click="submit">BAT!</button>
-            <span :class="{ hidden: !armed }" :aria-hidden="!armed" role="status">주먹으로 확정</span>
           </div>
         </div>
         <div class="draft-actions">
@@ -86,7 +87,6 @@ const chosen = ref(null);
 const chip = ref(denominations[0].value);
 const draft = ref({});
 const history = ref([]);
-const armed = ref(false);
 const lockedControl = ref(null);
 const hover = ref({});
 const revision = ref(0);
@@ -97,13 +97,12 @@ const total = computed(() => Object.values(draft.value).reduce((sum, value) => s
 const targetAmount = computed(() => draft.value[chosen.value] ?? 0);
 const available = computed(() => !seconds.value && !pending.value && !props.playing);
 const gestureHint = computed(() => {
-  if (armed.value) return '주먹을 쥐면 베팅을 확정합니다. 검지를 아래로 내리면 확정 대기를 해제합니다.';
   if (lockedControl.value) return '주먹으로 칩 한 개 · 2초 유지하면 연속 담기 · 검지를 아래로 내리면 칩 선택이 해제됩니다.';
-  if (chosen.value) return '검지로 칩을 2초 가리켜 선택하세요. BAT!를 선택하면 확정 대기, 닫기를 가리키면 베팅판으로 돌아갑니다.';
+  if (chosen.value) return '검지로 칩을 2초 가리켜 선택하세요. BAT!를 잠깐 가리키면 바로 확정, 닫기를 가리키면 베팅판으로 돌아갑니다.';
   return '검지로 베팅할 숫자나 구역을 잠깐 가리켜 선택하세요.';
 });
 const action = computed(() => chosen.value && {
-  target: chosen.value, chip: chip.value, confirm: armed.value, revision: revision.value,
+  target: chosen.value, chip: chip.value, confirm: false, revision: revision.value,
 });
 const format = (amount) => amount.toLocaleString('ko-KR');
 let timer;
@@ -148,7 +147,6 @@ function progressStyle(id) {
 }
 
 function invalidate() {
-  armed.value = false;
   lockedControl.value = null;
   revision.value++;
 }
@@ -161,7 +159,7 @@ function chooseZone(id) {
 }
 
 function selectChip(value) {
-  if (!available.value || (chip.value === value && !armed.value)) return;
+  if (!available.value || chip.value === value) return;
   chip.value = value;
   invalidate();
 }
@@ -176,20 +174,12 @@ function activate(id) {
   if (id === 'close') {
     if (chosen.value) closeOverlay();
   } else if (id === 'confirm') {
-    if (total.value) {
-      armed.value = true;
-      lockedControl.value = 'confirm';
-      revision.value++;
-    }
+    if (total.value) submit();
   } else if (id.startsWith('chip:')) {
     selectChip(Number(id.slice(5)));
     lockedControl.value = id;
     revision.value++;
   } else if (!chosen.value) chooseZone(id);
-}
-
-function cancelConfirmation() {
-  if (armed.value) invalidate();
 }
 
 function unlockControl() {
@@ -220,8 +210,7 @@ function undo() {
 
 function handleFist(captured) {
   if (captured.revision !== revision.value || !available.value) return;
-  if (captured.confirm && armed.value) submit();
-  else if (!captured.confirm) place(captured.target, captured.chip, true);
+  place(captured.target, captured.chip, true);
 }
 
 function submit() {

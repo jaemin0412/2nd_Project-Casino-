@@ -140,6 +140,7 @@ let currentRoomGroup = null;
 let currentRoomRuntime = null;
 let rouletteView = null;
 const rouletteHead = new HeadLook();
+const slotHead = new HeadLook();
 const rouletteRotation = new THREE.Euler(0, 0, 0, 'YXZ');
 const rouletteOffset = new THREE.Quaternion();
 let roomLoadSeq = 0;
@@ -351,6 +352,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
 
 const resumeWalk = () => {
   if (rouletteView && camera) {
+    if (rouletteView.roomId === 'slot-room') currentRoomRuntime?.leaveSlot?.();
     camera.position.copy(rouletteView.position);
     camera.quaternion.copy(rouletteView.rotation);
     playerEyePos.copy(rouletteView.position);
@@ -358,6 +360,7 @@ const resumeWalk = () => {
     if (seatedZone.value) seatTargetPos.copy(rouletteView.position);
     rouletteView = null;
     rouletteHead.reset();
+    slotHead.reset();
   }
   isGameModalOpen.value = false;
   resetMoveState();
@@ -400,9 +403,9 @@ function prepareForGameExit() {
   pauseWalk();
 }
 
-async function seatRoulette() {
-  if (currentRoom?.id !== 'roulette-room') await goToRoom('roulette-room');
-  if (currentRoom?.id !== 'roulette-room' || !camera) return false;
+async function prepareTableRoom(roomId) {
+  if (currentRoom?.id !== roomId) await goToRoom(roomId);
+  if (currentRoom?.id !== roomId || !camera) return false;
   if (isTransitioning.value) {
     await new Promise((resolve) => {
       const stop = watch(isTransitioning, (active) => {
@@ -410,26 +413,51 @@ async function seatRoulette() {
       });
     });
   }
-  if (sceneDisposed || currentRoom?.id !== 'roulette-room') return false;
+  return !sceneDisposed && currentRoom?.id === roomId;
+}
+
+function seatTableView(position, lookAt) {
   pauseWalk();
   rouletteView = {
     position: camera.position.clone(), rotation: camera.quaternion.clone(),
     previousSeat: seatedZone.value,
+    roomId: currentRoom.id,
     yaw: 0, pitch: 0, base: new THREE.Quaternion(), drag: null,
   };
   seatedZone.value = null;
-  camera.position.set(0.45, 1.63, 1.38);
-  camera.lookAt(0.66, 1.24, -1.10);
+  camera.position.fromArray(position);
+  camera.lookAt(...lookAt);
   playerEyePos.copy(camera.position);
   rouletteView.base.copy(camera.quaternion);
-  rouletteHead.reset();
+  (currentRoom.id === 'slot-room' ? slotHead : rouletteHead).reset();
   return true;
+}
+
+async function seatRoulette() {
+  if (!await prepareTableRoom('roulette-room')) return false;
+  return seatTableView([0.45, 1.63, 1.38], [0.66, 1.24, -1.10]);
+}
+
+async function seatSlot(id, pos) {
+  if (!await prepareTableRoom('slot-room')) return false;
+  const station = currentRoomRuntime?.seatSlot?.(id, pos);
+  return station ? seatTableView(station.position, station.lookAt) : false;
+}
+
+function slotLeverScreen() {
+  return currentRoomRuntime?.leverScreen?.(renderer?.domElement.getBoundingClientRect());
+}
+
+function slotRound(action, ...args) {
+  if (currentRoom?.id !== 'slot-room') return;
+  return currentRoomRuntime?.[action]?.(...args);
 }
 
 function trackRouletteLook(sample) {
   if (!rouletteView) return;
-  if (!sample) rouletteHead.reset();
-  else rouletteHead.frame(sample.face, performance.now(), sample.headPose);
+  const head = rouletteView.roomId === 'slot-room' ? slotHead : rouletteHead;
+  if (!sample) head.reset();
+  else head.frame(sample.face, performance.now(), sample.headPose);
 }
 
 function rouletteRound(action, ...args) {
@@ -445,7 +473,7 @@ function adjustRouletteLook(dx, dy) {
 
 defineExpose({
   resumeWalk, pauseWalk, refreshHud, goToRoom, captureView, prepareForGameExit,
-  seatRoulette, trackRouletteLook, rouletteRound,
+  seatRoulette, trackRouletteLook, rouletteRound, seatSlot, slotRound, slotLeverScreen,
 });
 
 const SEAT_THIRD_PERSON_DIST = 4.2;
@@ -497,7 +525,7 @@ const triggerOpenGame = (zone) => {
   isGameModalOpen.value = true;
   resetMoveState();
   controls?.unlock();
-  emit('open-game', zone.id);
+  emit('open-game', zone.id, zone.pos);
 };
 
 const handleInteract = (zone) => {
@@ -878,7 +906,7 @@ onMounted(() => {
     }
 
     if (rouletteView) {
-      const head = rouletteHead.update(delta);
+      const head = (rouletteView.roomId === 'slot-room' ? slotHead : rouletteHead).update(delta);
       rouletteRotation.set(
         rouletteView.pitch + THREE.MathUtils.clamp(head.pitch, -.22, .22),
         rouletteView.yaw + THREE.MathUtils.clamp(head.yaw, -.75, .75),

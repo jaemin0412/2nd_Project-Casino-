@@ -63,7 +63,6 @@
               : '정면을 잠깐 유지하세요'
             : '○ 얼굴 인식 대기'
         }}</span
-        ><label><input type="checkbox" v-model="headEnabled" /> 고개로 둘러보기</label
         ><label
           >시선 감도
           <input type="range" min="1" max="4" step=".2" v-model.number="headGain" /></label
@@ -73,11 +72,13 @@
           ><button @click="scene?.lookSide(0)">정면</button
           ><button @click="scene?.lookSide(1)">오른쪽</button>
         </div>
+      <GameCameraOptions v-model:preview="preview" v-model:left-hand="swapHand" v-model:head-look="headEnabled" :active="cameraState === 'on'">
+        <video ref="video" muted playsinline aria-hidden="true"></video>
+
+      </GameCameraOptions>
         <details>
           <summary>인식 설정</summary>
           <label><input type="checkbox" v-model="headReverse" /> 좌우 시선 반전</label
-          ><label><input type="checkbox" v-model="swapHand" /> 오른손 판별 반전</label
-          ><label><input type="checkbox" v-model="preview" /> 카메라 미리보기</label
           ><small>{{ fps }}fps · 검지 좌우 이동 · 손바닥을 보인 뒤 주먹으로 선택</small>
         </details>
         <small v-if="cameraError">{{ cameraError }}</small>
@@ -200,12 +201,7 @@
         </div>
       </section>
     </template>
-    <video
-      ref="video"
-      muted
-      playsinline
-      :class="['preview', { shown: preview && cameraState === 'on' }]"
-    ></video>
+
     <dialog v-if="showHelp" open class="help">
       <button class="x" aria-label="게임 설명 닫기" @click="showHelp = false">×</button>
       <h2>함께 하는 블랙잭</h2>
@@ -250,8 +246,10 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { BlackjackScene } from '../../../three/games/blackjack/scene.js';
 import { MenuGesture } from '../../../three/games/blackjack/menuGesture.js';
 import { CardGesture } from '../../../three/games/blackjack/cardGesture.js';
+import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { useBlackjackTable } from '../../../composables/games/blackjack/useBlackjackTable.js';
+import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
 import '../common/chipVisual.css';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
@@ -270,11 +268,11 @@ const cameraState = ref('off'),
   handPresent = ref(false),
   facePresent = ref(false),
   headCalibrated = ref(false),
-  headEnabled = ref(true),
-  headGain = ref(2.6),
-  headReverse = ref(false),
-  swapHand = ref(false),
-  preview = ref(false),
+  headEnabled = useGameCameraSetting('blackjack', 'headEnabled', true),
+  headGain = useGameCameraSetting('blackjack', 'headGain', 2.6),
+  headReverse = useGameCameraSetting('blackjack', 'headReverse', false),
+  swapHand = useGameCameraSetting('blackjack', 'swapHand', false),
+  preview = useGameCameraSetting('blackjack', 'preview', false),
   fps = ref(0),
   now = ref(performance.now()),
   gestureState = ref({}),
@@ -538,6 +536,8 @@ onMounted(async () => {
       preferGPU: () => false,
     });
     camera.paused = !['BETTING', 'PLAYER_TURNS'].includes(state.value?.phase);
+    scene?.setHead({ enabled: headEnabled.value, gain: headGain.value, reverse: headReverse.value });
+    void toggleCamera();
   } catch (e) {
     if (!dead) bootError.value = e.message;
   }

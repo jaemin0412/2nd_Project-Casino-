@@ -46,7 +46,7 @@ function onBaccaratError(error){clearTimeout(bootTimer);baccaratBoot?.reject(err
 const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({
   api, auth, sceneRef, notify, dispatchHudSync, sound, baccarat,
   getSlotMachineId: () => slotMachineId.value,
-  presentSlotResult: (result) => gameStageRef.value?.presentSlotResult(result),
+  presentSlotResult: (result) => sceneRef.value?.slotRound('presentSlot', result),
 });
 
 async function handleJumpVipPool() {
@@ -233,7 +233,7 @@ async function handleCardSettle({ delta, memo, done }) {
   }
 }
 
-async function handleOpenZone(zoneId) {
+async function handleOpenZone(zoneId, zonePosition) {
   if (zoneId === 'blackjack') {
     openCardGame('BLACKJACK');
     return;
@@ -250,7 +250,7 @@ async function handleOpenZone(zoneId) {
     return;
   }
   if (gameCode === 'SLOT') slotMachineId.value = zoneId;
-  await handleSelectTable(gameCode);
+  await handleSelectTable(gameCode, zonePosition);
 }
 
 </script>
@@ -297,7 +297,7 @@ async function handleOpenZone(zoneId) {
     <BaccaratGameHud :table-state="baccaratTable" ref="baccaratHud" v-if="activeGame === 'BACCARAT'" @change="baccaratBet = $event" :room="activeRoom" :playing="playing" :last-result="lastResult" :recent-rounds="recentRounds" @play="handlePlay" @stand-up="handleStandUp" />
 
     <GameStageOverlay
-      v-if="activeGame && !['BACCARAT', 'ROULETTE'].includes(activeGame)"
+      v-if="activeGame && !['BACCARAT', 'ROULETTE', 'SLOT'].includes(activeGame)"
       ref="gameStageRef"
       :gameCode="activeGame"
       :playing="playing"
@@ -313,6 +313,8 @@ async function handleOpenZone(zoneId) {
         :gameCode="activeGame"
         :chip-balance="auth.user?.chipBalance"
         :room="activeRoom"
+        :slot-machine-id="slotMachineId"
+        @lever-pull="sceneRef?.slotRound('setLeverPull', $event)"
         :playing="playing"
         :lastResult="lastResult"
         :recentRounds="recentRounds"

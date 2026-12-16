@@ -5,6 +5,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { attachNpcMotion } from './npcMotion.js';
+import { splitClassicSlotLevers } from '../rooms/slot/classicLever.js';
 
 const gltfLoader = new GLTFLoader();
 const fbxLoader = new FBXLoader();
@@ -62,6 +63,7 @@ const loadSingleModel = (file) => {
           resolve(null);
           return;
         }
+        if (file === '슬롯 머신.glb') splitClassicSlotLevers(root);
         root.animations = asset.animations || root.animations || [];
         modelCache.set(file, root);
         resolve(root);
@@ -277,6 +279,8 @@ function flushStaticInstances(targetGroup, staticEntries) {
           buckets.set(key, {
             geometry: child.geometry,
             material: mat,
+            file,
+            sourceNodeName: child.name,
             noCastShadow,
             matrices: [],
           });
@@ -290,6 +294,8 @@ function flushStaticInstances(targetGroup, staticEntries) {
     const count = bucket.matrices.length;
     const instMesh = new THREE.InstancedMesh(bucket.geometry, bucket.material, count);
     instMesh.name = 'static-instanced-mesh';
+    instMesh.userData.sourceModelFile = bucket.file;
+    instMesh.userData.sourceNodeName = bucket.sourceNodeName;
     instMesh.castShadow = !bucket.noCastShadow;
     instMesh.receiveShadow = true;
     instMesh.frustumCulled = true;

@@ -127,6 +127,18 @@ export function buildSlotInterior(group, { width, depth }) {
 
   addDigitalSlotBank(group, slotDigitalPlacements);
   addSlotMachineLights(group);
+    const staffLight = new THREE.SpotLight(
+    0xffe5cd,       // 따뜻한 흰색
+    16,             // 밝기
+    2.4,            // 빛이 닿는 최대 거리
+    Math.PI / 11,   // 좁은 조명 각도
+    0.8,            // 부드러운 가장자리
+    2,
+  );
+
+  staffLight.position.set(-0.25, 2.05, 5.45);
+  staffLight.target.position.set(0, 1.42, 3.85);
+  group.add(staffLight, staffLight.target);
   addSlotChairs(group, slotChairPlacements);
   addCoinExchange(group);
   buildSlotPortals(group);

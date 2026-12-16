@@ -24,6 +24,7 @@
   />
 
   <CasinoHudOverlay
+    :hide-player-hud="hidePlayerHud"
     :is-logged-in="isLoggedIn"
     :hud-profile="hudProfile"
     :hud-loading="hudLoading"
@@ -74,6 +75,7 @@ import { createPostProcessing } from '../three/common/graphicsEnhance.js';
 import { useCasinoHud } from '../composables/useCasinoHud.js';
 import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
+import { HeadLook } from '../three/common/tracking/headLook.js';
 import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
 import { io } from 'socket.io-client';
 import { createRemotePlayersManager } from '../three/common/remotePlayers.js';
@@ -114,6 +116,12 @@ const containerRef = ref(null);
 const loadingProgress = ref(0);
 const loadingLabel = ref('카지노 에셋 로딩 중...');
 const isTransitioning = ref(false);
+const musicRoomId = ref(null);
+const setRoomMusic = useRoomMusic();
+
+watch([musicRoomId, isTransitioning], ([roomId, transitioning]) => {
+  setRoomMusic(transitioning ? null : roomId);
+});
 const transitionLabel = ref('');
 const nearbyZone = ref(null);
 const seatedZone = ref(null);
@@ -139,6 +147,10 @@ let postFx = null;
 let currentRoom = null;
 let currentRoomGroup = null;
 let currentRoomRuntime = null;
+let rouletteView = null;
+const rouletteHead = new HeadLook();
+const rouletteRotation = new THREE.Euler(0, 0, 0, 'YXZ');
+const rouletteOffset = new THREE.Quaternion();
 let roomLoadSeq = 0;
 const roomTransitionAd = ref(null);
 
@@ -274,7 +286,9 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   loadingProgress.value = 0;
   isTransitioning.value = useFade;
 
-  roomTransitionAd.value = useFade && fromRoomId && fromRoomId !== nextRoom.id
+  const showRoomAds = import.meta.env.VITE_ROOM_TRANSITION_ADS !== 'false';
+
+  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id
     ? { id: mySeq, roomId: nextRoom.id, ready: false }
     : null;
 
@@ -318,6 +332,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   scene.add(prepared.group);
   currentRoomGroup = prepared.group;
   currentRoom = nextRoom;
+  musicRoomId.value = nextRoom.id;
   currentRoomRuntime = runtime;
   walkableMeshes = prepared.walkable;
   roomNpcs = prepared.npcs;
@@ -364,6 +379,15 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
 };
 
 const resumeWalk = () => {
+  if (rouletteView && camera) {
+    camera.position.copy(rouletteView.position);
+    camera.quaternion.copy(rouletteView.rotation);
+    playerEyePos.copy(rouletteView.position);
+    seatedZone.value = rouletteView.previousSeat;
+    if (seatedZone.value) seatTargetPos.copy(rouletteView.position);
+    rouletteView = null;
+    rouletteHead.reset();
+  }
   isGameModalOpen.value = false;
   resetMoveState();
   refreshHud();
@@ -405,7 +429,53 @@ function prepareForGameExit() {
   pauseWalk();
 }
 
-defineExpose({ resumeWalk, pauseWalk, refreshHud, goToRoom, captureView, prepareForGameExit });
+async function seatRoulette() {
+  if (currentRoom?.id !== 'roulette-room') await goToRoom('roulette-room');
+  if (currentRoom?.id !== 'roulette-room' || !camera) return false;
+  if (isTransitioning.value) {
+    await new Promise((resolve) => {
+      const stop = watch(isTransitioning, (active) => {
+        if (!active) { stop(); resolve(); }
+      });
+    });
+  }
+  if (sceneDisposed || currentRoom?.id !== 'roulette-room') return false;
+  pauseWalk();
+  rouletteView = {
+    position: camera.position.clone(), rotation: camera.quaternion.clone(),
+    previousSeat: seatedZone.value,
+    yaw: 0, pitch: 0, base: new THREE.Quaternion(), drag: null,
+  };
+  seatedZone.value = null;
+  camera.position.set(0.45, 1.63, 1.38);
+  camera.lookAt(0.66, 1.24, -1.10);
+  playerEyePos.copy(camera.position);
+  rouletteView.base.copy(camera.quaternion);
+  rouletteHead.reset();
+  return true;
+}
+
+function trackRouletteLook(sample) {
+  if (!rouletteView) return;
+  if (!sample) rouletteHead.reset();
+  else rouletteHead.frame(sample.face, performance.now(), sample.headPose);
+}
+
+function rouletteRound(action, ...args) {
+  if (currentRoom?.id !== 'roulette-room') return;
+  return currentRoomRuntime?.[action]?.(...args);
+}
+
+function adjustRouletteLook(dx, dy) {
+  if (!rouletteView) return;
+  rouletteView.yaw = THREE.MathUtils.clamp(rouletteView.yaw + dx, -Math.PI * .92, Math.PI * .92);
+  rouletteView.pitch = THREE.MathUtils.clamp(rouletteView.pitch + dy, -.48, .48);
+}
+
+defineExpose({
+  resumeWalk, pauseWalk, refreshHud, goToRoom, captureView, prepareForGameExit,
+  seatRoulette, trackRouletteLook, rouletteRound,
+});
 
 const SEAT_THIRD_PERSON_DIST = 4.2;
 const seatYaw = ref(0);
@@ -500,9 +570,20 @@ const handleInteract = (zone) => {
   } else if (zone.type === 'photo-zone') {
     showHudNotice('📸 CASH-NO VIP 스카이 야경 포토존에서 기념 촬영을 완료했습니다!');
   } else if (zone.type === 'doorman') {
-    showHudNotice(
-      '🎩 도어맨: "CASH-NO에 오신 것을 환영합니다! 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요."',
-    );
+        const line = '캐시노에 오신 것을 환영합니다. 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요.';
+    showHudNotice('🎩 도어맨: ' + line);
+
+    const speech = window.speechSynthesis;
+    if (speech && 'SpeechSynthesisUtterance' in window && !speech.speaking) {
+      const voiceLine = new SpeechSynthesisUtterance(line);
+      voiceLine.lang = 'ko-KR';
+      const selectedVoice = speech.getVoices()
+  .find(voice => voice.name === 'Google의 한국의');
+
+if (selectedVoice) voiceLine.voice = selectedVoice;
+      voiceLine.rate = 0.95;
+      speech.speak(voiceLine);
+    };
   } else if (zone.type === 'reception') {
     showHudNotice(
       '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."',
@@ -893,6 +974,16 @@ onMounted(() => {
       camera.position.lerp(desiredCamPos, Math.min(1, delta * 18));
     }
 
+    if (rouletteView) {
+      const head = rouletteHead.update(delta);
+      rouletteRotation.set(
+        rouletteView.pitch + THREE.MathUtils.clamp(head.pitch, -.22, .22),
+        rouletteView.yaw + THREE.MathUtils.clamp(head.yaw, -.75, .75),
+        0,
+      );
+      camera.quaternion.copy(rouletteView.base).multiply(rouletteOffset.setFromEuler(rouletteRotation));
+    }
+
     updateRoomNpcs(roomNpcs, camera, delta, clock.elapsedTime);
 
     remotePlayers?.update(delta);
@@ -940,6 +1031,7 @@ onMounted(() => {
       playerPosition: playerEyePos,
       seatedZone: seatedZone.value,
     });
+    if (rouletteView) currentRoomRuntime?.applyCamera?.(camera, playerEyePos);
 
     let closest = null;
     let minDist = Infinity;
@@ -998,6 +1090,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   sceneDisposed = true;
+  isTransitioning.value = false;
   roomLoadSeq++;
   currentRoomRuntime?.dispose();
   currentRoomRuntime = null;

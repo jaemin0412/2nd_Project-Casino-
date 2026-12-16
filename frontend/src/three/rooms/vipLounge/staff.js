@@ -103,8 +103,8 @@ export const vipLoungeStaffModels = {
   },
 
   // 바텐더 2명
-  bartenderMale: { file: '남자바텐더.glb', pos: [-1.4, 0, -13.4], rotY: 0, targetHeight: 2.0, snapBottomY: 0, anim: { type: 'idle' } },
-  bartenderFemale: { file: '여자바텐더.glb', pos: [1.4, 0, -13.4], rotY: 0, targetHeight: 1.95, snapBottomY: 0, anim: { type: 'idle' } },
+  bartenderMale: { file: '남자바텐더.glb', pos: [-1.4, 0, -15.85], rotY: 0, targetHeight: 2.0, snapBottomY: 0, anim: { type: 'idle' } },
+  bartenderFemale: { file: '여자바텐더.glb', pos: [1.4, 0, -15.85], rotY: 0, targetHeight: 1.95, snapBottomY: 0, anim: { type: 'idle' } },
 
   // 전시용차(14.5, 10.5) 턴테이블 바깥 포즈 모델 & 라운지 전역 워킹 모델 6명
   carPoseModel: { file: '레이싱모델.glb', pos: [11.2, 0, 11.4], rotY: -Math.PI / 3, targetHeight: 2.0, snapBottomY: 0, anim: { type: 'idle' } },

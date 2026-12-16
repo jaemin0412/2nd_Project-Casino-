@@ -75,6 +75,11 @@ async function handleSelectTable(gameCode) {
     }
 
     if (enterEpoch !== sessionEpoch) return;
+    if (gameCode === 'ROULETTE') {
+      const seated = await sceneRef.value?.seatRoulette();
+      if (enterEpoch !== sessionEpoch) return;
+      if (!seated) throw new Error('룰렛 테이블에 착석하지 못했습니다.');
+    }
     if(gameCode === 'BACCARAT')baccarat.capture();
     activeGame.value = gameCode;
     activeRoom.value = room;
@@ -100,6 +105,7 @@ async function handleStandUp() {
   const leaveEpoch = ++sessionEpoch;
   const roomId = activeRoom.value?.roomId;
   if(activeGame.value === 'BACCARAT'){baccarat.get()?.leave?.();baccarat.leave();baccaratTable.value=null;}
+  if (activeGame.value === 'ROULETTE') sceneRef.value?.rouletteRound('stopSpin');
   activeGame.value = null;
   activeRoom.value = null;
   recentRounds.value = [];
@@ -112,7 +118,7 @@ async function handleStandUp() {
   if (leaveEpoch === sessionEpoch) sceneRef.value?.resumeWalk();
 }
 
-async function handlePlay({ betOption, betAmount }) {
+async function handlePlay({ betOption, betAmount, bets }) {
   if (!activeRoom.value || !activeGame.value || playing.value) return;
   const playEpoch = sessionEpoch;
   const gameCode = activeGame.value;
@@ -125,15 +131,18 @@ async function handlePlay({ betOption, betAmount }) {
   playing.value = true;
   lastResult.value = null;
   if(gameCode === 'BACCARAT')baccarat.get()?.prepare();
+  else if (gameCode === 'ROULETTE') sceneRef.value?.rouletteRound('startSpin');
   else sceneRef.value?.triggerPlayAnimation?.(activeGame.value);
 
+  const stake = gameCode === 'ROULETTE' && bets?.length
+    ? (bets.length === 1 ? bets[0] : { bets })
+    : { betOption, betAmount };
   try {
     const [res] = await Promise.all([
       api.post('/games/play', {
         roomId: activeRoom.value.roomId,
         gameCode: activeGame.value,
-        betOption,
-        betAmount,
+        ...stake,
         ...(gameCode === 'SLOT' ? { slotMachineId: getSlotMachineId?.() } : {}),
       }),
       new Promise((resolve) => setTimeout(resolve, 1300)),
@@ -148,6 +157,12 @@ async function handlePlay({ betOption, betAmount }) {
     }
     if (gameCode === 'BACCARAT' && formatted.parsed) {
       await baccarat.get()?.present(formatted.parsed);
+      if (playEpoch !== sessionEpoch) return;
+    }
+    if (gameCode === 'ROULETTE') {
+      await sceneRef.value?.rouletteRound('showResult', formatted.parsed?.winningNumber, () => {
+        if (playEpoch === sessionEpoch) lastResult.value = formatted;
+      });
       if (playEpoch !== sessionEpoch) return;
     }
     lastResult.value = formatted;
@@ -169,6 +184,7 @@ async function handlePlay({ betOption, betAmount }) {
   } catch (err) {
     if (playEpoch !== sessionEpoch) return;
     if (gameCode === 'BACCARAT') baccarat.get()?.cancel();
+    if (gameCode === 'ROULETTE') sceneRef.value?.rouletteRound('stopSpin');
     notify(err.response?.data?.message || '베팅 처리에 실패했습니다.');
   } finally {
     if (playEpoch === sessionEpoch) playing.value = false;

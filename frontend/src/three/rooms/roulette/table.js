@@ -1,5 +1,7 @@
-// Existing roulette table model settings. Coordinates and values are unchanged.
+export const ROOM_TABLE_SCALE = 0.47;
+export const ROOM_TABLE_Y = 1.145;
+export const ROOM_TABLE_Z = -1;
+
 export const rouletteTableModels = {
-  table1: { file: '테이블형 룰렛.glb', pos: [0, 0, -1.0], rotY: 0, targetHeight: 0.95, snapBottomY: 0 },
-  chips2: { file: '칩 모음.glb', pos: [0.35, 0.95, -1.0], rotY: 0.5, targetHeight: 0.13, snapBottomY: 0.95, noCastShadow: true },
+  chips2: { file: '칩 모음.glb', pos: [-1.95, 0.91, -1.95], rotY: 0.5, targetHeight: 0.13, snapBottomY: 0.91, noCastShadow: true },
 };

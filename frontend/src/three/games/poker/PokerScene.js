@@ -17,7 +17,8 @@ import { DealerRig } from '../../common/DealerRig.js';
 import { PokerMonitor } from './playerMonitor.js';
 import { RightRig } from '../../common/tracking/rightHandRig.js';
 import { HeadLook } from '../../common/tracking/headLook.js';
-import { createPlayingCard, disposeCard, bendCard } from '../../common/cards/playingCard.js';
+import { applyCardPeek } from '../blackjack/peekGeometry.js';
+import { CARD_WIDTH, CARD_HEIGHT, createPlayingCard, disposeCard } from '../../common/cards/playingCard.js';
 export class PokerScene {
   constructor(host, callbacks = {}) {
     this.host = host;
@@ -41,6 +42,11 @@ export class PokerScene {
     host.append(this.renderer.domElement);
     this.scene.add(this.camera);
     this.monitor = new PokerMonitor(this.scene, callbacks.onCommand);
+    this.turnRing = new T.Mesh(new T.RingGeometry(0.35, 0.39, 48),
+      new T.MeshBasicMaterial({ color: 0xf6ce76, side: T.DoubleSide }));
+    this.turnRing.rotation.x = -Math.PI / 2;
+    this.turnRing.visible = false;
+    this.scene.add(this.turnRing);
     this.handScene = new T.Scene();
     this.handScene.add(new T.HemisphereLight(0xffefd7, 0x303f56, 1.2));
     const handLight = new T.DirectionalLight(0xffdfb1, 1.8);
@@ -64,7 +70,16 @@ export class PokerScene {
         ),
         this.camera,
       );
-      this.monitor.click(this.monitor.pick(ray));
+      const option = this.monitor.pick(ray);
+      if (option) {
+        this.monitor.click(option);
+        return;
+      }
+      if (this.inputBlocked || !this.monitor.root.visible) return;
+      const next = this.privateCards.findIndex((_, index) => !this.controls.opened[index]);
+      if (next >= 0 && ray.intersectObject(this.privateCards[next], true).length) {
+        callbacks.onCommand?.({ kind: 'peek', index: next });
+      }
     };
     this.renderer.domElement.addEventListener('pointerdown', this.pointerDown);
     const pmrem = new T.PMREMGenerator(this.renderer),
@@ -92,7 +107,14 @@ export class PokerScene {
     sharpenPokerRoom(room, this.renderer);
     room.updateMatrixWorld(true);
     batchPokerDecor(room);
-    this.scene.environmentIntensity = 0.35;
+    // Three-dimensional table lighting stays behind the seat-fixed glass.
+    this.showLight = new T.SpotLight(0xffdfad, 63, 12, 0.55, 0.72);
+    this.showLight.position.set(-0.8, 4.8, 2.1);
+    this.showLight.target.position.set(0, 1.1, 0.5);
+    const rim = new T.PointLight(0x74c9ae, 20, 5, 2);
+    rim.position.set(0, 2.35, -1.7);
+    this.scene.add(this.showLight, this.showLight.target, rim);
+    this.scene.environmentIntensity = 0.43;
     this.renderer.toneMappingExposure = 0.85;
     for (const [position, intensity] of [
       [[0, 5, 0.4], 80],
@@ -194,6 +216,10 @@ export class PokerScene {
   sync(state) {
     if (this.dead) return;
     this.state = state;
+    const actor = state.players?.find((player) => player.active);
+    const seat = actor?.house ? { x: 0, z: -1.15 } : POKER_CHAIRS[(actor?.seatNo || 0) - 1];
+    this.turnRing.visible = !!seat;
+    if (seat) this.turnRing.position.set(seat.x, 0.04, seat.z);
     if (this.roundId !== state.roundId) {
       this.roundId = state.roundId;
       this.controls = { opened: [false, false], active: -1, progress: 0, holding: false };
@@ -209,11 +235,21 @@ export class PokerScene {
         card.scale.setScalar(POKER_VIEW.privateCardScale);
         card.position.set(
           ((i === 0 ? 485 : 795) / 1280 - 0.5) * this.monitor.width,
-          (0.5 - POKER_VIEW.privateCardY / POKER_VIEW.canvasHeight) * this.monitor.height,
+          this.monitor.localY(POKER_VIEW.privateCardY),
           0.05,
         );
         card.rotation.set(-Math.PI / 2, 0, 0);
         privateCardMaterial(card);
+        const mesh = card.children[0];
+        const base = mesh.userData.cardBase;
+        let closest = Infinity;
+        for (let vertex = 0; vertex < base.length / 3; vertex++) {
+          const distance = Math.hypot(base[3 * vertex] - CARD_WIDTH / 2, base[3 * vertex + 2] + CARD_HEIGHT / 2);
+          if (distance < closest) {
+            closest = distance;
+            card.userData.gripVertex = vertex;
+          }
+        }
         this.monitor.root.add(card);
         this.privateCards.push(card);
       });
@@ -285,9 +321,7 @@ export class PokerScene {
     this.controls = model;
     this.inputBlocked = blocked;
     this.monitor.sync(this.state, model, blocked, performance.now());
-    this.privateCards.forEach((card, i) => {
-      if (model.opened[i]) card.rotation.x = Math.PI / 2;
-    });
+
   }
   menuContext() {
     return (
@@ -306,7 +340,7 @@ export class PokerScene {
   menuSelect() {
     if (this.inputBlocked) return;
     this.reachUntil = performance.now() + 650;
-    this.monitor.select();
+    this.monitor.click(this.monitor.focused());
   }
   updateHand(now, dt) {
     if (!this.rig.root || !this.loaded || !this.seatFrame) return;
@@ -332,11 +366,13 @@ export class PokerScene {
       rest = screenPoint(0.72, -0.9),
       focused = this.monitor.focused();
     const target = touching
-      ? card.getWorldPosition(new T.Vector3()).addScaledVector(this.seatFrame.right, 0.045)
+      ? card.children[0].localToWorld(new T.Vector3().fromBufferAttribute(
+        card.children[0].geometry.attributes.position, card.userData.gripVertex,
+      ))
       : now < this.reachUntil && focused
         ? this.monitor.point(focused.x, focused.y)
         : rest;
-    target.addScaledVector(this.camera.position.clone().sub(target).normalize(), 0.045);
+    target.addScaledVector(this.camera.position.clone().sub(target).normalize(), touching ? 0.009 : 0.045);
     this.rig.root.updateMatrixWorld(true);
     const finger = this.rig.bones[8]
       .getWorldPosition(new T.Vector3())
@@ -380,9 +416,12 @@ export class PokerScene {
         : this.controls.active === i
           ? this.controls.progress
           : 0;
-      const target = -Math.PI / 2 + reveal * Math.PI;
-      card.rotation.x = T.MathUtils.damp(card.rotation.x, target, 14, dt);
-      bendCard(card, Math.sin(reveal * Math.PI) * 0.012);
+      card.userData.reveal = T.MathUtils.damp(card.userData.reveal || 0, reveal, this.controls.opened[i] ? 7.5 : 12, dt);
+      const rowY = this.monitor.localY(POKER_VIEW.privateCardY);
+      const turn = applyCardPeek(card, card.userData.reveal ** 0.85);
+      card.rotation.x = turn - Math.PI / 2;
+      card.position.y = rowY;
+      card.position.z = 0.05 + Math.sin(turn) * 0.12;
     }
     this.monitor.sync(this.state, this.controls, this.inputBlocked, now);
     this.updateHand(now, dt);
@@ -393,6 +432,8 @@ export class PokerScene {
           (this.state?.serverTime || 0) -
           (this.state?.phaseStartedAt || 0)) /
         1000;
+    this.showLight.intensity = T.MathUtils.damp(this.showLight.intensity,
+      isDealerPresentation(phase) ? 108 : phase === 'RESULT' ? 82 : 63, 3.2, dt);
     this.dealerRig?.presence(true);
     this.dealerRig?.update(
       phase === 'SHUFFLING'

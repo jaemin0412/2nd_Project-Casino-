@@ -88,7 +88,7 @@ function submitPlay() {
 }
 
 function onKeyDown(e) {
-  if (e.target.tagName === 'INPUT') return;
+  if (props.gameCode === 'ROULETTE' || e.target.tagName === 'INPUT') return;
   if (e.code === 'Space') {
     e.preventDefault();
     submitPlay();

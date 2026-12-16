@@ -3,7 +3,7 @@ export const lobbyInteractables = [
     // 정면 3개 게임 (바카라 · 룰렛 · 포커)
     { id: 'baccarat-room', type: 'portal', name: '바카라 전용실', pos: [-7.2, 0, -12.0], radius: 2.8 },
     { id: 'roulette-room', type: 'portal', name: '룰렛 전용실', pos: [0, 0, -12.0], radius: 2.8 },
-    { id: 'poker-room', type: 'portal', name: '포커 전용실', pos: [7.2, 0, -12.0], radius: 2.8 },
+    { id: 'poker-room', type: 'portal', name: '주사위 클럽', pos: [7.2, 0, -12.0], radius: 2.8 },
 
     // 좌측 벽 (슬롯) · 우측 벽 (블랙잭)
     { id: 'slot-room', type: 'portal', name: '슬롯 아케이드', pos: [-12.0, 0, -1.0], radius: 2.8 },

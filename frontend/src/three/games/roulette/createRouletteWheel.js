@@ -75,27 +75,34 @@ function createPocketGeometry(start, end) {
   return geometry;
 }
 
+export function createRouletteWoodMaterial() {
+  const map = texture(512, (ctx) => {
+    const base = ctx.createLinearGradient(0, 0, 0, 512);
+    base.addColorStop(0, '#3b2316');
+    base.addColorStop(0.48, '#62402a');
+    base.addColorStop(1, '#3b2316');
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 2) {
+      const grain = Math.sin(y * 0.28) * 0.10 + Math.sin(y * 0.074) * 0.09;
+      ctx.strokeStyle = grain > 0 ? `rgba(173, 115, 63, ${grain})` : `rgba(26, 13, 8, ${-grain})`;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(135, y + 9, 348, y - 13, 512, y);
+      ctx.stroke();
+    }
+  });
+  return new THREE.MeshPhysicalMaterial({
+    map, roughness: 0.47, clearcoat: 0.36, clearcoatRoughness: 0.43,
+  });
+}
+
 export function createRouletteWheel(sectors) {
   const wheel = new THREE.Group();
   const rotor = new THREE.Group();
   wheel.add(rotor);
 
-  const woodMap = texture(512, (ctx) => {
-    ctx.fillStyle = '#5c2712';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let y = 0; y < 512; y += 2) {
-      const wave = Math.sin(y * 0.041) * 11 + Math.sin(y * 0.19) * 7;
-      ctx.strokeStyle = `rgba(${126 + wave}, 59, 27, 0.44)`;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.bezierCurveTo(170, y + 4, 310, y - 5, 512, y);
-      ctx.stroke();
-    }
-  });
-  const wood = new THREE.MeshPhysicalMaterial({
-    map: woodMap, metalness: 0.04, roughness: 0.34, clearcoat: 0.85,
-    clearcoatRoughness: 0.29,
-  });
+  const wood = createRouletteWoodMaterial();
   const brass = new THREE.MeshStandardMaterial({
     color: 0xe4b668, metalness: 0.86, roughness: 0.25,
   });
@@ -166,11 +173,16 @@ export function disposeRouletteScene(scene) {
   const materials = new Set();
   scene.traverse((object) => {
     if (object.geometry) geometries.add(object.geometry);
-    if (object.material) materials.add(object.material);
+    if (object.skeleton) object.skeleton.dispose();
+    for (const material of [].concat(object.material || [])) materials.add(material);
   });
   for (const geometry of geometries) geometry.dispose();
+  const textures = new Set();
   for (const material of materials) {
-    material.map?.dispose();
+    for (const value of Object.values(material)) {
+      if (value?.isTexture) textures.add(value);
+    }
     material.dispose();
   }
+  for (const map of textures) map.dispose();
 }

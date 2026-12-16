@@ -1,4 +1,16 @@
 <template>
+  <RouletteBetting
+    v-if="gameCode === 'ROULETTE'"
+    :state="state"
+    :chip-balance="chipBalance"
+    :min-bet="room?.minBet"
+    :playing="playing"
+    :last-result="lastResult"
+    @play="$emit('play', $event)"
+    @look="$emit('look', $event)"
+    @exit="$emit('stand-up')"
+  />
+  <template v-else>
 
   <!-- 1. 상단 중앙: 시뮬레이터 단계 배너 -->
   <div class="phase-banner" :class="{ active: playing }">
@@ -52,25 +64,18 @@
   </aside>
 
   <!-- 4. 하단 중앙: 네온 베팅 배지 + 게임 테이블 베팅 판 -->
-  <div class="bottom-dock" :class="{ 'is-roulette': gameCode === 'ROULETTE' }">
+  <div class="bottom-dock">
     <div class="neon-bet-badge">
       <span class="neon-label">CURRENT BET · {{ selectedOption }}</span>
       <strong class="neon-amount">{{ betAmount.toLocaleString() }} <small>CHIPS</small></strong>
     </div>
 
-    <div class="table-hud" :class="{ 'win-glow': lastResult?.isWin, 'roulette-hud': gameCode === 'ROULETTE' }">
+    <div class="table-hud" :class="{ 'win-glow': lastResult?.isWin }">
       <!-- 바카라 로드맵 -->
       <BaccaratRoadmap v-if="gameCode === 'BACCARAT' && baccaratRoadmap.length" :state="state" />
 
       <!-- 바카라 베팅 구역 -->
       <BaccaratBetting v-if="gameCode === 'BACCARAT'" :state="state" />
-
-      <!-- 룰렛 직접 칩 배치 테이블 판 -->
-      <RouletteBetting
-  v-if="gameCode === 'ROULETTE'"
-  :state="state"
-  :playing="playing"
-/>
 
       <!-- 하단 칩 랙 -->
       <div class="chip-rack-area">
@@ -79,24 +84,21 @@
             v-for="chip in CHIP_DENOMS"
             :key="chip.value"
             type="button"
-            class="casino-chip"
-            :data-roulette-chip="gameCode === 'ROULETTE' ? chip.value : null" 
-            :class="{ active: (gameCode === 'ROULETTE' ? activeChip : betAmount) === chip.value }"
-            :style="{ backgroundColor: chip.color, color: chip.text }"
+            class="casino-chip shared-chip"
+            :class="['chip-' + chip.value, { active: betAmount === chip.value }]"
             @click="selectChip(chip.value)"
           >
-            {{ chip.value >= 1000 ? `${chip.value / 1000}K` : chip.value }}
+            ${{ chip.value.toLocaleString() }}
           </button>
         </div>
-        <p v-if="gameCode === 'ROULETTE'" class="chip-hint">
-          칩 선택 후 판 위 칸 클릭 · 같은 칸 클릭 시 칩 누적 · 우클릭 초기화
-        </p>
       </div>
     </div>
   </div>
 
+  </template>
 </template>
 <script setup>
+import './games/common/chipVisual.css';
 import ResultPopup from './ResultPopup.vue';
 import {useTableBetting} from '../composables/common/useTableBetting.js';
 import RouletteBetting from './games/roulette/RouletteBetting.vue';
@@ -104,12 +106,13 @@ import BaccaratBetting from './games/baccarat/BaccaratBetting.vue';
 import BaccaratRoadmap from './games/baccarat/BaccaratRoadmap.vue';
 const props = defineProps({
   gameCode: { type: String, required: true },
+  chipBalance: Number,
   room: { type: Object, default: null },
   playing: { type: Boolean, default: false },
   lastResult: { type: Object, default: null },
   recentRounds: { type: Array, default: () => [] },
 });
-const emit = defineEmits(['play', 'stand-up']);
+const emit = defineEmits(['play', 'stand-up', 'look']);
 const state=useTableBetting(props,emit);
 const {betAmount,activeChip,selectedOption,isMuted,showResultPopup,CHIP_DENOMS,RED_NUMBERS,ROULETTE_GRID_NUMBERS,DOZEN_BETS,OUTSIDE_BETS,popupPayout,winningRouletteNumber,baccaratRoadmap,formatChipText,getPlacedChipStyle,selectOption,placeRouletteChip,selectChip,adjustBet,resetBet,toggleMute,submitPlay,onKeyDown}=state;
 defineExpose({ submitPlay });

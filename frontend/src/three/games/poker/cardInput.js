@@ -9,13 +9,15 @@ export class PokerCardInput {
     this.vSince = 0;
     this.pinchSince = 0;
     this.opened = false;
+    this.released = false;
   }
   constructor() {
     this.reset();
   }
-  update(points, now, aspect = 4 / 3) {
+  update(points, now, aspect = 4 / 3, requireOpenFinger = false) {
     if (!points?.[20]) {
       if (now - this.last > 700) {
+        this.released = this.holding;
         this.holding = false;
         this.progress = 0;
         this.pinchSince = 0;
@@ -31,7 +33,7 @@ export class PokerCardInput {
     );
     const v = extended[0] && extended[1] && !extended[2] && !extended[3];
     this.last = now;
-    if (v) {
+    if (v && !requireOpenFinger) {
       this.vSince ||= now;
       if (now - this.vSince > POKER_PEEK.vHoldMs) {
         this.opened = true;
@@ -39,7 +41,7 @@ export class PokerCardInput {
       }
     } else this.vSince = 0;
     if (!this.opened && !v) {
-      if (!this.holding && gap < POKER_PEEK.pinchGap) {
+      if (!this.holding && gap < POKER_PEEK.pinchGap && (!requireOpenFinger || extended.slice(1).some(Boolean))) {
         this.pinchSince ||= now;
         if (now - this.pinchSince > POKER_PEEK.pinchHoldMs) {
           this.holding = true;
@@ -59,7 +61,7 @@ export class PokerCardInput {
     return this.value();
   }
   value() {
-    return { holding: this.holding, progress: this.progress, opened: this.opened };
+    return { holding: this.holding, progress: this.progress, opened: this.opened, released: this.released };
   }
 }
 

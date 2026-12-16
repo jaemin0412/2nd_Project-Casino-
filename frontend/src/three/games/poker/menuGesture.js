@@ -76,8 +76,8 @@ export class PokerMenuGesture {
       this.quietSince = 0;
     }
     if (this.pose !== 'fist' && candidate !== 'fist') this.suppressed = false;
-    if (this.pose === 'palm' && candidate === 'palm' && now - this.since >= 110) {
-      this.palmUntil = now + 950;
+    if (this.pose === 'palm' && candidate === 'palm' && now - this.candidateSince >= 75) {
+      this.palmUntil = now + 1100;
     }
     if (candidate === 'index') {
       if (this.pose === 'index') this.palmUntil = 0;
@@ -107,7 +107,7 @@ export class PokerMenuGesture {
       const dx = this.filtered.x - this.anchor.x,
         dy = this.filtered.y - this.anchor.y;
       const palm = d(points[5], points[17]),
-        threshold = indexTravel(palm);
+        threshold = Math.min(cfg.maxMove, Math.max(cfg.minMove, indexTravel(palm) * cfg.palmMoveRatio / 0.16));
       if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 0.92) {
         this.anchor = { ...this.filtered };
         this.navLatched = true;
@@ -127,7 +127,7 @@ export class PokerMenuGesture {
       !this.suppressed &&
       now >= this.blockedUntil
     ) {
-      if (!this.fired && this.palmUntil >= now && now - this.since >= cfg.fistHoldMs) {
+      if (!this.fired && this.palmUntil >= now && now - this.candidateSince >= cfg.fistHoldMs) {
         this.fired = true;
         this.palmUntil = 0;
         this.blockedUntil = now + cfg.selectCooldownMs;

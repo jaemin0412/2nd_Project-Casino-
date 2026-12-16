@@ -1,13 +1,14 @@
+import './roomGuideTheme.css';
 import * as THREE from 'three';
 import { loadRoomModels } from './modelLoader.js';
 
-export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact = false, staffLight = 0, staffYaw = 0, speakingRange = 2.1, gestures = [] }) {
+export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact = false, staffLight = 0, staffYaw = 0, speakingRange = 2.1, gestures = [], sections = [] }) {
   const desk = new THREE.Mesh(
     new THREE.BoxGeometry(compact ? 0.85 : 1.55, 0.91, compact ? 0.43 : 0.65),
     new THREE.MeshStandardMaterial({ color, roughness: 0.5 }),
   );
   desk.position.set(x, 0.455, z);
-  group.userData.roomGuidePosition = { x, z, title, lines, compact, staffLight, staffYaw, speakingRange, gestures };
+  group.userData.roomGuidePosition = { x, z, title, lines, compact, staffLight, staffYaw, speakingRange, gestures, sections };
   group.add(desk);
   if (compact) {
     desk.rotation.y = staffYaw;
@@ -59,7 +60,7 @@ export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact 
   group.add(sign);
 }
 
-export function withRoomGuide(createRuntime) {
+export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } = {}) {
   return (options) => {
     const { group, camera } = options;
     const runtime = createRuntime(options);
@@ -75,7 +76,7 @@ export function withRoomGuide(createRuntime) {
     const speakingRange = guide.speakingRange;
     let dead = false;
     let seated = false;
-    loadRoomModels(npcGroup, [{
+        if (!existingStaff) loadRoomModels(npcGroup, [{
       file: 'reception/yuna.glb',
       pos: guide.compact
         ? [guide.x - Math.sin(guide.staffYaw) * 0.7, 0, guide.z - Math.cos(guide.staffYaw) * 0.7]
@@ -93,7 +94,7 @@ export function withRoomGuide(createRuntime) {
     prompt.hidden = true;
     prompt.style.cssText = 'position:fixed;bottom:20%;left:50%;translate:-50% 0;z-index:60;padding:.65rem 1rem;background:#201815;color:#f2d69e;border:1px solid #c9a96b;border-radius:8px;cursor:pointer';
     const dialog = document.createElement('dialog');
-    dialog.style.cssText = 'width:min(460px,85vw);background:#1c1718;color:#f2d69e;border:1px solid #c9a96b;border-radius:12px;padding:24px';
+    dialog.className = 'room-guide-dialog';
     const title = document.createElement('h2');
     title.textContent = guide.title;
     const instructions = document.createElement('ul');
@@ -104,20 +105,34 @@ export function withRoomGuide(createRuntime) {
     }
     const close = document.createElement('button');
     close.type = 'button';
-    close.textContent = '닫기';
+    close.textContent = '닫기 (Esc)';
+    close.className = 'guide-close';
     close.addEventListener('click', () => dialog.close());
     dialog.setAttribute('aria-label', guide.title);
-    dialog.append(title, instructions);
+    dialog.append(title);
+    if (guide.lines.length) dialog.append(instructions);
+    for (const { title: sectionTitle, rows } of guide.sections) {
+      const heading = document.createElement('h3');
+      heading.textContent = sectionTitle;
+      dialog.append(heading);
+      for (const [name, detail] of rows) {
+        const row = document.createElement('p');
+        row.className = 'guide-entry';
+        const label = document.createElement('strong');
+        label.textContent = name;
+        const description = document.createElement('span');
+        description.textContent = detail;
+        row.append(label, description);
+        dialog.append(row);
+      }
+    }
     if (guide.gestures.length) {
       const heading = document.createElement('h3');
       heading.textContent = '손으로 조작하기';
       dialog.append(heading);
-      dialog.style.maxHeight = '80vh';
-      dialog.style.overflowY = 'auto';
-      dialog.style.width = 'min(620px, 85vw)';
       for (const [icon, name, detail] of guide.gestures) {
         const row = document.createElement('p');
-        row.style.cssText = 'display:grid;grid-template-columns:6rem 1fr;gap:.65rem;align-items:center;border-top:1px solid #6b5440;padding:.55rem 0;margin:0';
+        row.className = 'guide-entry';
         const picture = document.createElement('span');
         picture.setAttribute('aria-hidden', 'true');
         picture.style.cssText = 'font-size:1.3rem;text-align:center';
@@ -140,9 +155,16 @@ export function withRoomGuide(createRuntime) {
       if (!inRange() || dialog.open || document.querySelector('dialog[open]')) return;
       if (document.pointerLockElement) document.exitPointerLock();
       dialog.showModal();
+            onOpen?.();
       return true;
     }
     function talk(event) {
+      if (event.code === 'Escape' && dialog.open) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        dialog.close();
+        return;
+      }
       if (event.code !== 'KeyE' || event.repeat || !inRange()) return;
       if (event.target?.closest?.('input,textarea,select,[contenteditable]')) return;
       if (openGuide()) {

@@ -2,7 +2,14 @@ import {formatBaccaratDetail} from '../baccarat/formatResult.js';
 import {formatRouletteDetail} from '../roulette/formatResult.js';
 import {formatSlotDetail} from '../slot/formatResult.js';
 export function formatResult(gameCode, data) {
-  const bet = data.bet || data;
+  const rouletteBets = gameCode === 'ROULETTE' ? data.settledBets : null;
+  const bet = rouletteBets?.length
+    ? {
+        status: rouletteBets.some((entry) => entry.status === 'WON') ? 'WON' : 'LOST',
+        payoutAmount: rouletteBets.reduce((sum, entry) => sum + entry.payoutAmount, 0),
+        netProfit: rouletteBets.reduce((sum, entry) => sum + entry.netProfit, 0),
+      }
+    : data.bet || data;
   const status = bet.status || 'SETTLED';
   const payout = bet.payoutAmount ?? 0;
   const net = bet.netProfit ?? payout - (bet.betAmount ?? 0);

@@ -14,8 +14,6 @@ export function formatChipText(amount) {
 }
 
 export function getPlacedChipStyle(amount) {
-  if (amount >= 5000) return { backgroundColor: '#d4af37', color: '#111111' };
-  if (amount >= 1000) return { backgroundColor: '#dc2626', color: '#ffffff' };
-  if (amount >= 500) return { backgroundColor: '#7c3aed', color: '#ffffff' };
-  return { backgroundColor: '#e2e8f0', color: '#0f172a' };
+  const chip = [...CHIP_DENOMS].reverse().find(({ value }) => amount >= value) || CHIP_DENOMS[0];
+  return { backgroundColor: chip.color, color: chip.text, '--chip-face': chip.color, '--chip-ink': chip.text };
 }

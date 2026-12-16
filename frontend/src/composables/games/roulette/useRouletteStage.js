@@ -1,14 +1,6 @@
 import { computed, ref, watch, onUnmounted } from 'vue';
+import { WHEEL_NUMBERS, roulettePocketColor } from '../../../games/roulette/wheelNumbers.js';
 export function useRouletteStage(props) {
-const WHEEL_NUMBERS = [
-  0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10,
-  5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
-];
-
-const RED_NUMBERS = new Set([
-  1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36,
-]);
-
 const rouletteSectors = computed(() => {
   const stepRad = (2 * Math.PI) / WHEEL_NUMBERS.length;
   const stepDeg = 360 / WHEEL_NUMBERS.length;
@@ -26,7 +18,7 @@ const rouletteSectors = computed(() => {
     const x4 = 160 + 92 * Math.cos(a1);
     const y4 = 160 + 92 * Math.sin(a1);
 
-    const fill = num === 0 ? '#15803d' : RED_NUMBERS.has(num) ? '#b91c1c' : '#18181b';
+    const fill = roulettePocketColor(num);
     return {
       num,
       fill,

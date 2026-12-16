@@ -20,8 +20,8 @@ addPortalDoor(group, {
 addPortalDoor(group, {
       pos: [7.2, 0, -12.82],
       rotY: 0,
-      title: 'POKER ROOM',
-      subtitle: 'TEXAS HOLDEM VIP',
+      title: 'DICE CLUB',
+      subtitle: 'SIC BO · CHUCK-A-LUCK · CRAPS',
       accentColor: '#fcd34d',
       accentHex: 0xf59e0b,
     });

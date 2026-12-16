@@ -1,7 +1,8 @@
 <template>
-  <aside class="slot-hand-controls" aria-label="슬롯 손동작 조작">
+  <GameSidePanel class="slot-hand-controls" fixed label="슬롯 조작 메뉴"
+    :help="lever ? '칩을 고른 뒤 레버를 내려 스핀합니다. 카메라를 켜면 레버를 집고 손을 아래로 당길 수 있습니다.' : '칩을 고른 뒤 스핀을 누르세요. 카메라를 켜면 검지로 스핀을 가리키고 손을 앞으로 밀어 누를 수 있습니다.'">
     <button type="button" @click="toggleCamera" @keydown="onCameraKeyDown">
-      {{ running ? '카메라 끄기' : '카메라 손동작 켜기' }}
+      {{ running ? '카메라 끄기' : '카메라 연결' }}
     </button>
     <p v-if="message" role="status">{{ message }}</p>
     <label v-if="state === 'on'">
@@ -12,12 +13,13 @@
     </label>
     <video ref="video" :class="{ 'preview-visible': state === 'on' && preview }"
       muted playsinline aria-hidden="true"></video>
-  </aside>
+  </GameSidePanel>
   <span v-if="cursor" class="slot-hand-cursor" :class="{ 'is-aiming': feedback === 'aim', 'is-grabbing': feedback === 'pull' }"
     :style="{ left: cursor.x + 'px', top: cursor.y + 'px' }" aria-hidden="true"></span>
 </template>
 
 <script setup>
+import GameSidePanel from '../common/GameSidePanel.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { readSlotHand, SlotGesture } from '../../../three/games/slot/slotGesture.js';

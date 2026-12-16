@@ -17,6 +17,22 @@ import com.project.casino.dto.*;import com.project.casino.mapper.RoomMapper;impo
  public RoomDto join(Long user,Integer preferred){if(preferred!=null&&(preferred<1||preferred>8))throw new IllegalArgumentException("Seat must be 1 through 8");synchronized(provision){RoomDto room=null;for(RoomDto r:rooms.findRooms("POKER","OPEN")){if(!"EMERALD POKER Shared Table".equals(r.getRoomName())||!Integer.valueOf(0).equals(r.getIsPrivate()))continue;Table t=tables.get(r.getRoomId());boolean full=false;if(t!=null)synchronized(t){full=t.seats.size()>=8&&!t.seats.containsKey(user);}if(!full&&(rooms.findActiveParticipant(r.getRoomId(),user)!=null||rooms.countActiveParticipants(r.getRoomId())<8)){room=r;break;}}
  if(room==null){RoomDto q=new RoomDto();q.setGameCode("POKER");q.setHostUserId(user);q.setRoomName("EMERALD POKER Shared Table");q.setMaxPlayers(8);q.setMinBet(100L);q.setMaxBet(CAP);room=roomService.createRoom(q);}RoomParticipantDto member=rooms.findActiveParticipant(room.getRoomId(),user);Table existing=tables.get(room.getRoomId());Integer chosen=null;if(existing!=null)synchronized(existing){chosen=existing.seats.get(user);}if(chosen==null){Set<Integer> occupied=new HashSet<>();for(RoomParticipantDto p:rooms.findParticipantsByRoomId(room.getRoomId()))if(!user.equals(p.getUserId())&&Integer.valueOf(1).equals(p.getIsActive())&&p.getSeatNo()!=null)occupied.add(p.getSeatNo());if(existing!=null)synchronized(existing){for(Map.Entry<Long,Integer> e:existing.seats.entrySet())if(!user.equals(e.getKey()))occupied.add(e.getValue());}if(preferred!=null&&!occupied.contains(preferred))chosen=preferred;else for(int i=1;i<=8;i++)if(!occupied.contains(i)){chosen=i;break;}if(chosen==null)throw new IllegalStateException("Seats reserved until hand completes");}
  if(member==null)roomService.joinRoom(room.getRoomId(),user,chosen,null);else rooms.updateActiveSeat(room.getRoomId(),user,chosen);Table t=table(room.getRoomId(),user);synchronized(t){t.seats.put(user,chosen);t.seen.put(user,clock.getAsLong());}return room;}}
+ public Map<String,Object> spectate() {
+  List<Table> candidates = new ArrayList<>(tables.values());
+  candidates.sort(Comparator.comparingLong(table -> table.room));
+  for (Table table : candidates) {
+   synchronized (table) {
+    if (table.round != null && !"LOBBY".equals(table.phase)) {
+     RoomDto room = rooms.findRoomById(table.room);
+     if (room == null || !Integer.valueOf(0).equals(room.getIsPrivate()) || "CLOSED".equals(room.getStatus())) continue;
+     return row("roomId", table.room, "roundNo", table.round.getRoundNo(),
+       "phase", table.phase, "board", new ArrayList<>(table.board),
+       "pot", table.players.stream().mapToLong(player -> player.total).sum());
+    }
+   }
+  }
+  return row("phase", "LOBBY", "board", Collections.emptyList(), "pot", 0);
+ }
  public Map<String,Object> state(Long room,Long user){Table t=table(room,user);synchronized(t){t.seen.put(user,clock.getAsLong());advance(t,clock.getAsLong());return snapshot(t,user);}}
  public Map<String,Object> ready(Long room,Long user,boolean ready){Table t=table(room,user);synchronized(t){t.seen.put(user,clock.getAsLong());if(ready){if(store.balance(user)<BB)throw new IllegalArgumentException("At least 200 chips required");t.ready.add(user);}else t.ready.remove(user);advance(t,clock.getAsLong());return snapshot(t,user);}}
  private void phase(Table t,String phase,long now,long duration){t.phase=phase;t.started=now;t.deadline=duration==0?0:now+duration;t.version++;}
@@ -41,7 +57,21 @@ import com.project.casino.dto.*;import com.project.casino.mapper.RoomMapper;impo
  private void ai(Table t,long now){Player p=t.players.get(t.actor);long call=Math.max(0,t.currentBet-p.street);List<String> known=new ArrayList<>(p.hole);known.addAll(t.board);int[] score=PokerRules.best(known);boolean strong=score==null?PokerRules.rank(p.hole.get(0))==PokerRules.rank(p.hole.get(1))||PokerRules.rank(p.hole.get(0))+PokerRules.rank(p.hole.get(1))>=23:score[0]>=2;
  if(call>p.stack/2&&!strong&&random.nextInt(4)==0)apply(t,p,"FOLD",0,now);else if(canRaise(t,p)&&strong&&random.nextInt(3)==0&&p.stack+p.street>=t.currentBet+t.lastRaise)apply(t,p,"RAISE",t.currentBet+t.lastRaise,now);else apply(t,p,call==0?"CHECK":"CALL",0,now);}
  private void finish(Table t,long now,boolean reveal){t.actor=-1;t.reveal=reveal;phase(t,"SETTLING",now,0);settle(t,now);}
- private void settle(Table t,long now){List<PokerRules.Entry> entries=new ArrayList<>();int button=indexOfSeat(t,t.buttonSeat);for(int n=1;n<=t.players.size();n++){Player p=t.players.get((button+n)%t.players.size());List<String> cards=new ArrayList<>(p.hole);cards.addAll(t.board);int[] score=cards.size()>=5?PokerRules.best(cards):new int[]{0};entries.add(new PokerRules.Entry(p.id,p.total,p.folded,score));}Map<Long,Long> winnings=PokerRules.distribute(entries),used=new HashMap<>();List<Object> results=new ArrayList<>();for(Player p:t.players){p.payout=winnings.get(p.id);if(!p.house)used.put(p.id,p.total);results.add(row("userId",p.id,"seatNo",p.seat,"name",p.name,"committed",p.total,"payout",p.payout,"profit",p.payout-p.total,"folded",p.folded));}Map<String,Object> result=row("mode",t.mode,"board",new ArrayList<>(t.board),"players",results);store.close(t.round.getRoundId(),used,winnings,result);t.result=result;phase(t,"RESULT",now,8000);}
+ private void settle(Table t,long now){List<PokerRules.Entry> entries=new ArrayList<>();int button=indexOfSeat(t,t.buttonSeat);for(int n=1;n<=t.players.size();n++){Player p=t.players.get((button+n)%t.players.size());List<String> cards=new ArrayList<>(p.hole);cards.addAll(t.board);int[] score=cards.size()>=5?PokerRules.best(cards):new int[]{0};entries.add(new PokerRules.Entry(p.id,p.total,p.folded,score));}Map<Long,Long> winnings=PokerRules.distribute(entries),used=new HashMap<>();List<Object> results=new ArrayList<>();for(Player p:t.players){p.payout=winnings.get(p.id);if(!p.house)used.put(p.id,p.total);results.add(publicResult(t, p));}Map<String,Object> result=row("mode",t.mode,"board",new ArrayList<>(t.board),"players",results);store.close(t.round.getRoundId(),used,winnings,result);t.result=result;phase(t,"RESULT",now,8000);}
+ private Map<String,Object> publicResult(Table table, Player player) {
+  Map<String,Object> result = row("userId", player.id, "seatNo", player.seat, "name", player.name,
+    "committed", player.total, "payout", player.payout, "profit", player.payout - player.total, "folded", player.folded);
+  if (table.reveal && !player.folded && player.payout > 0) {
+   List<String> available = new ArrayList<>(player.hole);
+   available.addAll(table.board);
+   List<String> cards = PokerRules.bestCards(available);
+   if (!cards.isEmpty()) {
+    result.put("cards", cards);
+    result.put("hand", PokerRules.name(PokerRules.five(cards)));
+   }
+  }
+  return result;
+ }
  private void advance(Table t,long now){t.seen.entrySet().removeIf(e->now-e.getValue()>20000);t.ready.retainAll(t.seen.keySet());
  if("LOBBY".equals(t.phase)){if(waiting(t).isEmpty()){t.deadline=0;return;}if(t.deadline==0)t.deadline=now+10000;else if(now>=t.deadline)begin(t,now);return;}
  if("SHUFFLING".equals(t.phase)&&now>=t.deadline){deal(t,now);return;}if("DEALING".equals(t.phase)&&now>=t.deadline){openBetting(t,now);return;}if("SETTLING".equals(t.phase)){settle(t,now);return;}if("RUNOUT".equals(t.phase)&&now>=t.deadline){street(t,now,true);return;}

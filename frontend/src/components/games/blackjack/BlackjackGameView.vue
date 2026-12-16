@@ -41,7 +41,7 @@
           >
         </div>
       </aside>
-      <aside class="camera-panel">
+      <GameSidePanel class="camera-panel" fixed>
         <button @click="showHelp = true">게임 방법 · 모션 안내</button
         ><button
           :disabled="cameraState === 'loading' || cameraState === 'permission'"
@@ -81,7 +81,7 @@
           ><small>{{ fps }}fps · 검지 좌우 이동 · 손바닥을 보인 뒤 주먹으로 선택</small>
         </details>
         <small v-if="cameraError">{{ cameraError }}</small>
-      </aside>
+      </GameSidePanel>
       <section v-if="openHand && state.phase === 'PLAYER_TURNS'" class="peek-panel">
         <strong>내 두 번째 카드 · 직접 들춰보기</strong>
         <p>주먹으로 집기 → 엄지·검지로 천천히 들춰보기</p>
@@ -123,14 +123,13 @@
             <button
               v-for="c in CHIP_DENOMS"
               :key="c.value"
-              :class="{ selected: betAmount === c.value }"
-              :style="{ '--chip': c.color }"
+              :class="['shared-chip', 'chip-' + c.value, { selected: betAmount === c.value }]"
               @click="
                 betAmount = c.value;
                 bet(c.value);
               "
             >
-              {{ c.value.toLocaleString() }}
+              ${{ c.value.toLocaleString() }}
             </button>
           </div>
           <button class="primary" :disabled="busy || !state.myHands?.length" @click="undo()">
@@ -253,6 +252,8 @@ import { MenuGesture } from '../../../three/games/blackjack/menuGesture.js';
 import { CardGesture } from '../../../three/games/blackjack/cardGesture.js';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { useBlackjackTable } from '../../../composables/games/blackjack/useBlackjackTable.js';
+import GameSidePanel from '../common/GameSidePanel.vue';
+import '../common/chipVisual.css';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
 const props = defineProps({ roomId: { type: Number, required: true } }),
   emit = defineEmits(['exit', 'balance', 'settled']);
@@ -537,7 +538,6 @@ onMounted(async () => {
       preferGPU: () => false,
     });
     camera.paused = !['BETTING', 'PLAYER_TURNS'].includes(state.value?.phase);
-    toggleCamera();
   } catch (e) {
     if (!dead) bootError.value = e.message;
   }

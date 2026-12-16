@@ -2,9 +2,11 @@ package com.project.casino.service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -134,14 +136,7 @@ public class GameService {
             throw new IllegalArgumentException("최소 베팅 금액(" + baseMinBet + ") 이상이어야 합니다.");
         }
         if (baseMaxBet != null) {
-            long maxBetLimit = baseMaxBet;
-            int tierLevel = (beforeUser.getVipTierLevel() != null) ? beforeUser.getVipTierLevel() : 1;
-            VipTierDto tier = userMapper.findVipTierByLevel(tierLevel);
-            if (tier != null && tier.getBetLimitMultiplier() != null) {
-                maxBetLimit = BigDecimal.valueOf(baseMaxBet)
-                        .multiply(tier.getBetLimitMultiplier())
-                        .longValue();
-            }
+            long maxBetLimit = effectiveBetLimit(baseMaxBet, beforeUser);
             if (req.getBetAmount() > maxBetLimit) {
                 throw new IllegalArgumentException("최대 베팅 금액(" + maxBetLimit + ") 이하여야 합니다.");
             }
@@ -272,6 +267,51 @@ public class GameService {
         Map<String, Object> resolved = resolveRound(round.getRoundId(), slotMachineId);
         resolved.put("user", userMapper.findById(userId));
         return resolved;
+    }
+
+    private long effectiveBetLimit(long baseMaxBet, UserDto user) {
+        int level = user.getVipTierLevel() != null ? user.getVipTierLevel() : 1;
+        VipTierDto tier = userMapper.findVipTierByLevel(level);
+        return tier != null && tier.getBetLimitMultiplier() != null
+                ? BigDecimal.valueOf(baseMaxBet).multiply(tier.getBetLimitMultiplier()).longValue()
+                : baseMaxBet;
+    }
+
+    @Transactional
+    public Map<String, Object> playRouletteDraft(Long roomId, Long userId, List<BetDto> bets) {
+        if (roomId == null || bets.isEmpty() || bets.size() > 46) {
+            throw new IllegalArgumentException("룰렛 베팅을 확인해주세요.");
+        }
+        RoomDto room = roomMapper.findRoomById(roomId);
+        if (room == null || !"ROULETTE".equals(room.getGameCode())) {
+            throw new IllegalArgumentException("룰렛 방을 찾을 수 없습니다.");
+        }
+        UserDto user = userMapper.findById(userId);
+        if (user == null) throw new IllegalArgumentException("회원을 찾을 수 없습니다.");
+        GameDto game = gameMapper.findGameByCode("ROULETTE");
+        Long baseMax = room.getMaxBet() != null ? room.getMaxBet() : game.getDefaultMaxBet();
+        long limit = baseMax == null ? 100000L : Math.min(100000L, effectiveBetLimit(baseMax, user));
+        long total = 0;
+        Set<String> options = new HashSet<>();
+        for (BetDto bet : bets) {
+            String option = gameEngine.validateAndNormalizeBetOption("ROULETTE", bet.getBetOption());
+            Long amount = bet.getBetAmount();
+            if (!options.add(option) || amount == null || amount <= 0 || amount > limit - total) {
+                throw new IllegalArgumentException("룰렛 베팅 금액 또는 최대 한도를 확인해주세요.");
+            }
+            total += amount;
+        }
+        if (total > user.getChipBalance()) throw new IllegalArgumentException("보유 칩이 부족합니다.");
+
+        GameRoundDto round = startRound("ROULETTE", roomId);
+        for (BetDto bet : bets) {
+            bet.setRoundId(round.getRoundId());
+            bet.setUserId(userId);
+            placeBet(bet);
+        }
+        Map<String, Object> result = resolveRound(round.getRoundId());
+        result.put("user", userMapper.findById(userId));
+        return result;
     }
 
     private BetDto applyBetSettlement(BetDto bet, GameRoundDto round, long payoutAmount, String finalStatus) {

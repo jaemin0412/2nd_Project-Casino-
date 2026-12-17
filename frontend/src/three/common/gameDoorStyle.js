@@ -7,6 +7,7 @@ const finishes = {
   dice: { shadow: '#241e19', face: '#594639', grain: 'metal' },
   slot: { shadow: '#161822', face: '#373943', grain: 'metal' },
   blackjack: { shadow: '#271519', face: '#583039', grain: 'wood' },
+  holdem: { shadow: '#13241d', face: '#244b3c', grain: 'leather' },
 };
 
 function drawTexture(width, height, draw) {

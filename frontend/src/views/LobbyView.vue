@@ -79,8 +79,8 @@ async function refreshChipPolicy() {
 
 async function handleJumpVipPool() {
   if (typeof sceneRef.value?.goToRoom === 'function') {
-  sceneRef.value.goToRoom('vip-pool-room');
-  return;
+    sceneRef.value.goToRoom('vip-pool-room');
+    return;
   }
   if (activeGame.value) {
     await handleStandUp();
@@ -104,6 +104,21 @@ async function handleJumpVipPool() {
     })
   );
   notify('VIP 수영장으로 이동을 요청했습니다.');
+}
+
+const HoldemGameView = defineAsyncComponent(() =>
+  import('../three/rooms/holdem/HoldemGameView.vue')
+);
+const activeHoldem = ref(false);
+function openHoldem() {
+  if (activeHoldem.value || activeDice.value || activeBlackjack.value || activeGame.value) return;
+  roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
+  sceneRef.value?.prepareForGameExit();
+  activeHoldem.value = true;
+}
+function closeHoldem() {
+  activeHoldem.value = false;
+  sceneRef.value?.resumeWalk?.();
 }
 
 const BlackjackGameView=defineAsyncComponent(()=>import('../components/games/blackjack/BlackjackGameView.vue'));
@@ -172,7 +187,7 @@ function openTablet(tab = 'RANKING') {
 function closeTablet() {
   tabletVisible.value = false;
   dispatchHudSync(auth.user?.chipBalance);
-  if (!activeGame.value && !activeCardGame.value) {
+  if (!activeGame.value && !activeCardGame.value && !activeHoldem.value) {
     sceneRef.value?.resumeWalk();
   }
 }
@@ -377,6 +392,10 @@ async function handleCardSettle({ delta, memo, done }) {
 }
 
 async function handleOpenZone(zoneId, zonePosition) {
+  if (zoneId === 'holdem-table' || zoneId === 'holdem') {
+    openHoldem();
+    return;
+  }
   if (zoneId === 'blackjack') {
     openCardGame('BLACKJACK');
     return;
@@ -405,28 +424,29 @@ async function handleOpenZone(zoneId, zonePosition) {
     </div>
 
     <CasinoScene
-      v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activeDice"
+      v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activeDice && !activeHoldem"
       :restore-view="roomRestore"
-      :hide-player-hud="Boolean(activeGame || activeCardGame || activeBlackjack || activeDice)"
+      :hide-player-hud="Boolean(activeGame || activeCardGame || activeBlackjack || activeDice || activeHoldem)"
       ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
     />
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice" class="controls-guide">
+    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem" class="controls-guide">
       <span><strong>V키</strong> 시점 변경</span>
       <span><strong>WASD</strong> 이동</span>
       <span><strong>TAB</strong> 전적/자산</span>
       <span><strong>ESC</strong> 커서 해제</span>
     </div>
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice" class="quick-warp">
+    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem" class="quick-warp">
       <span class="warp-title">QUICK JUMP</span>
       <button @click="handleSelectTable('BACCARAT')">🃏 바카라</button>
       <button @click="handleSelectTable('ROULETTE')">🎡 룰렛</button>
       <button @click="handleOpenZone('slot-left-1')">🎰 슬롯</button>
       <button @click="openCardGame('BLACKJACK')">🂡 블랙잭</button>
       <button @click="openCardGame('DICE')">🎲 주사위</button>
+      <button @click="openHoldem()">♠ 홀덤</button>
       <div class="warp-divider"></div>
       <button
         v-if="auth.user?.role === 'ADMIN'"
@@ -470,6 +490,13 @@ async function handleOpenZone(zoneId, zonePosition) {
     <BlackjackGameView v-if="activeBlackjack" :room-id="activeBlackjack.roomId" @balance="onBlackjackBalance" @settled="onBlackjackSettled" @exit="closeBlackjack" />
 
     <DiceGameView v-if="activeDice" @balance="onBlackjackBalance" @exit="closeDice" />
+
+    <HoldemGameView
+      v-if="activeHoldem"
+      :chip-balance="auth.user?.chipBalance ?? 0"
+      @settle="handleCardSettle"
+      @exit="closeHoldem"
+    />
 
     <CardTableOverlay
       v-if="activeCardGame"

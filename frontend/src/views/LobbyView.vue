@@ -1,12 +1,12 @@
 <script setup>
-import {useGameSession} from '../composables/common/useGameSession.js';
-
 import { ref, shallowRef, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
-import BaccaratGameView from '../components/games/baccarat/BaccaratGameView.vue';
-import BaccaratGameHud from '../components/games/baccarat/BaccaratGameHud.vue';
+import { useRouter } from 'vue-router';
+import { useGameSession } from '../composables/common/useGameSession.js';
 import api from '../api';
 import { useAuthStore } from '../stores/auth';
 import { sound } from '../utils/sound';
+import BaccaratGameView from '../components/games/baccarat/BaccaratGameView.vue';
+import BaccaratGameHud from '../components/games/baccarat/BaccaratGameHud.vue';
 import CasinoHud from '../components/CasinoHud.vue';
 import CasinoScene from '../components/CasinoScene.vue';
 import GameStageOverlay from '../components/GameStageOverlay.vue';
@@ -14,19 +14,24 @@ import TablePlayHud from '../components/TablePlayHud.vue';
 import CardTableOverlay from '../components/CardTableOverlay.vue';
 import CasinoTablet from '../components/CasinoTablet.vue';
 import RankingModal from '../components/RankingModal.vue';
-import { useRouter } from 'vue-router';
 
 const router = useRouter();
 const auth = useAuthStore();
+
 const sceneRef = ref(null);
 const tablePlayHudRef = ref(null);
 const gameStageRef = ref(null);
 const slotMachineId = ref('slot-left-1');
 const roomRestore = ref(null);
+
 const baccaratController = shallowRef(null);
 const baccaratHud = ref(null);
-const baccaratBet = ref({unit:500,amount:0,option:null});
-function onChipPlaced(bet){baccaratHud.value?.placeChip(bet);}
+const baccaratBet = ref({ unit: 500, amount: 0, option: null });
+
+function onChipPlaced(bet) {
+  baccaratHud.value?.placeChip(bet);
+}
+
 let baccaratBoot, bootTimer;
 const baccarat = {
   capture() {
@@ -34,22 +39,157 @@ const baccarat = {
     sceneRef.value?.prepareForGameExit();
     baccaratController.value = null;
     baccaratBoot = {};
-    baccaratBoot.promise = new Promise((resolve,reject)=>{baccaratBoot.resolve=resolve;baccaratBoot.reject=reject;});
-    bootTimer=setTimeout(()=>baccaratBoot?.reject(new Error('바카라 로딩 시간이 초과되었습니다.')),90000);
+    baccaratBoot.promise = new Promise((resolve, reject) => {
+      baccaratBoot.resolve = resolve;
+      baccaratBoot.reject = reject;
+    });
+    bootTimer = setTimeout(
+      () => baccaratBoot?.reject(new Error('바카라 로딩 시간이 초과되었습니다.')),
+      90000
+    );
   },
-  async enter(){await nextTick();return baccaratBoot.promise;},
-  get(){return baccaratController.value;},
-  leave(){clearTimeout(bootTimer);baccaratBoot?.reject(new Error('바카라 입장이 취소되었습니다.'));baccaratController.value?.cancel();baccaratController.value=null;},
+  async enter() {
+    await nextTick();
+    return baccaratBoot.promise;
+  },
+  get() {
+    return baccaratController.value;
+  },
+  leave() {
+    clearTimeout(bootTimer);
+    baccaratBoot?.reject(new Error('바카라 입장이 취소되었습니다.'));
+    baccaratController.value?.cancel();
+    baccaratController.value = null;
+  },
 };
-function onBaccaratReady(game){clearTimeout(bootTimer);baccaratController.value=game;baccaratBoot?.resolve(game);}
-function onBaccaratError(error){clearTimeout(bootTimer);baccaratBoot?.reject(error);}
-const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({
-  api, auth, sceneRef, notify, dispatchHudSync, sound, baccarat,
+
+function onBaccaratReady(game) {
+  clearTimeout(bootTimer);
+  baccaratController.value = game;
+  baccaratBoot?.resolve(game);
+}
+
+function onBaccaratError(error) {
+  clearTimeout(bootTimer);
+  baccaratBoot?.reject(error);
+}
+
+const {
+  baccaratTable,
+  handleBaccaratState,
+  activeGame,
+  activeRoom,
+  recentRounds,
+  playing,
+  lastResult,
+  handleSelectTable,
+  handleStandUp,
+  handlePlay,
+} = useGameSession({
+  api,
+  auth,
+  sceneRef,
+  notify,
+  dispatchHudSync,
+  sound,
+  baccarat,
   getSlotMachineId: () => slotMachineId.value,
   presentSlotResult: (result) => sceneRef.value?.slotRound('presentSlot', result),
 });
 
+const BlackjackGameView = defineAsyncComponent(() =>
+  import('../components/games/blackjack/BlackjackGameView.vue')
+);
+const activeBlackjack = ref(null);
+const blackjackEntering = ref(false);
+
+async function enterBlackjack() {
+  if (blackjackEntering.value || activeBlackjack.value) return;
+  blackjackEntering.value = true;
+  try {
+    const captured = sceneRef.value?.captureView?.() || roomRestore.value;
+    const match = /^bj-player-([1-6])$/.exec(captured?.seatId || '');
+    const res = await api.post('/blackjack/join', {
+      preferredSeat: match ? Number(match[1]) : 3,
+    });
+    roomRestore.value = captured;
+    sceneRef.value?.prepareForGameExit();
+    activeBlackjack.value = res.data.data;
+  } catch (e) {
+    notify(e.response?.data?.message || '블랙잭 입장에 실패했습니다.');
+    sceneRef.value?.resumeWalk();
+  } finally {
+    blackjackEntering.value = false;
+  }
+}
+
+function onBlackjackBalance(balance) {
+  if (auth.user && Number.isFinite(balance)) {
+    auth.user.chipBalance = balance;
+    dispatchHudSync(balance);
+  }
+}
+
+function onBlackjackSettled() {
+  auth.fetchMe().then(() => dispatchHudSync(auth.user?.chipBalance)).catch(() => {});
+}
+
+function closeBlackjack() {
+  activeBlackjack.value = null;
+}
+
+const DiceGameView = defineAsyncComponent(() =>
+  import('../components/games/dice/DiceGameView.vue')
+);
+const activeDice = ref(false);
+
+function enterDice() {
+  if (activeDice.value || activeBlackjack.value || activeGame.value) return;
+  roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
+  sceneRef.value?.prepareForGameExit();
+  activeDice.value = true;
+}
+
+const activeCardGame = ref(null);
+const statusToast = ref('');
+
+// 셀카 모드 상태 (포토월 열기 시 캐릭터 얼굴 + 포토월 배경 구도로 전환)
+const selfieMode = ref(false);
+
+function enterSelfieView() {
+  if (selfieMode.value) return;
+  selfieMode.value = true;
+  sceneRef.value?.pauseWalk?.();
+
+  if (typeof sceneRef.value?.enterSelfiePhotoMode === 'function') {
+    sceneRef.value.enterSelfiePhotoMode();
+  } else {
+    window.dispatchEvent(
+      new CustomEvent('casino:photowall-selfie', { detail: { active: true } })
+    );
+  }
+}
+
+function exitSelfieView() {
+  if (!selfieMode.value) return;
+  selfieMode.value = false;
+
+  if (typeof sceneRef.value?.exitSelfiePhotoMode === 'function') {
+    sceneRef.value.exitSelfiePhotoMode();
+  } else {
+    window.dispatchEvent(
+      new CustomEvent('casino:photowall-selfie', { detail: { active: false } })
+    );
+  }
+  sceneRef.value?.resumeWalk?.();
+}
+
+// 통합 태블릿 상태
+const tabletVisible = ref(false);
+const tabletTab = ref('RANKING');
+const exchangeAmount = ref(10000);
 const isExchanging = ref(false);
+
 const chipPolicy = ref({
   bankruptcyThreshold: 1000,
   reliefAmount: 5000,
@@ -64,74 +204,6 @@ const chipPolicy = ref({
   todayExchanged: 0,
   remainingExchangeLimit: 50000,
 });
-
-async function refreshChipPolicy() {
-  if (!auth.isLoggedIn) return;
-  try {
-    const policy = await auth.fetchChipPolicy();
-    if (policy) {
-      chipPolicy.value = { ...chipPolicy.value, ...policy };
-    }
-  } catch {
-    // 정책 조회 실패 시 현재 보유 칩 기준으로 로컬 표시 유지
-  }
-}
-
-async function handleJumpVipPool() {
-  if (typeof sceneRef.value?.goToRoom === 'function') {
-  sceneRef.value.goToRoom('vip-pool-room');
-  return;
-  }
-  if (activeGame.value) {
-    await handleStandUp();
-  }
-  closeTablet();
-  closeCardGame();
-  closeBlackjack();
-
-  if (typeof sceneRef.value?.switchRoom === 'function') {
-    sceneRef.value.switchRoom('vip-pool-room');
-    return;
-  }
-  if (typeof sceneRef.value?.enterRoom === 'function') {
-    sceneRef.value.enterRoom('vip-pool-room');
-    return;
-  }
-
-  window.dispatchEvent(
-    new CustomEvent('casino:switch-room', {
-      detail: { roomId: 'vip-pool-room' },
-    })
-  );
-  notify('VIP 수영장으로 이동을 요청했습니다.');
-}
-
-const BlackjackGameView=defineAsyncComponent(()=>import('../components/games/blackjack/BlackjackGameView.vue'));
-const activeBlackjack=ref(null),blackjackEntering=ref(false);
-async function enterBlackjack(){
-  if(blackjackEntering.value||activeBlackjack.value)return;blackjackEntering.value=true;
-  try{const captured=sceneRef.value?.captureView?.()||roomRestore.value;const match=/^bj-player-([1-6])$/.exec(captured?.seatId||'');const res=await api.post('/blackjack/join',{preferredSeat:match?Number(match[1]):3});roomRestore.value=captured;sceneRef.value?.prepareForGameExit();activeBlackjack.value=res.data.data;}
-  catch(e){notify(e.response?.data?.message||'블랙잭 입장에 실패했습니다.');sceneRef.value?.resumeWalk();}finally{blackjackEntering.value=false;}
-}
-function onBlackjackBalance(balance){if(auth.user&&Number.isFinite(balance)){auth.user.chipBalance=balance;dispatchHudSync(balance);}}
-function onBlackjackSettled(){auth.fetchMe().then(()=>dispatchHudSync(auth.user?.chipBalance)).catch(()=>{});}
-function closeBlackjack(){activeBlackjack.value=null;}
-const DiceGameView = defineAsyncComponent(() => import('../components/games/dice/DiceGameView.vue'));
-const activeDice = ref(false);
-function enterDice() {
-  if (activeDice.value || activeBlackjack.value || activeGame.value) return;
-  roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
-  sceneRef.value?.prepareForGameExit();
-  activeDice.value = true;
-}
-const activeCardGame = ref(null);
-
-const statusToast = ref('');
-
-// 통합 태블릿 상태 ('RANKING' | 'EXCHANGE')
-const tabletVisible = ref(false);
-const tabletTab = ref('RANKING');
-const exchangeAmount = ref(10000);
 
 const ZONE_TO_GAME = {
   baccarat: 'BACCARAT',
@@ -162,7 +234,20 @@ function syncAuthFromHud(hud) {
   if (hud.badgeColor) auth.user.badgeColor = hud.badgeColor;
 }
 
+async function refreshChipPolicy() {
+  if (!auth.isLoggedIn) return;
+  try {
+    const policy = await auth.fetchChipPolicy();
+    if (policy) {
+      chipPolicy.value = { ...chipPolicy.value, ...policy };
+    }
+  } catch {
+    // 정책 조회 실패 시 현재 보유 칩 기준으로 로컬 표시 유지
+  }
+}
+
 function openTablet(tab = 'RANKING') {
+  exitSelfieView();
   tabletTab.value = tab === 'SHOP' ? 'RANKING' : tab;
   tabletVisible.value = true;
   sceneRef.value?.pauseWalk();
@@ -171,13 +256,14 @@ function openTablet(tab = 'RANKING') {
 function closeTablet() {
   tabletVisible.value = false;
   dispatchHudSync(auth.user?.chipBalance);
-  if (!activeGame.value && !activeCardGame.value) {
+  if (!activeGame.value && !activeCardGame.value && !selfieMode.value) {
     sceneRef.value?.resumeWalk();
   }
 }
 
 function openCardGame(gameCode) {
-  if(gameCode==='BLACKJACK')return enterBlackjack();
+  exitSelfieView();
+  if (gameCode === 'BLACKJACK') return enterBlackjack();
   if (gameCode === 'DICE') return enterDice();
   activeCardGame.value = gameCode;
   sceneRef.value?.pauseWalk();
@@ -194,11 +280,17 @@ function onGlobalKeyDown(e) {
     e.preventDefault();
     if (tabletVisible.value) closeTablet();
     else openTablet(tabletTab.value);
+  } else if (e.code === 'Escape' && selfieMode.value) {
+    exitSelfieView();
   }
 }
 
 onMounted(() => window.addEventListener('keydown', onGlobalKeyDown));
-onBeforeUnmount(() => { clearTimeout(bootTimer);baccarat.leave();window.removeEventListener('keydown', onGlobalKeyDown); });
+onBeforeUnmount(() => {
+  clearTimeout(bootTimer);
+  baccarat.leave();
+  window.removeEventListener('keydown', onGlobalKeyDown);
+});
 
 function notify(msg) {
   statusToast.value = msg;
@@ -217,16 +309,7 @@ async function handleDailyBonus() {
   }
 }
 
-async function handleCharge() {
-  try {
-    const res = await auth.chargeChips(Number(exchangeAmount.value));
-    dispatchHudSync(auth.user?.chipBalance);
-    notify(res.message || '칩 충전 완료');
-  } catch (err) {
-    notify(err.response?.data?.message || '충전에 실패했습니다.');
-  }
-}
-
+// 일일 미션 상태 및 핸들러
 const missions = ref([
   {
     code: 'PLAY_3',
@@ -310,6 +393,18 @@ async function handleClaimRelief() {
     notify('오늘의 파산 구제 횟수를 모두 사용했습니다.');
     return;
   }
+
+  isExchanging.value = true;
+  try {
+    const res = await auth.claimBankruptcyRelief();
+    dispatchHudSync(auth.user?.chipBalance);
+    await refreshChipPolicy();
+    notify(res.message || '파산 구제 칩이 지급되었습니다.');
+  } catch (err) {
+    notify(err.response?.data?.message || '파산 구제 신청에 실패했습니다.');
+  } finally {
+    isExchanging.value = false;
+  }
 }
 
 async function handleWithdraw() {
@@ -340,12 +435,12 @@ async function handleWithdraw() {
 
   isExchanging.value = true;
   try {
-    const res = await auth.claimBankruptcyRelief();
+    const res = await auth.withdrawChips(amount);
     dispatchHudSync(auth.user?.chipBalance);
     await refreshChipPolicy();
-    notify(res.message || '파산 구제 칩이 지급되었습니다.');
+    notify(res.message || '칩 환전이 완료되었습니다.');
   } catch (err) {
-    notify(err.response?.data?.message || '파산 구제 신청에 실패했습니다.');
+    notify(err.response?.data?.message || '환전에 실패했습니다.');
   } finally {
     isExchanging.value = false;
   }
@@ -376,6 +471,7 @@ async function handleCardSettle({ delta, memo, done }) {
 }
 
 async function handleOpenZone(zoneId, zonePosition) {
+  exitSelfieView();
   if (zoneId === 'blackjack') {
     openCardGame('BLACKJACK');
     return;
@@ -394,7 +490,6 @@ async function handleOpenZone(zoneId, zonePosition) {
   if (gameCode === 'SLOT') slotMachineId.value = zoneId;
   await handleSelectTable(gameCode, zonePosition);
 }
-
 </script>
 
 <template>
@@ -405,21 +500,29 @@ async function handleOpenZone(zoneId, zonePosition) {
 
     <CasinoScene
       v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activeDice"
+      ref="sceneRef"
       :restore-view="roomRestore"
       :hide-player-hud="Boolean(activeGame || activeCardGame || activeBlackjack || activeDice)"
-      ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
+      @photowall-open="enterSelfieView"
+      @photowall-close="exitSelfieView"
     />
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice" class="controls-guide">
+    <div
+      v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !selfieMode"
+      class="controls-guide"
+    >
       <span><strong>V키</strong> 시점 변경</span>
       <span><strong>WASD</strong> 이동</span>
       <span><strong>TAB</strong> 전적/자산</span>
       <span><strong>ESC</strong> 커서 해제</span>
     </div>
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice" class="quick-warp">
+    <div
+      v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !selfieMode"
+      class="quick-warp"
+    >
       <span class="warp-title">QUICK JUMP</span>
       <button @click="handleSelectTable('BACCARAT')">🃏 바카라</button>
       <button @click="handleSelectTable('ROULETTE')">🎡 룰렛</button>
@@ -430,13 +533,43 @@ async function handleOpenZone(zoneId, zonePosition) {
       <button
         v-if="auth.user?.role === 'ADMIN'"
         class="admin-btn"
-        @click="router.push('/admin')">
+        @click="router.push('/admin')"
+      >
         🛠 관리자 콘솔
       </button>
     </div>
 
-    <BaccaratGameView v-if="activeGame === 'BACCARAT'" :playing="playing" :room-id="activeRoom?.roomId" :betting="baccaratBet" @table-state="handleBaccaratState" @place-chip="onChipPlaced" @select-chip="baccaratHud?.setChip($event)" @ready="onBaccaratReady" @error="onBaccaratError" @exit="handleStandUp" />
-    <BaccaratGameHud :table-state="baccaratTable" ref="baccaratHud" v-if="activeGame === 'BACCARAT'" @change="baccaratBet = $event" :room="activeRoom" :playing="playing" :last-result="lastResult" :recent-rounds="recentRounds" @play="handlePlay" @stand-up="handleStandUp" />
+    <!-- 셀카 촬영 모드 종료 컨트롤 -->
+    <div v-if="selfieMode" class="selfie-bar">
+      <span>📸 포토월 셀카 모드 (정면 얼굴 촬영)</span>
+      <button class="btn-exit-selfie" @click="exitSelfieView">촬영 종료 (ESC)</button>
+    </div>
+
+    <BaccaratGameView
+      v-if="activeGame === 'BACCARAT'"
+      :playing="playing"
+      :room-id="activeRoom?.roomId"
+      :betting="baccaratBet"
+      @table-state="handleBaccaratState"
+      @place-chip="onChipPlaced"
+      @select-chip="baccaratHud?.setChip($event)"
+      @ready="onBaccaratReady"
+      @error="onBaccaratError"
+      @exit="handleStandUp"
+    />
+
+    <BaccaratGameHud
+      v-if="activeGame === 'BACCARAT'"
+      ref="baccaratHud"
+      :table-state="baccaratTable"
+      :room="activeRoom"
+      :playing="playing"
+      :last-result="lastResult"
+      :recent-rounds="recentRounds"
+      @change="baccaratBet = $event"
+      @play="handlePlay"
+      @stand-up="handleStandUp"
+    />
 
     <GameStageOverlay
       v-if="activeGame && !['BACCARAT', 'ROULETTE', 'SLOT'].includes(activeGame)"
@@ -456,17 +589,23 @@ async function handleOpenZone(zoneId, zonePosition) {
         :chip-balance="auth.user?.chipBalance"
         :room="activeRoom"
         :slot-machine-id="slotMachineId"
-        @lever-pull="sceneRef?.slotRound('setLeverPull', $event)"
         :playing="playing"
         :lastResult="lastResult"
         :recentRounds="recentRounds"
+        @lever-pull="sceneRef?.slotRound('setLeverPull', $event)"
         @play="handlePlay"
         @look="sceneRef?.trackRouletteLook($event)"
         @stand-up="handleStandUp"
       />
     </div>
 
-    <BlackjackGameView v-if="activeBlackjack" :room-id="activeBlackjack.roomId" @balance="onBlackjackBalance" @settled="onBlackjackSettled" @exit="closeBlackjack" />
+    <BlackjackGameView
+      v-if="activeBlackjack"
+      :room-id="activeBlackjack.roomId"
+      @balance="onBlackjackBalance"
+      @settled="onBlackjackSettled"
+      @exit="closeBlackjack"
+    />
 
     <DiceGameView v-if="activeDice" @exit="activeDice = false" />
 
@@ -478,7 +617,6 @@ async function handleOpenZone(zoneId, zonePosition) {
       @settle="handleCardSettle"
     />
 
-    <!-- 통합 태블릿 UI (실시간 랭킹 / 내 게임 전적 / 칩 환전소) -->
     <CasinoTablet
       :visible="tabletVisible"
       :activeTab="tabletTab"
@@ -528,16 +666,16 @@ async function handleOpenZone(zoneId, zonePosition) {
           <div class="exchange-actions">
             <button
               class="btn-charge"
-              :disabled="isExchanging || (auth.user?.chipBalance ?? 0) >= chipPolicy.bankruptcyThreshold || chipPolicy.remainingReliefCount <= 0"
+              :disabled="
+                isExchanging ||
+                (auth.user?.chipBalance ?? 0) >= chipPolicy.bankruptcyThreshold ||
+                chipPolicy.remainingReliefCount <= 0
+              "
               @click="handleClaimRelief"
             >
               {{ isExchanging ? '처리 중...' : `파산 구제 (+${chipPolicy.reliefAmount.toLocaleString()})` }}
             </button>
-            <button
-              class="btn-withdraw"
-              :disabled="isExchanging"
-              @click="handleWithdraw"
-            >
+            <button class="btn-withdraw" :disabled="isExchanging" @click="handleWithdraw">
               {{ isExchanging ? '처리 중...' : '칩 환전하기' }}
             </button>
           </div>
@@ -564,7 +702,8 @@ async function handleOpenZone(zoneId, zonePosition) {
                 <div class="mission-title">{{ m.title }}</div>
                 <div class="mission-desc">{{ m.desc }}</div>
                 <div class="mission-progress">
-                  진행도: <strong>{{ Math.min(Number(m.progress), Number(m.target)).toLocaleString() }}</strong>
+                  진행도:
+                  <strong>{{ Math.min(Number(m.progress), Number(m.target)).toLocaleString() }}</strong>
                   / {{ Number(m.target).toLocaleString() }}
                 </div>
               </div>
@@ -573,7 +712,11 @@ async function handleOpenZone(zoneId, zonePosition) {
                 <div class="mission-reward">+{{ Number(m.reward).toLocaleString() }} CHIPS</div>
                 <button
                   class="btn-claim-mission"
-                  :disabled="m.claimed || Number(m.progress) < Number(m.target) || claimingMissionCode === m.code"
+                  :disabled="
+                    m.claimed ||
+                    Number(m.progress) < Number(m.target) ||
+                    claimingMissionCode === m.code
+                  "
                   @click="handleClaimMission(m)"
                 >
                   {{
@@ -590,7 +733,7 @@ async function handleOpenZone(zoneId, zonePosition) {
             </div>
           </div>
         </div>
-      </template> 
+      </template>
     </CasinoTablet>
 
     <div v-if="statusToast" class="status-toast">{{ statusToast }}</div>
@@ -598,79 +741,23 @@ async function handleOpenZone(zoneId, zonePosition) {
 </template>
 
 <style scoped>
-.quick-warp button.admin-btn {
-  border-color: rgba(248, 113, 113, 0.65);
-  background: rgba(248, 113, 113, 0.16);
-  color: #fca5a5;
-}
-.quick-warp button.vip-btn {
-  border-color: rgba(56, 189, 248, 0.55);
-  background: rgba(56, 189, 248, 0.14);
-  color: #7dd3fc;
-}
-
-.quick-warp {
-  position: fixed;
-  right: 22px;
-  bottom: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border-radius: 12px;
-  background: rgba(10, 14, 19, 0.86);
-  border: 1px solid rgba(212, 175, 55, 0.4);
-  z-index: 30;
-}
-
-.hud-top-layer {
-  position: relative;
-  z-index: 45;
-}
-.hud-play-layer {
-  position: relative;
-  z-index: 35;
-}
-
-.warp-title {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 1.5px;
-  color: #f5d77f;
-  text-align: center;
-  margin-bottom: 2px;
-}
-.warp-divider {
-  height: 1px;
-  background: rgba(255, 255, 255, 0.12);
-  margin: 2px 0;
-}
-.quick-warp button {
-  padding: 7px 14px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(255, 255, 255, 0.06);
-  color: #f8fafc;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  text-align: left;
-}
-.quick-warp button:hover {
-  border-color: #d4af37;
-  background: rgba(212, 175, 55, 0.2);
-}
-.quick-warp button.tablet-btn {
-  border-color: rgba(212, 175, 55, 0.55);
-  background: rgba(212, 175, 55, 0.14);
-  color: #fde047;
-}
 .lobby-page {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
   position: relative;
 }
+
+.hud-top-layer {
+  position: relative;
+  z-index: 45;
+}
+
+.hud-play-layer {
+  position: relative;
+  z-index: 35;
+}
+
 .controls-guide {
   position: fixed;
   bottom: 20px;
@@ -687,10 +774,93 @@ async function handleOpenZone(zoneId, zonePosition) {
   z-index: 30;
   pointer-events: none;
 }
+
 .controls-guide strong {
   color: #f5d77f;
   margin-right: 4px;
 }
+
+.quick-warp {
+  position: fixed;
+  right: 22px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(10, 14, 19, 0.86);
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  z-index: 30;
+}
+
+.warp-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #f5d77f;
+  text-align: center;
+  margin-bottom: 2px;
+}
+
+.warp-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 2px 0;
+}
+
+.quick-warp button {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.quick-warp button:hover {
+  border-color: #d4af37;
+  background: rgba(212, 175, 55, 0.2);
+}
+
+.quick-warp button.admin-btn {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+}
+
+.selfie-bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(10, 14, 19, 0.9);
+  border: 1px solid rgba(212, 175, 55, 0.6);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+  z-index: 40;
+}
+
+.btn-exit-selfie {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .status-toast {
   position: fixed;
   top: 76px;
@@ -705,13 +875,13 @@ async function handleOpenZone(zoneId, zonePosition) {
   z-index: 100;
 }
 
-/* 기존 모달 컴포넌트를 태블릿 내부에 자연스럽게 안착 */
 .tablet-embed :deep(.modal-backdrop) {
   position: static;
   background: transparent;
   inset: auto;
   display: block;
 }
+
 .tablet-embed :deep(.modal-card),
 .tablet-embed :deep(.ranking-card) {
   width: 100%;
@@ -723,7 +893,6 @@ async function handleOpenZone(zoneId, zonePosition) {
   padding: 0;
 }
 
-/* 태블릿 환전소 패널 */
 .exchange-panel {
   max-width: 480px;
   margin: 24px auto;
@@ -735,20 +904,30 @@ async function handleOpenZone(zoneId, zonePosition) {
   flex-direction: column;
   gap: 16px;
 }
+
 .exchange-panel h3 {
   margin: 0;
   color: #f5d77f;
   font-size: 20px;
 }
+
 .exchange-sub {
   margin: 0;
   color: #94a3b8;
   font-size: 14px;
 }
+
 .exchange-sub strong {
   color: #fde047;
   font-size: 16px;
 }
+
+.policy-hint {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 12px;
+}
+
 .exchange-input-wrap {
   display: flex;
   align-items: center;
@@ -758,6 +937,7 @@ async function handleOpenZone(zoneId, zonePosition) {
   background: #070a10;
   border: 1px solid rgba(212, 175, 55, 0.45);
 }
+
 .exchange-input-wrap input {
   flex: 1;
   background: transparent;
@@ -767,16 +947,19 @@ async function handleOpenZone(zoneId, zonePosition) {
   font-weight: 800;
   outline: none;
 }
+
 .exchange-input-wrap span {
   color: #d4af37;
   font-size: 12px;
   font-weight: 800;
 }
+
 .quick-amounts {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
+
 .quick-amounts button {
   padding: 8px;
   border-radius: 8px;
@@ -786,15 +969,18 @@ async function handleOpenZone(zoneId, zonePosition) {
   font-weight: 700;
   cursor: pointer;
 }
+
 .quick-amounts button:hover {
   background: rgba(212, 175, 55, 0.22);
 }
+
 .exchange-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-top: 6px;
 }
+
 .btn-charge {
   padding: 12px;
   border: none;
@@ -805,6 +991,7 @@ async function handleOpenZone(zoneId, zonePosition) {
   font-weight: 900;
   cursor: pointer;
 }
+
 .btn-withdraw {
   padding: 12px;
   border-radius: 10px;
@@ -815,6 +1002,7 @@ async function handleOpenZone(zoneId, zonePosition) {
   font-weight: 700;
   cursor: pointer;
 }
+
 .missions-panel {
   max-width: 680px;
   margin: 12px auto;
@@ -822,22 +1010,26 @@ async function handleOpenZone(zoneId, zonePosition) {
   flex-direction: column;
   gap: 16px;
 }
+
 .missions-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
+
 .missions-header h3 {
   margin: 0 0 4px;
   color: #f5d77f;
   font-size: 20px;
 }
+
 .missions-sub {
   margin: 0;
   color: #94a3b8;
   font-size: 13px;
 }
+
 .btn-refresh-mission {
   padding: 8px 12px;
   border-radius: 8px;
@@ -848,11 +1040,13 @@ async function handleOpenZone(zoneId, zonePosition) {
   font-weight: 700;
   cursor: pointer;
 }
+
 .mission-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
+
 .mission-card {
   display: flex;
   align-items: center;
@@ -863,24 +1057,29 @@ async function handleOpenZone(zoneId, zonePosition) {
   background: rgba(15, 23, 42, 0.7);
   border: 1px solid rgba(212, 175, 55, 0.25);
 }
+
 .mission-title {
   color: #f8fafc;
   font-size: 15px;
   font-weight: 800;
 }
+
 .mission-desc {
   color: #94a3b8;
   font-size: 12px;
   margin-top: 3px;
 }
+
 .mission-progress {
   color: #cbd5e1;
   font-size: 12px;
   margin-top: 8px;
 }
+
 .mission-progress strong {
   color: #fde047;
 }
+
 .mission-right {
   display: flex;
   flex-direction: column;
@@ -888,11 +1087,13 @@ async function handleOpenZone(zoneId, zonePosition) {
   gap: 8px;
   min-width: 120px;
 }
+
 .mission-reward {
   color: #86efac;
   font-size: 13px;
   font-weight: 800;
 }
+
 .btn-claim-mission {
   padding: 8px 14px;
   border: none;
@@ -903,6 +1104,7 @@ async function handleOpenZone(zoneId, zonePosition) {
   font-weight: 900;
   cursor: pointer;
 }
+
 .btn-claim-mission:disabled {
   opacity: 0.45;
   cursor: not-allowed;

@@ -1,17 +1,25 @@
-<!-- src/three/rooms/holdem/HoldemGameView.vue -->
 <script setup>
-import HoldemRulesModal from './HoldemRulesModal.vue';
-const showRules = ref(false);
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
 import { useHoldemEngine } from './useHoldemEngine.js';
 import HoldemSeatCard from './HoldemSeatCard.vue';
 import HoldemActionDock from './HoldemActionDock.vue';
+import HoldemRulesModal from './HoldemRulesModal.vue';
 
 const props = defineProps({ chipBalance: { type: Number, default: 0 } });
-const emit = defineEmits(['settle', 'exit']);
+const emit = defineEmits(['settle', 'sync-balance', 'exit']);
 
 const showHandGuide = ref(false);
+const showRules = ref(false);
+const displayBalance = ref(Number(props.chipBalance || 0));
+
+watch(
+  () => props.chipBalance,
+  (val) => {
+    displayBalance.value = Number(val || 0);
+  },
+  { immediate: true },
+);
 
 const HAND_RANKINGS = [
   { rank: 1, cat: 8, name: '로열 스트레이트 플러시', desc: '같은 무늬의 A, K, Q, J, 10' },
@@ -30,11 +38,14 @@ const {
   seats,
   communityCards,
   street,
+  roundNumber,
   currentBet,
   activeTurnIdx,
+  firstActorIdx,
   handNumber,
   isSettling,
   resultBanner,
+  winnerShowcase,
   logs,
   thrownChips,
   potChipStacks,
@@ -46,10 +57,26 @@ const {
   startHand,
   actHuman,
   cleanup,
-} = useHoldemEngine(() => props.chipBalance, emit);
+} = useHoldemEngine(
+  () => displayBalance.value,
+  (eventName, payload) => {
+    if (eventName === 'sync-balance') {
+      displayBalance.value = Math.max(0, Number(payload || 0));
+      emit('sync-balance', displayBalance.value);
+      return;
+    }
+    emit(eventName, payload);
+  },
+);
 
 const leftBots = computed(() => seats.value.filter((s) => !s.isHuman).slice(0, 2));
 const rightBots = computed(() => seats.value.filter((s) => !s.isHuman).slice(2, 4));
+const currentTurnName = computed(() =>
+  activeTurnIdx.value >= 0 ? seats.value[activeTurnIdx.value]?.name || '진행 중' : '정산/종료',
+);
+const firstActorName = computed(() =>
+  firstActorIdx.value >= 0 ? seats.value[firstActorIdx.value]?.name || '-' : '-',
+);
 
 onMounted(() => {
   startHand();
@@ -59,6 +86,88 @@ function onExit() {
   cleanup();
   emit('exit');
 }
+
+// <script setup> 내부 상태 및 단축키/자동진행 로직 추가
+const autoNextHand = ref(false);
+let autoNextTimer = null;
+
+const expectedPotAfterCall = computed(() => {
+  const basePot = Number(totalPot.value || 0);
+  const need = Number(callAmount.value || 0);
+  return basePot + (isHumanTurn.value ? need : 0);
+});
+
+watch(
+  () => resultBanner.value,
+  (banner) => {
+    clearTimeout(autoNextTimer);
+    if (!banner || !autoNextHand.value || isSettling.value) return;
+    autoNextTimer = setTimeout(() => {
+      if (!isSettling.value && resultBanner.value) {
+        startHand();
+      }
+    }, 1800);
+  },
+);
+
+function handleKeydown(e) {
+  const tag = e.target?.tagName?.toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+    return;
+  }
+  if (showRules.value || showHandGuide.value) {
+    if (e.key === 'Escape') {
+      showRules.value = false;
+      showHandGuide.value = false;
+    }
+    return;
+  }
+
+  const key = e.key.toLowerCase();
+  if (e.code === 'Space' && resultBanner.value && !isSettling.value) {
+    e.preventDefault();
+    startHand();
+    return;
+  }
+
+  if (!isHumanTurn.value) return;
+
+  if (key === 'f') {
+    e.preventDefault();
+    actHuman('FOLD');
+  } else if (key === 'c') {
+    e.preventDefault();
+    if (callAmount.value > 0) {
+      actHuman('CALL');
+    } else {
+      actHuman('CHECK');
+    }
+  } else if (key === 'r') {
+    e.preventDefault();
+    actHuman('RAISE', 2);
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown);
+  startHand();
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(autoNextTimer);
+  window.removeEventListener('keydown', handleKeydown);
+});
+
+const selectedBotCount = ref(4);
+
+function onChangeBotCount() {
+  startHand(Number(selectedBotCount.value));
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown);
+  startHand(Number(selectedBotCount.value));
+});
 </script>
 
 <template>
@@ -66,10 +175,26 @@ function onExit() {
     <header class="top">
       <div class="left">
         <span class="tag">HOLD'EM POKER</span>
-        <span class="meta">HAND #{{ handNumber }} · {{ street }}</span>
+        <span class="round-pill">ROUND {{ roundNumber }}/4 · {{ street }}</span>
+        <span class="meta">HAND #{{ handNumber }}</span>
+        <span class="turn-info">턴: <strong>{{ currentTurnName }}</strong> · 선: <strong>{{ firstActorName }}</strong></span>
       </div>
       <div class="right">
-        <span class="bal">보유 칩: <strong>{{ Number(chipBalance || 0).toLocaleString() }}</strong></span>
+        <label class="ai-select-wrap">
+          <span>AI</span>
+          <select v-model.number="selectedBotCount" @change="onChangeBotCount">
+            <option :value="0">0명</option>
+            <option :value="1">1명</option>
+            <option :value="2">2명</option>
+            <option :value="3">3명</option>
+            <option :value="4">4명</option>
+          </select>
+        </label>
+        <label class="auto-toggle" title="핸드 종료 후 1.8초 뒤 자동으로 다음 핸드를 시작합니다">
+          <input v-model="autoNextHand" type="checkbox" />
+          <span>자동 다음 핸드</span>
+        </label>
+        <span class="bal">보유 칩: <strong>{{ Number(displayBalance || 0).toLocaleString() }}</strong></span>
         <button class="guide-btn" @click="showHandGuide = true">📖 족보 보기</button>
         <button class="rules-btn" @click="showRules = true">📜 게임 룰</button>
         <button class="exit" @click="onExit">✕ 나가기</button>
@@ -83,6 +208,7 @@ function onExit() {
           :key="s.id"
           :seat="s"
           :is-turn="seats[activeTurnIdx]?.id === s.id"
+          :is-first="seats[firstActorIdx]?.id === s.id"
           :reveal-cards="street === 'SHOWDOWN'"
         />
       </div>
@@ -97,62 +223,68 @@ function onExit() {
             <span class="pot-label">Call</span>
             <span class="pot-call">{{ currentBet.toLocaleString() }} 칩</span>
           </div>
-        </div>
-
-        <!-- HoldemGameView.vue의 .pot-chips-area 및 .thrown-chip-burst 교체 -->
-      <div class="pot-chips-area">
-        <!-- 수직 칩 타워 2개 -->
-        <div class="tower-group">
-          <div v-for="tIdx in 2" :key="tIdx" class="chip-tower">
-            <span
-              v-for="n in Math.min(9, Math.max(2, Math.floor(totalPot / 1500) + tIdx))"
-              :key="n"
-              class="tower-disc"
-              :class="tIdx === 1 ? 'emerald' : 'crimson'"
-              :style="{
-                transform: `translateY(${-(n - 1) * 4}px)`,
-                zIndex: n,
-              }"
-            />
+          <div class="pot-row sub">
+            <span class="pot-label">선(FIRST)</span>
+            <span class="pot-first">{{ firstActorName }}</span>
+          </div>
+          <!-- 중앙 .pot-box 안에 예상 팟 줄 추가 -->
+          <div class="pot-row sub">
+            <span class="pot-label">예상 팟</span>
+            <span class="pot-expected">{{ expectedPotAfterCall.toLocaleString() }} 칩</span>
           </div>
         </div>
 
-        <!-- 원형 단가 칩 코인들 -->
-        <div class="coin-cluster">
-          <div class="chip-coin red" :title="`POT ${totalPot.toLocaleString()}`">
-            <span>100</span>
+        <div class="pot-chips-area">
+          <div class="tower-group">
+            <div v-for="tIdx in 2" :key="tIdx" class="chip-tower">
+              <span
+                v-for="n in Math.min(9, Math.max(2, Math.floor(totalPot / 1500) + tIdx))"
+                :key="n"
+                class="tower-disc"
+                :class="tIdx === 1 ? 'emerald' : 'crimson'"
+                :style="{
+                  transform: `translateY(${-(n - 1) * 4}px)`,
+                  zIndex: n,
+                }"
+              />
+            </div>
           </div>
-          <div class="chip-coin teal">
-            <span>1K</span>
-          </div>
-          <div class="chip-coin dark">
-            <span>10</span>
-          </div>
-          <div v-if="potChipStacks.length > 0" class="chip-coin gold">
-            <span>+{{ potChipStacks.length }}</span>
+
+          <div class="coin-cluster">
+            <div class="chip-coin red" :title="`POT ${totalPot.toLocaleString()}`">
+              <span>100</span>
+            </div>
+            <div class="chip-coin teal">
+              <span>1K</span>
+            </div>
+            <div class="chip-coin dark">
+              <span>10</span>
+            </div>
+            <div v-if="potChipStacks.length > 0" class="chip-coin gold">
+              <span>+{{ potChipStacks.length }}</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div
-        v-for="tc in thrownChips"
-        :key="tc.id"
-        class="thrown-chip-burst"
-        :class="[`from-${tc.fromSeatId}`, tc.kind.toLowerCase()]"
-      >
-        <span
-          v-for="n in tc.chipCount"
-          :key="n"
-          class="burst-disc"
-          :style="{
-            '--dx': `${(n - (tc.chipCount + 1) / 2) * 14}px`,
-            '--dy': `${-(n % 3) * 6}px`,
-          }"
-        />
-        <span class="burst-label">
-          {{ tc.kind === 'RAISE' ? '레이즈' : tc.kind === 'BLIND' ? '블라인드' : '콜' }} +{{ tc.amount.toLocaleString() }}
-        </span>
-      </div>
+        <div
+          v-for="tc in thrownChips"
+          :key="tc.id"
+          class="thrown-chip-burst"
+          :class="[`from-${tc.fromSeatId}`, tc.kind.toLowerCase()]"
+        >
+          <span
+            v-for="n in tc.chipCount"
+            :key="n"
+            class="burst-disc"
+            :style="{
+              '--dx': `${(n - (tc.chipCount + 1) / 2) * 14}px`,
+              '--dy': `${-(n % 3) * 6}px`,
+            }"
+          />
+          <span class="burst-label">
+            {{ tc.kind === 'RAISE' ? '레이즈' : tc.kind === 'BLIND' ? '블라인드' : '콜' }} +{{ tc.amount.toLocaleString() }}
+          </span>
+        </div>
 
         <div class="comm">
           <div
@@ -168,9 +300,22 @@ function onExit() {
           </div>
         </div>
 
-        <div v-if="resultBanner" class="banner">
-          <div class="b-title">{{ resultBanner.title }}</div>
+        <div v-if="resultBanner" class="banner gold-celebrate">
+          <div class="celebrate-badge">✦ ROUND WINNER · 축하합니다 ✦</div>
+          <div class="b-title">{{ winnerShowcase?.winnerName || resultBanner.title }}</div>
           <div class="b-sub">{{ resultBanner.subtitle }}</div>
+
+          <div v-if="winnerShowcase?.cards?.length" class="win-cards-stage">
+            <div
+              v-for="wc in winnerShowcase.cards"
+              :key="wc.id"
+              class="win-big-card"
+              :class="{ red: isRedSuit(wc.suit) }"
+            >
+              {{ wc.label }}
+            </div>
+          </div>
+
           <div class="b-delta" :class="{ up: resultBanner.delta > 0, dn: resultBanner.delta < 0 }">
             {{ resultBanner.delta > 0 ? '+' : '' }}{{ Number(resultBanner.delta).toLocaleString() }} CHIPS
           </div>
@@ -186,6 +331,7 @@ function onExit() {
           :key="s.id"
           :seat="s"
           :is-turn="seats[activeTurnIdx]?.id === s.id"
+          :is-first="seats[firstActorIdx]?.id === s.id"
           :reveal-cards="street === 'SHOWDOWN'"
         />
       </div>
@@ -228,24 +374,12 @@ function onExit() {
         </div>
       </div>
     </div>
+
     <HoldemRulesModal :visible="showRules" @close="showRules = false" />
   </div>
 </template>
 
 <style scoped>
-.rules-btn {
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(56, 189, 248, 0.55);
-  background: rgba(56, 189, 248, 0.15);
-  color: #7dd3fc;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-.rules-btn:hover {
-  background: rgba(56, 189, 248, 0.25);
-}
 .holdem-view {
   position: fixed;
   inset: 0;
@@ -275,6 +409,7 @@ function onExit() {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .tag {
   padding: 4px 10px;
@@ -285,7 +420,18 @@ function onExit() {
   font-size: 13px;
   font-weight: 900;
 }
+.round-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: 800;
+}
 .meta { font-size: 13px; color: #cbd5e1; }
+.turn-info { font-size: 12px; color: #e2e8f0; }
+.turn-info strong { color: #fde047; }
 .bal {
   padding: 5px 12px;
   border-radius: 999px;
@@ -304,8 +450,15 @@ function onExit() {
   font-weight: 800;
   cursor: pointer;
 }
-.guide-btn:hover {
-  background: rgba(251, 191, 36, 0.28);
+.rules-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
 }
 .exit {
   padding: 6px 12px;
@@ -334,8 +487,8 @@ function onExit() {
 }
 .felt {
   position: relative;
-  min-height: 270px;
-  max-height: 310px;
+  min-height: 280px;
+  max-height: 325px;
   border-radius: 130px;
   background: radial-gradient(ellipse at center, #29364a 0%, #1b2433 78%, #121824 100%);
   border: 5px solid rgba(251, 191, 36, 0.45);
@@ -348,7 +501,7 @@ function onExit() {
   padding: 16px 26px;
 }
 .pot-box {
-  min-width: 220px;
+  min-width: 230px;
   padding: 8px 16px;
   border-radius: 10px;
   background: rgba(10, 14, 22, 0.85);
@@ -364,31 +517,29 @@ function onExit() {
   font-weight: 800;
 }
 .pot-row.sub {
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: 12px;
   color: #cbd5e1;
 }
 .pot-label { color: #94a3b8; }
 .pot-val { color: #fde047; font-size: 16px; font-weight: 900; }
 .pot-call { color: #7dd3fc; }
+.pot-first { color: #fde047; font-weight: 800; }
 
-/* HoldemGameView.vue <style scoped> 안의 칩 스타일 */
 .pot-chips-area {
-  min-height: 58px;
+  min-height: 54px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 18px;
-  padding-top: 10px;
+  padding-top: 8px;
   z-index: 2;
 }
-
 .tower-group {
   display: flex;
   align-items: flex-end;
   gap: 8px;
 }
-
 .chip-tower {
   position: relative;
   width: 34px;
@@ -397,7 +548,6 @@ function onExit() {
   align-items: flex-end;
   justify-content: center;
 }
-
 .tower-disc {
   position: absolute;
   bottom: 0;
@@ -405,9 +555,7 @@ function onExit() {
   height: 9px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.7),
-    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 255, 255, 0.45);
   background-image: repeating-linear-gradient(
     90deg,
     transparent 0px,
@@ -416,14 +564,8 @@ function onExit() {
     rgba(255, 255, 255, 0.75) 7px
   );
 }
-
-.tower-disc.emerald {
-  background-color: #15803d;
-}
-
-.tower-disc.crimson {
-  background-color: #991b1b;
-}
+.tower-disc.emerald { background-color: #15803d; }
+.tower-disc.crimson { background-color: #991b1b; }
 
 .coin-cluster {
   display: flex;
@@ -431,7 +573,6 @@ function onExit() {
   gap: 8px;
   padding-bottom: 4px;
 }
-
 .chip-coin {
   width: 34px;
   height: 34px;
@@ -442,27 +583,12 @@ function onExit() {
   font-weight: 900;
   color: #ffffff;
   border: 2px dashed rgba(255, 255, 255, 0.88);
-  box-shadow:
-    0 5px 12px rgba(0, 0, 0, 0.6),
-    inset 0 0 0 3px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.6), inset 0 0 0 3px rgba(0, 0, 0, 0.25);
 }
-
-.chip-coin.red {
-  background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c);
-}
-
-.chip-coin.teal {
-  background: radial-gradient(circle at 35% 30%, #2dd4bf, #0f766e);
-}
-
-.chip-coin.dark {
-  background: radial-gradient(circle at 35% 30%, #475569, #1e293b);
-}
-
-.chip-coin.gold {
-  background: radial-gradient(circle at 35% 30%, #fde047, #ca8a04);
-  color: #0f172a;
-}
+.chip-coin.red { background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c); }
+.chip-coin.teal { background: radial-gradient(circle at 35% 30%, #2dd4bf, #0f766e); }
+.chip-coin.dark { background: radial-gradient(circle at 35% 30%, #475569, #1e293b); }
+.chip-coin.gold { background: radial-gradient(circle at 35% 30%, #fde047, #ca8a04); color: #0f172a; }
 
 .thrown-chip-burst {
   position: absolute;
@@ -475,13 +601,11 @@ function onExit() {
   justify-content: center;
   animation: flyToCenter 0.65s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
 }
-
 .thrown-chip-burst.from-bot-1 { --sx: -260px; --sy: -90px; }
 .thrown-chip-burst.from-bot-2 { --sx: -260px; --sy: 70px; }
 .thrown-chip-burst.from-bot-3 { --sx: 260px; --sy: -90px; }
 .thrown-chip-burst.from-bot-4 { --sx: 260px; --sy: 70px; }
 .thrown-chip-burst.from-human { --sx: 0px; --sy: 190px; }
-
 .burst-disc {
   position: absolute;
   width: 24px;
@@ -492,11 +616,9 @@ function onExit() {
   background: radial-gradient(circle at 35% 30%, #fde047, #d97706);
   transform: translate(var(--dx, 0px), var(--dy, 0px));
 }
-
 .thrown-chip-burst.call .burst-disc {
   background: radial-gradient(circle at 35% 30%, #5eead4, #0f766e);
 }
-
 .burst-label {
   margin-top: 34px;
   padding: 2px 8px;
@@ -508,20 +630,10 @@ function onExit() {
   font-weight: 800;
   white-space: nowrap;
 }
-
 @keyframes flyToCenter {
-  0% {
-    opacity: 1;
-    transform: translate(var(--sx, 0px), var(--sy, 0px)) scale(0.85);
-  }
-  75% {
-    opacity: 1;
-    transform: translate(0px, 0px) scale(1.08);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(0px, 0px) scale(0.9);
-  }
+  0% { opacity: 1; transform: translate(var(--sx, 0px), var(--sy, 0px)) scale(0.85); }
+  75% { opacity: 1; transform: translate(0px, 0px) scale(1.08); }
+  100% { opacity: 0; transform: translate(0px, 0px) scale(0.9); }
 }
 
 .comm { display: flex; gap: 10px; z-index: 2; }
@@ -539,30 +651,71 @@ function onExit() {
 }
 .ccard.open { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
 .ccard.open.red { color: #dc2626; }
-.banner {
-  position: absolute;
-  inset: 10px;
-  border-radius: 120px;
-  background: rgba(8, 12, 18, 0.94);
-  border: 1px solid #fbbf24;
+
+.banner.gold-celebrate {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(460px, 90vw);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(24, 19, 8, 0.97), rgba(10, 12, 18, 0.98));
+  border: 2px solid #fde047;
+  box-shadow:
+    0 0 36px rgba(253, 224, 71, 0.55),
+    0 24px 50px rgba(0, 0, 0, 0.8);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 16px;
+  padding: 20px 24px;
   text-align: center;
-  z-index: 10;
+  z-index: 95;
+  animation: goldPulse 1.4s ease-in-out infinite alternate;
 }
-.b-title { font-size: 20px; font-weight: 900; color: #fde047; }
+@keyframes goldPulse {
+  from { box-shadow: 0 0 24px rgba(253, 224, 71, 0.4), 0 20px 45px rgba(0, 0, 0, 0.75); }
+  to { box-shadow: 0 0 42px rgba(253, 224, 71, 0.78), 0 24px 55px rgba(0, 0, 0, 0.85); }
+}
+.celebrate-badge {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(253, 224, 71, 0.18);
+  border: 1px solid #fde047;
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+}
+.win-cards-stage {
+  display: flex;
+  gap: 14px;
+  margin: 4px 0;
+}
+.win-big-card {
+  width: 74px;
+  height: 102px;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #0f172a;
+  border: 2.5px solid #fde047;
+  box-shadow: 0 0 22px rgba(253, 224, 71, 0.7);
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  font-weight: 900;
+}
+.win-big-card.red { color: #dc2626; }
+.b-title { font-size: 22px; font-weight: 900; color: #fde047; }
 .b-sub { font-size: 13px; color: #e2e8f0; }
-.b-delta { font-size: 17px; font-weight: 800; }
+.b-delta { font-size: 18px; font-weight: 900; }
 .b-delta.up { color: #86efac; }
 .b-delta.dn { color: #fca5a5; }
 .b-btn {
   margin-top: 6px;
-  padding: 8px 18px;
-  border-radius: 8px;
+  padding: 9px 20px;
+  border-radius: 10px;
   border: none;
   background: linear-gradient(135deg, #f59e0b, #fde047);
   color: #0f172a;
@@ -592,26 +745,10 @@ function onExit() {
   flex-direction: column;
   gap: 14px;
 }
-.guide-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.guide-head h3 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 900;
-  color: #fde047;
-}
-.guide-current {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: #cbd5e1;
-}
-.guide-current strong {
-  color: #86efac;
-}
+.guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.guide-head h3 { margin: 0; font-size: 18px; font-weight: 900; color: #fde047; }
+.guide-current { margin: 6px 0 0; font-size: 12px; color: #cbd5e1; }
+.guide-current strong { color: #86efac; }
 .guide-close {
   padding: 6px 10px;
   border-radius: 8px;
@@ -622,11 +759,7 @@ function onExit() {
   font-weight: 700;
   cursor: pointer;
 }
-.guide-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.guide-list { display: flex; flex-direction: column; gap: 8px; }
 .guide-item {
   display: flex;
   align-items: center;
@@ -636,28 +769,53 @@ function onExit() {
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid rgba(148, 163, 184, 0.16);
 }
-.guide-item.current {
-  background: rgba(251, 191, 36, 0.14);
-  border-color: #fde047;
-}
-.g-rank {
-  min-width: 38px;
+.guide-item.current { background: rgba(251, 191, 36, 0.14); border-color: #fde047; }
+.g-rank { min-width: 38px; font-size: 12px; font-weight: 900; color: #fbbf24; }
+.g-body { display: flex; flex-direction: column; gap: 2px; }
+.g-name { font-size: 13px; font-weight: 800; color: #f8fafc; }
+.g-desc { font-size: 11px; color: #94a3b8; }
+.auto-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.35);
   font-size: 12px;
-  font-weight: 900;
-  color: #fbbf24;
+  font-weight: 700;
+  color: #e2e8f0;
+  cursor: pointer;
+  user-select: none;
 }
-.g-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.auto-toggle input {
+  accent-color: #fde047;
+  cursor: pointer;
 }
-.g-name {
-  font-size: 13px;
+.pot-expected {
+  color: #86efac;
   font-weight: 800;
-  color: #f8fafc;
 }
-.g-desc {
-  font-size: 11px;
-  color: #94a3b8;
+.ai-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde047;
+}
+.ai-select-wrap select {
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 </style>

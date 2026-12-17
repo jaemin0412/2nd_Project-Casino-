@@ -391,6 +391,14 @@ async function handleCardSettle({ delta, memo, done }) {
   }
 }
 
+function onHoldemSyncBalance(balance) {
+  const nextBal = Math.max(0, Number(balance ?? 0));
+  if (auth.user && Number.isFinite(nextBal)) {
+    auth.user.chipBalance = nextBal;
+  }
+  dispatchHudSync(nextBal);
+}
+
 async function handleOpenZone(zoneId, zonePosition) {
   if (zoneId === 'holdem-table' || zoneId === 'holdem') {
     openHoldem();
@@ -494,6 +502,7 @@ async function handleOpenZone(zoneId, zonePosition) {
     <HoldemGameView
       v-if="activeHoldem"
       :chip-balance="auth.user?.chipBalance ?? 0"
+      @sync-balance="onHoldemSyncBalance"
       @settle="handleCardSettle"
       @exit="closeHoldem"
     />

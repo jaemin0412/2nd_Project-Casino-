@@ -1,8 +1,8 @@
-<!-- src/three/rooms/holdem/HoldemActionDock.vue -->
 <script setup>
+import { computed } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
 
-defineProps({
+const props = defineProps({
   logs: { type: Array, default: () => [] },
   seat: { type: Object, default: null },
   handEval: { type: Object, default: null },
@@ -10,6 +10,8 @@ defineProps({
   callAmount: { type: Number, default: 0 },
 });
 const emit = defineEmits(['action']);
+
+const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
 </script>
 
 <template>
@@ -23,7 +25,7 @@ const emit = defineEmits(['action']);
 
     <div class="mine" :class="{ turn: isTurn, 'folded-view': Boolean(seat?.folded) }">
       <div class="mine-head">
-        <span>{{ seat?.folded ? '내 핸드 (폴드됨)' : '내 핸드' }}</span>
+        <span>{{ seat?.folded ? '내 핸드 (폴드)' : '내 핸드' }}</span>
         <span v-if="handEval && !seat?.folded" class="eval">{{ handEval.name }}</span>
       </div>
       <div class="hole">
@@ -33,21 +35,30 @@ const emit = defineEmits(['action']);
           class="hcard"
           :class="{ red: c && isRedSuit(c.suit) }"
         >
-          {{ c?.label || '🂠' }}
+          {{ c?.label || '✦' }}
         </div>
       </div>
       <div class="mine-sub">
-        스택 {{ Number(seat?.stack || 0).toLocaleString() }} · {{ seat?.lastAction }}
+      스택 {{ Number(seat?.stack || 0).toLocaleString() }} · 내 투입 {{ Number(seat?.potContribution || 0).toLocaleString() }} · {{ seat?.lastAction }}
       </div>
     </div>
 
-    <div class="btns">
-      <button class="b fold" :disabled="!isTurn" @click="emit('action', 'FOLD')">폴드</button>
-      <button class="b check" :disabled="!isTurn || callAmount > 0" @click="emit('action', 'CHECK')">체크</button>
-      <button class="b call" :disabled="!isTurn || callAmount <= 0" @click="emit('action', 'CALL')">
-        콜 {{ callAmount > 0 ? `(${callAmount.toLocaleString()})` : '' }}
-      </button>
-      <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 2)">레이즈 (2x)</button>
+    <div class="action-panel">
+      <div class="base-btns">
+        <button class="b fold" :disabled="!isTurn" @click="emit('action', 'FOLD')">폴드</button>
+        <button class="b check" :disabled="!isTurn || callAmount > 0" @click="emit('action', 'CHECK')">체크</button>
+        <button class="b call" :disabled="!isTurn || callAmount <= 0" @click="emit('action', 'CALL')">
+          콜 {{ callAmount > 0 ? `(${callAmount.toLocaleString()})` : '' }}
+        </button>
+      </div>
+
+      <div class="raise-btns">
+        <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 2)">레이즈 2x</button>
+        <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 3)">레이즈 3x</button>
+        <button class="b allin" :disabled="!isTurn || !canAllIn" @click="emit('action', 'RAISE', 'ALLIN')">
+          ALL-IN
+        </button>
+      </div>
     </div>
   </footer>
 </template>
@@ -55,15 +66,15 @@ const emit = defineEmits(['action']);
 <style scoped>
 .dock {
   display: grid;
-  grid-template-columns: 280px 1fr 340px;
+  grid-template-columns: 280px 1fr 370px;
   gap: 16px;
   padding: 14px 18px;
   border-radius: 16px;
-  background: rgba(9, 14, 13, 0.94);
-  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: rgba(15, 20, 30, 0.94);
+  border: 1px solid rgba(251, 191, 36, 0.35);
 }
 .logs {
-  background: rgba(15, 23, 42, 0.7);
+  background: rgba(10, 14, 22, 0.78);
   border-radius: 10px;
   padding: 8px 10px;
   max-height: 116px;
@@ -82,19 +93,19 @@ const emit = defineEmits(['action']);
   gap: 8px;
   padding: 10px 16px;
   border-radius: 12px;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px solid rgba(253, 224, 71, 0.2);
+  background: rgba(20, 27, 40, 0.78);
+  border: 1px solid rgba(251, 191, 36, 0.25);
   transition: filter 0.25s ease, background-color 0.25s ease, opacity 0.25s ease;
 }
 .mine.turn { border-color: #fde047; }
 .mine.folded-view {
-  background: rgba(75, 85, 99, 0.42);
+  background: rgba(75, 85, 99, 0.45);
   border-color: rgba(156, 163, 175, 0.35);
   filter: grayscale(100%);
-  opacity: 0.62;
+  opacity: 0.55;
 }
 .mine-head { display: flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 800; color: #f8fafc; }
-.eval { padding: 3px 10px; border-radius: 999px; background: rgba(212, 175, 55, 0.22); color: #fde047; font-size: 13px; font-weight: 800; }
+.eval { padding: 3px 10px; border-radius: 999px; background: rgba(251, 191, 36, 0.22); color: #fde047; font-size: 13px; font-weight: 800; }
 .hole { display: flex; gap: 14px; }
 .hcard {
   width: 68px;
@@ -111,11 +122,40 @@ const emit = defineEmits(['action']);
 .hcard.red { color: #dc2626; }
 .mine-sub { font-size: 13px; color: #cbd5e1; }
 
-.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.b { border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.18); font-size: 13px; font-weight: 800; color: #f8fafc; cursor: pointer; }
+.action-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+}
+.base-btns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.raise-btns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.b {
+  padding: 10px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8fafc;
+  cursor: pointer;
+}
 .b:disabled { opacity: 0.35; cursor: not-allowed; }
-.b.fold { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
-.b.check { background: rgba(148, 163, 184, 0.2); color: #e2e8f0; }
-.b.call { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
-.b.raise { background: linear-gradient(135deg, #d4af37, #fde047); color: #0f172a; }
+.b.fold { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+.b.check { background: rgba(148, 163, 184, 0.22); color: #e2e8f0; }
+.b.call { background: rgba(56, 189, 248, 0.24); color: #7dd3fc; }
+.b.raise { background: linear-gradient(135deg, #f59e0b, #fde047); color: #0f172a; }
+.b.allin {
+  background: linear-gradient(135deg, #ef4444, #f97316);
+  border-color: #fed7aa;
+  color: #ffffff;
+  font-weight: 900;
+}
 </style>

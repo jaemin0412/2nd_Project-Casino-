@@ -62,6 +62,13 @@ public class ChipController {
                 .body(ApiResponse.ok(created, "파산 구제 칩이 지급되었습니다."));
     }
 
+    @PostMapping("/vending")
+    public ResponseEntity<ApiResponse<ChipTransactionDto>> buyVendingDrink(HttpSession session) {
+        Long userId = AuthHelper.getLoginUserId(session);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(chipService.buyVendingDrink(userId)));
+    }
+
     @PostMapping("/withdraw")
     public ResponseEntity<ApiResponse<ChipTransactionDto>> withdraw(
             @RequestBody ChipTransactionDto req,

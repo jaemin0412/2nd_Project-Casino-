@@ -1,7 +1,7 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const distance = (a, b, aspect) =>
   Math.hypot((a.x - b.x) * aspect, a.y - b.y, ((a.z || 0) - (b.z || 0)) * 0.25);
-function fingers(points, aspect) {
+export function fingers(points, aspect) {
   return [5, 9, 13, 17].map((i) => {
     const a = points[i],
       b = points[i + 1],

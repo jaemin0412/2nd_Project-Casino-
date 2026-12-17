@@ -1,10 +1,12 @@
-import { addFloorZoneCarpet, addZoneDivider, createZoneSign } from '../../common/roomHelpers';
+import { addZoneDivider, createZoneSign } from '../../common/roomHelpers';
+import { addRooftopElevator, addEntranceRunner } from './rooftopElevator.js';
 import { buildEntrancePortals } from './portals.js';
 import { buildEntranceClassicalDecor } from './classicalDecor.js';
 
 export function buildEntranceInterior(group) {
   // 입구부터 로비 문까지 이어지는 확장 롱 레드카펫
-  addFloorZoneCarpet(group, { x: 0, z: 0, w: 4.4, d: 28.0, color: 0x6b111b, borderColor: 0xd4af37 });
+  addEntranceRunner(group);
+  addRooftopElevator(group);
 
   // 클래식 야간 외관 + 화로 기둥 + 포토월 + 웰컴 데스크 적용
   buildEntranceClassicalDecor(group, { width: 16, height: 7.5, depth: 30 });

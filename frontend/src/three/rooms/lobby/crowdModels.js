@@ -24,6 +24,6 @@ export const lobbyCrowdModels = [
   },
 
   // 분수대 주변 관전객 (제자리 움직임)
-  { file: '레이싱모델.glb', pos: [-4.6, 0, -6.5], rotY: 0.3, targetHeight: 1.76, snapBottomY: 0, anim: { type: 'idle' } },
+  { file: 'citrusgirl-lobby-turn.glb', pos: [-4.6, 0, -6.5], rotY: 0.3, targetHeight: 1.76, snapBottomY: 0, anim: { type: 'dance' } },
   { file: '레이싱모델.glb', pos: [4.6, 0, -6.5], rotY: -0.3, targetHeight: 1.76, snapBottomY: 0, anim: { type: 'idle' } },
 ];

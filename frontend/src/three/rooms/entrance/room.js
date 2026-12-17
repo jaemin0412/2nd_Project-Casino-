@@ -3,13 +3,16 @@ import { entranceMovement } from './movement.js';
 import { entranceSeats } from './seats.js';
 import { entranceInteractables } from './interactions.js';
 import { buildEntranceInterior } from './interior.js';
+import { createArrivalElevator, ELEVATOR_DEPTH_EXTENSION } from './rooftopElevator.js';
 import { createFireBowlRuntime } from './fireBowlRuntime.js';
 
 export const entranceRoom = {
   id: 'entrance-room',
   bannerName: 'CASH-NO GRAND CASINO · GRAND ENTRANCE',
   size: { width: 16, height: 7.5, depth: 30 },
+  rearWalkExtension: ELEVATOR_DEPTH_EXTENSION,
   theme: {
+    rearOpening: { width: 2.84, height: 3.25 },
     floorColor: 0x161114,
     wallColor: 0x120e11,
     ceilingColor: 0x0a080a,
@@ -26,5 +29,24 @@ export const entranceRoom = {
     { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [0, 4.5, -13.2] },
   ],
   buildInterior: buildEntranceInterior,
-  createRuntime: createFireBowlRuntime,
+  createRuntime(options) {
+    const fire = createFireBowlRuntime(options);
+    const elevator = createArrivalElevator(options.group, options.introArrival);
+    return {
+      get inputBlocked() { return elevator.inputBlocked; },
+      update(delta, context) {
+        fire?.update(delta);
+        const followIndicator = options.introArrival && elevator.inputBlocked;
+        elevator.update(delta, context.playerPosition);
+        if (followIndicator) {
+          const progress = elevator.arrivalLookProgress;
+          const start = entranceMovement.introLookAt;
+          const end = entranceMovement.spawnLookAt;
+          options.camera.lookAt(0, start[1] + (end[1] - start[1]) * progress, end[2] + .13 * (1 - progress));
+        }
+      },
+      setElevatorDepartureTime(time) { elevator.setDepartureTime(time); },
+      dispose() { fire?.dispose(); },
+    };
+  },
 };

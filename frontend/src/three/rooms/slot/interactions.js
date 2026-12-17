@@ -11,5 +11,11 @@ export const slotInteractables = [
         pos: [chairX + facing * 0.42, 0, z + offset],
         radius: 1.1,
       })))),
+      {
+    id: 'slot-coin-exchange',
+    name: '칩 환전소',
+    pos: [3.15, 0, 7.7],
+    radius: 1.15,
+  },
   { id: 'lobby-room', type: 'portal', name: '메인 로비로 나가기', pos: [0, 0, 8.2], radius: 2.6 },
 ];

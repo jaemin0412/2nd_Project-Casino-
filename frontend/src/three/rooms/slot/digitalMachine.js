@@ -157,6 +157,29 @@ function addBox(group, material, size, position) {
   return box;
 }
 
+function makeEdgeGlow(color) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+
+  const gradient = ctx.createLinearGradient(0, 0, 64, 0);
+  gradient.addColorStop(0, 'rgba(255,255,255,0)');
+  gradient.addColorStop(0.5, 'rgba(255,255,255,0.9)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+
+  return new THREE.MeshBasicMaterial({
+    color,
+    map: new THREE.CanvasTexture(canvas),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
+
 function addScreen(cabinet, materials, screen, width, height, y, z, tilt) {
   const panel = new THREE.Group();
   panel.position.set(0, y, z);
@@ -167,9 +190,31 @@ function addScreen(cabinet, materials, screen, width, height, y, z, tilt) {
   glass.position.z = 0.043;
   panel.add(glass);
 
-  for (const side of [-1, 1]) {
-    addBox(panel, materials.edge, [0.017, height + 0.048, 0.022],
-      [side * (width / 2 + 0.039), 0, 0.035]);
+    for (const side of [-1, 1]) {
+    const x = side * (width / 2 + 0.039);
+
+    addBox(panel, materials.button, [0.024, height + 0.048, 0.025], [x, 0, 0.04]);
+
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.19, height + 0.075),
+      materials.edgeGlow,
+    );
+    glow.position.set(x, 0, 0.057);
+    panel.add(glow);
+  }
+    for (const side of [-1, 1]) {
+    const y = side * (height / 2 + 0.024);
+    const edgeWidth = width + 0.102;
+
+    addBox(panel, materials.button, [edgeWidth, 0.024, 0.025], [0, y, 0.04]);
+
+    const glow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.19, edgeWidth),
+      materials.edgeGlow,
+    );
+    glow.rotation.z = Math.PI / 2;
+    glow.position.set(0, y, 0.057);
+    panel.add(glow);
   }
   cabinet.add(panel);
   return glass;
@@ -179,8 +224,21 @@ function makeCabinet(id) {
   const cabinet = new THREE.Group();
   const palette = { ...cabinetPalettes[id], accent: slotMachineThemes[id].accent, id };
   const materials = {
-    black: new THREE.MeshStandardMaterial({ color: 0x16141c, metalness: 0.28, roughness: 0.42 }),
-    trim: new THREE.MeshStandardMaterial({ color: 0x626170, metalness: 0.42, roughness: 0.32 }),
+        black: new THREE.MeshStandardMaterial({
+      color: 0x302d38,
+      metalness: 0.22,
+      roughness: 0.44,
+      emissive: 0x6a6174,
+      emissiveIntensity: 0.16,
+    }),
+    trim: new THREE.MeshStandardMaterial({
+      color: 0x878493,
+      metalness: 0.32,
+      roughness: 0.36,
+      emissive: palette.edge,
+      emissiveIntensity: 0.16,
+    }),
+    edgeGlow: makeEdgeGlow(palette.edge),
     edge: new THREE.MeshBasicMaterial({ color: palette.edge, toneMapped: false }),
     button: new THREE.MeshBasicMaterial({ color: palette.light, toneMapped: false }),
   };

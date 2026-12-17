@@ -6,6 +6,7 @@ import { buildSlotInterior } from './interior.js';
 import { createSlotPlayRuntime } from './playRuntime.js';
 import { addRoomGuideDisplay, withRoomGuide } from '../../common/roomGuideDisplay.js';
 import { slotStaffModels } from './staff.js';
+import { addSlotGuidePages } from './guidePages.js';
 
 const size = { width: 16, height: 6.5, depth: 18 };
 
@@ -61,6 +62,8 @@ export const slotRoom = {
 
   createRuntime: withRoomGuide(createSlotPlayRuntime, {
     existingStaff: true,
+        existingStaff: true,
+    addGuidePages: addSlotGuidePages,
     onOpen() {
       const speech = window.speechSynthesis;
       if (!speech || !window.SpeechSynthesisUtterance || speech.speaking) return;

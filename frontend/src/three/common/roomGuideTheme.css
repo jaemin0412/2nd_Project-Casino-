@@ -74,3 +74,28 @@
 @media (max-width: 460px) {
   .room-guide-dialog .guide-entry, .poker-guide .guide-entry { grid-template-columns: 1fr; gap: 0; }
 }
+.room-guide-dialog .slot-guide-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  margin-top: 18px;
+}
+
+.room-guide-dialog .slot-guide-footer .guide-close {
+  margin: 0;
+}
+
+.room-guide-dialog .slot-guide-footer .guide-close:last-child {
+  margin-left: auto;
+}
+
+.room-guide-dialog .slot-guide-footer button:disabled {
+  opacity: .48;
+  cursor: default;
+}
+
+.room-guide-dialog .slot-guide-footer span {
+  min-width: 3.1rem;
+  text-align: center;
+}

@@ -141,5 +141,12 @@ export function buildSlotInterior(group, { width, depth }) {
   group.add(staffLight, staffLight.target);
   addSlotChairs(group, slotChairPlacements);
   addCoinExchange(group);
+    // 문 양쪽의 음료 자판기와 동전교환기 앞면 조명
+  for (const [x, color] of [[-3.15, 0xfff3e5], [3.15, 0xffdfb0]]) {
+    const light = new THREE.SpotLight(color, 38, 4.1, Math.PI / 6, 0.55, 2);
+    light.position.set(x, 2.55, 6.4);
+    light.target.position.set(x, 1.1, 7.95);
+    group.add(light, light.target);
+  }
   buildSlotPortals(group);
 }

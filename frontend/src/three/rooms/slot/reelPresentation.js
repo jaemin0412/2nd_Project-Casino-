@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { sound } from '../../../utils/sound.js';
+import { makeReelFace } from './reelFace.js';
 
 const symbols = ['SEVEN', 'DIAMOND', 'BAR', 'BELL', 'CHERRY', 'LEMON'];
-const labels = { SEVEN: '7', DIAMOND: '◆', BAR: 'BAR', BELL: '🔔', CHERRY: '🍒', LEMON: '🍋', COIN: '◉', EMPTY: '·' };
 const rotation = Math.PI / 3;
 
 function curvedSymbolGeometry(width, radius) {
-  const geometry = new THREE.PlaneGeometry(width, 1, 1, 12);
+  const geometry = new THREE.PlaneGeometry(width, 1, 1, 28);
   const positions = geometry.attributes.position;
   const uv = geometry.attributes.uv;
   for (let i = 0; i < positions.count; i++) {
@@ -30,16 +30,19 @@ export function createSlotReels(parent, { width, height, columns, accent }) {
     Array.from({ length: columns }, (_, col) => symbols[(row + col) % symbols.length]));
   const root = new THREE.Group();
   root.userData.ignoreCollision = true;
-  root.scale.z = .34;
+  root.scale.z = .56;
   parent.add(root);
   const screenWidth = width * .91;
   const screenHeight = height * .88;
   const tileW = screenWidth / columns;
   const tileH = screenHeight / rows;
   const radius = tileH * .82;
-  const tile = curvedSymbolGeometry(tileW * .84, radius);
+  const tileWidth = tileW * .92;
+  const tile = curvedSymbolGeometry(tileWidth, radius);
+  const symbolScale = THREE.MathUtils.clamp(tileWidth / radius * 1.25, .28, 1.2);
+  const drumDepth = .015 * .34 / root.scale.z - radius * (1 - .34 / root.scale.z);
   const backGeometry = new THREE.PlaneGeometry(width, height);
-  const backMaterial = new THREE.MeshBasicMaterial({ color: 0x18141d });
+  const backMaterial = new THREE.MeshBasicMaterial({ color: 0x090e19 });
   const back = new THREE.Mesh(backGeometry, backMaterial);
   back.position.z = .003;
   root.add(back);
@@ -48,25 +51,11 @@ export function createSlotReels(parent, { width, height, columns, accent }) {
   function material(symbol, highlighted = false) {
     const key = symbol + ':' + highlighted;
     if (faces.has(key)) return faces.get(key);
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 96;
-    const ctx = canvas.getContext('2d');
-    const gold = symbol === 'COIN' || typeof symbol === 'number';
-    const shade = ctx.createLinearGradient(0, 0, 0, 96);
-    shade.addColorStop(0, highlighted || gold ? '#fff0ad' : '#fff5df');
-    shade.addColorStop(1, highlighted || gold ? '#bd8032' : '#bcb0a0');
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, 96, 96);
-    ctx.strokeStyle = highlighted ? accent : '#77624a';
-    ctx.lineWidth = highlighted ? 8 : 3;
-    if (highlighted) ctx.strokeRect(3, 3, 90, 90);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = (symbol === 'BAR' ? 'bold 32px' : 'bold 61px') + ' Georgia, serif';
-    ctx.fillStyle = symbol === 'SEVEN' ? '#a21f35' : '#2a1921';
-    ctx.fillText(labels[symbol] ?? String(symbol), 48, 50);
-    const map = new THREE.CanvasTexture(canvas);
+    const map = new THREE.CanvasTexture(makeReelFace(symbol, {
+      accent, highlighted, dark: columns === 5, symbolScale,
+    }));
     map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
     const face = new THREE.MeshBasicMaterial({ map });
     faces.set(key, face);
     return face;
@@ -74,7 +63,7 @@ export function createSlotReels(parent, { width, height, columns, accent }) {
 
   const reels = grid.flatMap((line, row) => line.map((symbol, column) => {
     const drum = new THREE.Group();
-    drum.position.set((column - (columns - 1) / 2) * tileW, ((rows - 1) / 2 - row) * tileH, .015);
+    drum.position.set((column - (columns - 1) / 2) * tileW, ((rows - 1) / 2 - row) * tileH, drumDepth);
     root.add(drum);
     const sides = symbols.map((item, index) => {
       const face = new THREE.Mesh(tile, material(index === 0 ? symbol : item));
@@ -163,7 +152,7 @@ export function createSlotReels(parent, { width, height, columns, accent }) {
     update(dt) {
       if (current) {
         elapsed += dt;
-        const stopTime = .66 + stopped * .19;
+        const stopTime = .66 + stopped * .55;
         if (stopped < columns && elapsed >= stopTime) {
           for (const reel of reels.filter(({ column }) => column === stopped)) {
             const value = current.grid[reel.row][reel.column];

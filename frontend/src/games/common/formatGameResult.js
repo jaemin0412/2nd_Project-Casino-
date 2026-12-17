@@ -9,7 +9,7 @@ export function formatResult(gameCode, data) {
         payoutAmount: rouletteBets.reduce((sum, entry) => sum + entry.payoutAmount, 0),
         netProfit: rouletteBets.reduce((sum, entry) => sum + entry.netProfit, 0),
       }
-    : data.bet || data;
+    : data.bet ?? (gameCode === 'SLOT' ? data.settledBets?.[0] : undefined) ?? data;
   const status = bet.status || 'SETTLED';
   const payout = bet.payoutAmount ?? 0;
   const net = bet.netProfit ?? payout - (bet.betAmount ?? 0);

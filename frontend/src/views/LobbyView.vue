@@ -377,6 +377,10 @@ async function handleCardSettle({ delta, memo, done }) {
 }
 
 async function handleOpenZone(zoneId, zonePosition) {
+  if (zoneId === 'slot-coin-exchange') {
+    openTablet('EXCHANGE');
+    return;
+  }
   if (zoneId === 'blackjack') {
     openCardGame('BLACKJACK');
     return;

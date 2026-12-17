@@ -1,6 +1,7 @@
 package com.project.casino.mapper;
 
 import java.util.List;
+import java.util.Map;
 
 import org.apache.ibatis.annotations.Param;
 
@@ -20,4 +21,8 @@ public interface ChipMapper {
     int countTodayCharge(@Param("userId") Long userId);
 
     long sumTodayExchange(@Param("userId") Long userId);
+    
+    Map<String, Object> selectTodayMissionStats(@Param("userId") Long userId);
+
+    int countTodayClaimedMission(@Param("userId") Long userId, @Param("missionCode") String missionCode);
 }

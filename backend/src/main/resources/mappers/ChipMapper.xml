@@ -59,5 +59,21 @@
           AND tx_type = 'EXCHANGE'
           AND DATE(created_at) = CURDATE()
     </select>
+	<select id="selectTodayMissionStats" parameterType="long" resultType="map">
+        SELECT
+            COUNT(*) AS play_count,
+            COALESCE(SUM(CASE WHEN status = 'WON' OR payout_amount &gt; bet_amount THEN 1 ELSE 0 END), 0) AS win_count,
+            COALESCE(SUM(bet_amount), 0) AS total_wagered
+        FROM bets
+        WHERE user_id = #{userId}
+          AND DATE(created_at) = CURDATE()
+    </select>
 
+    <select id="countTodayClaimedMission" resultType="int">
+        SELECT COUNT(*)
+        FROM chip_transactions
+        WHERE user_id = #{userId}
+          AND DATE(created_at) = CURDATE()
+          AND (ref_type = 'MISSION' OR memo LIKE CONCAT('%[MISSION:', #{missionCode}, ']%'))
+    </select>
 </mapper>

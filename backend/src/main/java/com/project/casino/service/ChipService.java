@@ -224,4 +224,116 @@ public class ChipService {
                     "환전 금액은 " + String.format("%,d", EXCHANGE_UNIT) + " CHIPS 단위로 입력해 주세요.");
         }
     }
+    
+    public List getDailyMissions(Long userId) {
+            getBalance(userId);
+            Map<String, Object> stats = chipMapper.selectTodayMissionStats(userId);
+
+            long playCount = stats != null && stats.get("play_count") != null
+                    ? ((Number) stats.get("play_count")).longValue() : 0L;
+            long winCount = stats != null && stats.get("win_count") != null
+                    ? ((Number) stats.get("win_count")).longValue() : 0L;
+            long totalWagered = stats != null && stats.get("total_wagered") != null
+                    ? ((Number) stats.get("total_wagered")).longValue() : 0L;
+
+            boolean playClaimed = chipMapper.countTodayClaimedMission(userId, "PLAY_3") > 0;
+            boolean winClaimed = chipMapper.countTodayClaimedMission(userId, "WIN_1") > 0;
+            boolean wagerClaimed = chipMapper.countTodayClaimedMission(userId, "WAGER_10K") > 0;
+
+            List list = new java.util.ArrayList<>();
+            list.add(buildMissionItem("PLAY_3", "오늘의 테이블 3판 참여",
+                    "어떤 게임이든 오늘 3판 플레이하기", playCount, 3L, 3_000L, playClaimed));
+            list.add(buildMissionItem("WIN_1", "승리의 한 수",
+                    "오늘 게임에서 1회 이상 승리하기", winCount, 1L, 5_000L, winClaimed));
+            list.add(buildMissionItem("WAGER_10K", "오늘의 베팅 10,000 CHIPS 달성",
+                    "오늘 누적 베팅 금액 10,000 CHIPS 채우기", totalWagered, 10_000L, 7_000L, wagerClaimed));
+            return list;
+        }
+
+        @Transactional
+        public ChipTransactionDto claimMissionReward(Long userId, String missionCode) {
+            if (userId == null) {
+                throw new IllegalArgumentException("회원 ID는 필수입니다.");
+            }
+            String code = (missionCode != null) ? missionCode.trim().toUpperCase() : "";
+
+            long target;
+            long reward;
+            String title;
+            switch (code) {
+                case "PLAY_3":
+                    target = 3L;
+                    reward = 3_000L;
+                    title = "오늘의 테이블 3판 참여";
+                    break;
+                case "WIN_1":
+                    target = 1L;
+                    reward = 5_000L;
+                    title = "승리의 한 수";
+                    break;
+                case "WAGER_10K":
+                    target = 10_000L;
+                    reward = 7_000L;
+                    title = "오늘의 베팅 10,000 CHIPS 달성";
+                    break;
+                default:
+                    throw new IllegalArgumentException("존재하지 않는 일일 미션입니다.");
+            }
+
+            UserDto beforeUser = getBalance(userId);
+            if (chipMapper.countTodayClaimedMission(userId, code) > 0) {
+                throw new IllegalArgumentException("오늘 이미 수령한 미션 보상입니다.");
+            }
+
+            Map<String, Object> stats = chipMapper.selectTodayMissionStats(userId);
+            long progress;
+            if ("PLAY_3".equals(code)) {
+                progress = stats != null && stats.get("play_count") != null
+                        ? ((Number) stats.get("play_count")).longValue() : 0L;
+            } else if ("WIN_1".equals(code)) {
+                progress = stats != null && stats.get("win_count") != null
+                        ? ((Number) stats.get("win_count")).longValue() : 0L;
+            } else {
+                progress = stats != null && stats.get("total_wagered") != null
+                        ? ((Number) stats.get("total_wagered")).longValue() : 0L;
+            }
+
+            if (progress < target) {
+                throw new IllegalArgumentException(
+                        "아직 미션 조건을 달성하지 못했습니다. (" + progress + " / " + target + ")");
+            }
+
+            long balanceBefore = (beforeUser.getChipBalance() != null) ? beforeUser.getChipBalance() : 0L;
+            int updated = chipMapper.addChipBalance(userId, reward);
+            if (updated == 0) {
+                throw new IllegalArgumentException("미션 보상 지급에 실패했습니다.");
+            }
+
+            UserDto afterUser = getBalance(userId);
+            ChipTransactionDto tx = new ChipTransactionDto();
+            tx.setUserId(userId);
+            tx.setTxType("VIP_BONUS");
+            tx.setAmount(reward);
+            tx.setBalanceBefore(balanceBefore);
+            tx.setBalanceAfter(afterUser.getChipBalance());
+            tx.setRefType("MISSION");
+            tx.setMemo("[MISSION:" + code + "] " + title + " 보상");
+
+            chipMapper.insertChipTransaction(tx);
+            return tx;
+        }
+
+        private Map<String, Object> buildMissionItem(
+                String code, String title, String desc,
+                long progress, long target, long reward, boolean claimed) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("code", code);
+            item.put("title", title);
+            item.put("desc", desc);
+            item.put("progress", progress);
+            item.put("target", target);
+            item.put("reward", reward);
+            item.put("claimed", claimed);
+            return item;
+        }
 }

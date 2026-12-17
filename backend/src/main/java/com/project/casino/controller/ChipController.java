@@ -91,4 +91,25 @@ public class ChipController {
         AuthHelper.requireSelfOrAdmin(session, userId);
         return ResponseEntity.ok(ApiResponse.ok(chipService.getTransactions(userId)));
     }
+    
+    @GetMapping("/missions")
+    public ResponseEntity<ApiResponse<Object>> getMissions(
+            @RequestParam(value = "userId", required = false) Long reqUserId,
+            HttpSession session) {
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
+        return ResponseEntity.ok(ApiResponse.ok(chipService.getDailyMissions(userId)));
+    }
+
+    @PostMapping("/missions/{missionCode}/claim")
+    public ResponseEntity<ApiResponse<ChipTransactionDto>> claimMission(
+            @PathVariable("missionCode") String missionCode,
+            @RequestBody(required = false) Map<String, Object> req,
+            HttpSession session) {
+        Long reqUserId = (req != null && req.get("userId") != null)
+                ? ((Number) req.get("userId")).longValue() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
+        ChipTransactionDto tx = chipService.claimMissionReward(userId, missionCode);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(tx, "일일 미션 보상이 지급되었습니다."));
+    }
 }

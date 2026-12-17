@@ -54,13 +54,18 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function chargeChips(amount, memo = '웹 환전소 충전') {
-    const res = await api.post('/chips/charge', { amount, memo });
+  async function fetchChipPolicy() {
+    const res = await api.get('/chips/policy');
+    return res.data?.data ?? null;
+  }
+
+  async function claimBankruptcyRelief(memo = '파산 구제 칩 지급') {
+    const res = await api.post('/chips/charge', { memo });
     await fetchMe();
     return res.data;
   }
 
-  async function withdrawChips(amount, memo = '웹 환전소 환전') {
+  async function withdrawChips(amount, memo = '환전소 칩 환전') {
     const res = await api.post('/chips/withdraw', { amount, memo });
     await fetchMe();
     return res.data;
@@ -81,7 +86,8 @@ export const useAuthStore = defineStore('auth', () => {
     register,
     verifyAdult,
     logout,
-    chargeChips,
+    fetchChipPolicy,
+    claimBankruptcyRelief,
     withdrawChips,
     claimDailyBonus,
   };

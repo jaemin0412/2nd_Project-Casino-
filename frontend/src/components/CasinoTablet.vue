@@ -3,9 +3,10 @@ import { onMounted, onBeforeUnmount } from 'vue';
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
-  activeTab: { type: String, default: 'SHOP' }, // 'SHOP' | 'RANKING' | 'EXCHANGE'
+  activeTab: { type: String, default: 'RANKING' }, // 'RANKING' | 'EXCHANGE' | 'MISSIONS' | 'SHOP'
   chips: { type: Number, default: 0 },
   nickname: { type: String, default: '' },
+  vipTierName: { type: String, default: 'Bronze Lounge' },
 });
 
 const emit = defineEmits(['close', 'change-tab', 'claim-bonus']);
@@ -13,6 +14,8 @@ const emit = defineEmits(['close', 'change-tab', 'claim-bonus']);
 const TABS = [
   { id: 'RANKING', icon: '🏆', label: '명예의 전당' },
   { id: 'EXCHANGE', icon: '💱', label: '칩 환전소' },
+  { id: 'MISSIONS', icon: '🎯', label: '일일 미션' },
+  { id: 'SHOP', icon: '💎', label: 'VIP 부티크' },
 ];
 
 function onKeyDown(e) {
@@ -37,6 +40,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
             <span class="os-ver">VIP TABLET v2.5</span>
           </div>
           <div class="status-right">
+            <span class="tier-pill">{{ vipTierName }}</span>
             <span class="user-pill">{{ nickname }}</span>
             <span class="chip-pill">CHIPS <strong>{{ chips.toLocaleString() }}</strong></span>
             <button class="close-btn" @click="$emit('close')">✕</button>
@@ -66,9 +70,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
           </aside>
 
           <main class="tablet-content">
-            <slot v-if="activeTab === 'SHOP'" name="shop" />
-            <slot v-else-if="activeTab === 'RANKING'" name="ranking" />
+            <slot v-if="activeTab === 'RANKING'" name="ranking" />
             <slot v-else-if="activeTab === 'EXCHANGE'" name="exchange" />
+            <slot v-else-if="activeTab === 'MISSIONS'" name="missions" />
+            <slot v-else-if="activeTab === 'SHOP'" name="shop" />
           </main>
         </div>
 
@@ -136,6 +141,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
 .os-ver {
   font-size: 11px;
   color: #64748b;
+}
+.tier-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  color: #e9d5ff;
+  font-size: 11px;
+  font-weight: 700;
 }
 .user-pill {
   font-size: 12px;

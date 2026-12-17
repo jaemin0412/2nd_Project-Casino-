@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
 -- 2) 고객 문의
 CREATE TABLE IF NOT EXISTS inquiries (
     inquiry_id   BIGINT       AUTO_INCREMENT PRIMARY KEY,
-    user_id      BIGINT       NOT NULL,
+    user_id      BIGINT       NOT NULL,users
     category     VARCHAR(30)  NOT NULL DEFAULT 'GENERAL',
     title        VARCHAR(120) NOT NULL,
     content      TEXT         NOT NULL,

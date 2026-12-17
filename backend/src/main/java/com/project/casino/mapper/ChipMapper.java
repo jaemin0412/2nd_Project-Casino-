@@ -16,4 +16,8 @@ public interface ChipMapper {
     List<ChipTransactionDto> findTransactionsByUserId(@Param("userId") Long userId);
 
     int countTodayDailyBonus(@Param("userId") Long userId);
+
+    int countTodayCharge(@Param("userId") Long userId);
+
+    long sumTodayExchange(@Param("userId") Long userId);
 }

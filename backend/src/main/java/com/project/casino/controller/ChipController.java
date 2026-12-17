@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.project.casino.common.ApiResponse;
@@ -35,6 +36,14 @@ public class ChipController {
         return ResponseEntity.ok(ApiResponse.ok(chipService.getBalance(userId)));
     }
 
+    @GetMapping("/policy")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getPolicy(
+            @RequestParam(value = "userId", required = false) Long reqUserId,
+            HttpSession session) {
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
+        return ResponseEntity.ok(ApiResponse.ok(chipService.getExchangePolicy(userId)));
+    }
+
     @GetMapping("/vip-tiers")
     public ResponseEntity<ApiResponse<Object>> getVipTiers() {
         return ResponseEntity.ok(ApiResponse.ok(chipService.getVipTiers()));
@@ -42,12 +51,15 @@ public class ChipController {
 
     @PostMapping("/charge")
     public ResponseEntity<ApiResponse<ChipTransactionDto>> charge(
-            @RequestBody ChipTransactionDto req,
+            @RequestBody(required = false) ChipTransactionDto req,
             HttpSession session) {
-        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, req.getUserId());
-        ChipTransactionDto created = chipService.charge(userId, req.getAmount(), req.getMemo());
+        Long reqUserId = (req != null) ? req.getUserId() : null;
+        Long amount = (req != null) ? req.getAmount() : null;
+        String memo = (req != null) ? req.getMemo() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
+        ChipTransactionDto created = chipService.charge(userId, amount, memo);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "칩 충전이 완료되었습니다."));
+                .body(ApiResponse.ok(created, "파산 구제 칩이 지급되었습니다."));
     }
 
     @PostMapping("/withdraw")

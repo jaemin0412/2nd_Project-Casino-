@@ -44,4 +44,20 @@
           AND DATE(created_at) = CURDATE()
     </select>
 
+    <select id="countTodayCharge" parameterType="long" resultType="int">
+        SELECT COUNT(*)
+        FROM chip_transactions
+        WHERE user_id = #{userId}
+          AND tx_type = 'CHARGE'
+          AND DATE(created_at) = CURDATE()
+    </select>
+
+    <select id="sumTodayExchange" parameterType="long" resultType="long">
+        SELECT COALESCE(SUM(ABS(amount)), 0)
+        FROM chip_transactions
+        WHERE user_id = #{userId}
+          AND tx_type = 'EXCHANGE'
+          AND DATE(created_at) = CURDATE()
+    </select>
+
 </mapper>

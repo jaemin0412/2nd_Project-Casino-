@@ -49,6 +49,34 @@ const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,play
   presentSlotResult: (result) => sceneRef.value?.slotRound('presentSlot', result),
 });
 
+const isExchanging = ref(false);
+const chipPolicy = ref({
+  bankruptcyThreshold: 1000,
+  reliefAmount: 5000,
+  dailyReliefLimit: 2,
+  todayChargeCount: 0,
+  remainingReliefCount: 2,
+  canClaimRelief: false,
+  minExchangeAmount: 10000,
+  exchangeUnit: 1000,
+  minKeepBalance: 1000,
+  dailyExchangeLimit: 50000,
+  todayExchanged: 0,
+  remainingExchangeLimit: 50000,
+});
+
+async function refreshChipPolicy() {
+  if (!auth.isLoggedIn) return;
+  try {
+    const policy = await auth.fetchChipPolicy();
+    if (policy) {
+      chipPolicy.value = { ...chipPolicy.value, ...policy };
+    }
+  } catch {
+    // 정책 조회 실패 시 현재 보유 칩 기준으로 로컬 표시 유지
+  }
+}
+
 async function handleJumpVipPool() {
   if (typeof sceneRef.value?.goToRoom === 'function') {
   sceneRef.value.goToRoom('vip-pool-room');
@@ -199,13 +227,127 @@ async function handleCharge() {
   }
 }
 
-async function handleWithdraw() {
+const missions = ref([
+  {
+    code: 'PLAY_3',
+    title: '오늘의 테이블 3판 참여',
+    desc: '어떤 게임이든 오늘 3판 플레이하기',
+    progress: 0,
+    target: 3,
+    reward: 3000,
+    claimed: false,
+  },
+  {
+    code: 'WIN_1',
+    title: '승리의 한 수',
+    desc: '오늘 게임에서 1회 이상 승리하기',
+    progress: 0,
+    target: 1,
+    reward: 5000,
+    claimed: false,
+  },
+  {
+    code: 'WAGER_10K',
+    title: '오늘의 베팅 10,000 CHIPS 달성',
+    desc: '오늘 누적 베팅 금액 10,000 CHIPS 채우기',
+    progress: 0,
+    target: 10000,
+    reward: 7000,
+    claimed: false,
+  },
+]);
+const loadingMissions = ref(false);
+const claimingMissionCode = ref('');
+
+async function loadMissions() {
+  if (!auth.isLoggedIn || loadingMissions.value) return;
+  loadingMissions.value = true;
   try {
-    const res = await auth.withdrawChips(Number(exchangeAmount.value));
+    const res = await api.get('/chips/missions');
+    const list = res.data?.data;
+    if (Array.isArray(list) && list.length > 0) {
+      missions.value = list;
+    }
+  } catch {
+    // 백엔드 미션 API 연결 전에는 기본 카드 UI 유지
+  } finally {
+    loadingMissions.value = false;
+  }
+}
+
+async function handleClaimMission(mission) {
+  if (!mission || mission.claimed || claimingMissionCode.value) return;
+  if (Number(mission.progress) < Number(mission.target)) {
+    notify('아직 미션 달성 조건을 채우지 못했습니다.');
+    return;
+  }
+
+  claimingMissionCode.value = mission.code;
+  try {
+    const res = await api.post(`/chips/missions/${mission.code}/claim`, {});
+    mission.claimed = true;
+    await auth.fetchMe();
     dispatchHudSync(auth.user?.chipBalance);
-    notify(res.message || '칩 환전 완료');
+    await refreshChipPolicy();
+    notify(res.data?.message || `${Number(mission.reward).toLocaleString()} CHIPS 보상을 받았습니다.`);
   } catch (err) {
-    notify(err.response?.data?.message || '환전에 실패했습니다.');
+    notify(err.response?.data?.message || '미션 보상 수령에 실패했습니다.');
+  } finally {
+    claimingMissionCode.value = '';
+  }
+}
+
+async function handleClaimRelief() {
+  if (isExchanging.value) return;
+  const currentBalance = Number(auth.user?.chipBalance ?? 0);
+  if (currentBalance >= chipPolicy.value.bankruptcyThreshold) {
+    notify(
+      `보유 칩이 ${chipPolicy.value.bankruptcyThreshold.toLocaleString()} CHIPS 미만일 때만 파산 구제를 받을 수 있습니다.`
+    );
+    return;
+  }
+  if (chipPolicy.value.remainingReliefCount <= 0) {
+    notify('오늘의 파산 구제 횟수를 모두 사용했습니다.');
+    return;
+  }
+}
+
+async function handleWithdraw() {
+  if (isExchanging.value) return;
+  const amount = Number(exchangeAmount.value);
+  const currentBalance = Number(auth.user?.chipBalance ?? 0);
+  const minAmount = chipPolicy.value.minExchangeAmount;
+  const unit = chipPolicy.value.exchangeUnit;
+  const keepMin = chipPolicy.value.minKeepBalance;
+  const remainLimit = chipPolicy.value.remainingExchangeLimit;
+
+  if (!Number.isFinite(amount) || amount < minAmount) {
+    notify(`최소 환전 금액은 ${minAmount.toLocaleString()} CHIPS입니다.`);
+    return;
+  }
+  if (amount % unit !== 0) {
+    notify(`${unit.toLocaleString()} CHIPS 단위로 입력해 주세요.`);
+    return;
+  }
+  if (currentBalance - amount < keepMin) {
+    notify(`환전 후 최소 ${keepMin.toLocaleString()} CHIPS가 남아야 합니다.`);
+    return;
+  }
+  if (amount > remainLimit) {
+    notify(`오늘 남은 환전 한도(${remainLimit.toLocaleString()} CHIPS)를 초과했습니다.`);
+    return;
+  }
+
+  isExchanging.value = true;
+  try {
+    const res = await auth.claimBankruptcyRelief();
+    dispatchHudSync(auth.user?.chipBalance);
+    await refreshChipPolicy();
+    notify(res.message || '파산 구제 칩이 지급되었습니다.');
+  } catch (err) {
+    notify(err.response?.data?.message || '파산 구제 신청에 실패했습니다.');
+  } finally {
+    isExchanging.value = false;
   }
 }
 
@@ -343,7 +485,7 @@ async function handleOpenZone(zoneId, zonePosition) {
       :chips="auth.user?.chipBalance ?? 0"
       :nickname="auth.user?.nickname || ''"
       @close="closeTablet"
-      @change-tab="(tab) => (tabletTab = tab)"
+      @change-tab="(tab) => { tabletTab = tab; if (tab === 'MISSIONS') loadMissions(); }"
       @claim-bonus="handleDailyBonus"
     >
       <template #ranking>
@@ -357,26 +499,98 @@ async function handleOpenZone(zoneId, zonePosition) {
           <h3>💱 CASH-NO 칩 환전소</h3>
           <p class="exchange-sub">
             현재 보유 칩: <strong>{{ (auth.user?.chipBalance ?? 0).toLocaleString() }}</strong> CHIPS
+            · 오늘 잔여 환전 한도: <strong>{{ chipPolicy.remainingExchangeLimit.toLocaleString() }}</strong> CHIPS
+          </p>
+
+          <p class="policy-hint">
+            파산 구제: 보유 칩 {{ chipPolicy.bankruptcyThreshold.toLocaleString() }} 미만 시
+            {{ chipPolicy.reliefAmount.toLocaleString() }} CHIPS 지급
+            (오늘 남은 횟수 {{ chipPolicy.remainingReliefCount }} / {{ chipPolicy.dailyReliefLimit }}회)
           </p>
 
           <div class="exchange-input-wrap">
-            <input v-model.number="exchangeAmount" type="number" min="100" step="1000" />
+            <input
+              v-model.number="exchangeAmount"
+              type="number"
+              :min="chipPolicy.minExchangeAmount"
+              :step="chipPolicy.exchangeUnit"
+            />
             <span>CHIPS</span>
           </div>
 
           <div class="quick-amounts">
-            <button @click="exchangeAmount = 5000">5,000</button>
             <button @click="exchangeAmount = 10000">10,000</button>
             <button @click="exchangeAmount = 50000">50,000</button>
             <button @click="exchangeAmount = 100000">100,000</button>
+            <button @click="exchangeAmount = 500000">500,000</button>
           </div>
 
           <div class="exchange-actions">
-            <button class="btn-charge" @click="handleCharge">칩 충전하기</button>
-            <button class="btn-withdraw" @click="handleWithdraw">칩 환전하기</button>
+            <button
+              class="btn-charge"
+              :disabled="isExchanging || (auth.user?.chipBalance ?? 0) >= chipPolicy.bankruptcyThreshold || chipPolicy.remainingReliefCount <= 0"
+              @click="handleClaimRelief"
+            >
+              {{ isExchanging ? '처리 중...' : `파산 구제 (+${chipPolicy.reliefAmount.toLocaleString()})` }}
+            </button>
+            <button
+              class="btn-withdraw"
+              :disabled="isExchanging"
+              @click="handleWithdraw"
+            >
+              {{ isExchanging ? '처리 중...' : '칩 환전하기' }}
+            </button>
           </div>
         </div>
       </template>
+
+      <template #missions>
+        <div class="missions-panel">
+          <div class="missions-header">
+            <div>
+              <h3>🎯 일일 미션</h3>
+              <p class="missions-sub">
+                파산 구제나 환전 한도를 다 쓴 경우에도 미션을 완료해 칩을 복구할 수 있습니다.
+              </p>
+            </div>
+            <button class="btn-refresh-mission" :disabled="loadingMissions" @click="loadMissions">
+              {{ loadingMissions ? '갱신 중...' : '진행도 새로고침' }}
+            </button>
+          </div>
+
+          <div class="mission-list">
+            <div v-for="m in missions" :key="m.code" class="mission-card">
+              <div class="mission-info">
+                <div class="mission-title">{{ m.title }}</div>
+                <div class="mission-desc">{{ m.desc }}</div>
+                <div class="mission-progress">
+                  진행도: <strong>{{ Math.min(Number(m.progress), Number(m.target)).toLocaleString() }}</strong>
+                  / {{ Number(m.target).toLocaleString() }}
+                </div>
+              </div>
+
+              <div class="mission-right">
+                <div class="mission-reward">+{{ Number(m.reward).toLocaleString() }} CHIPS</div>
+                <button
+                  class="btn-claim-mission"
+                  :disabled="m.claimed || Number(m.progress) < Number(m.target) || claimingMissionCode === m.code"
+                  @click="handleClaimMission(m)"
+                >
+                  {{
+                    m.claimed
+                      ? '수령 완료'
+                      : claimingMissionCode === m.code
+                        ? '지급 중...'
+                        : Number(m.progress) >= Number(m.target)
+                          ? '보상 받기'
+                          : '진행 중'
+                  }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template> 
     </CasinoTablet>
 
     <div v-if="statusToast" class="status-toast">{{ statusToast }}</div>
@@ -600,5 +814,97 @@ async function handleOpenZone(zoneId, zonePosition) {
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+}
+.missions-panel {
+  max-width: 680px;
+  margin: 12px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.missions-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.missions-header h3 {
+  margin: 0 0 4px;
+  color: #f5d77f;
+  font-size: 20px;
+}
+.missions-sub {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 13px;
+}
+.btn-refresh-mission {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  background: rgba(212, 175, 55, 0.1);
+  color: #fde047;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mission-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mission-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+}
+.mission-title {
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 800;
+}
+.mission-desc {
+  color: #94a3b8;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.mission-progress {
+  color: #cbd5e1;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.mission-progress strong {
+  color: #fde047;
+}
+.mission-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 120px;
+}
+.mission-reward {
+  color: #86efac;
+  font-size: 13px;
+  font-weight: 800;
+}
+.btn-claim-mission {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #d4af37, #fde047);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.btn-claim-mission:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 </style>

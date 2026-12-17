@@ -51,12 +51,12 @@
   />
   <PokerGuideDialog v-if="showPokerGuide" @close="closePokerGuide" />
   <ChatOverlay
-  v-if="chatSocket"
-  :socket="chatSocket"
-  :nickname="currentNickname"
-  :room-id="currentRoomId"
-  @typing-change="handleTypingChange"
-/>
+    v-if="chatSocket"
+    :socket="chatSocket"
+    :nickname="currentNickname"
+    :room-id="currentRoomId"
+    @typing-change="handleTypingChange"
+  />
 </template>
 
 <script setup>
@@ -85,7 +85,7 @@ import ChatOverlay from './ChatOverlay.vue';
 import { createChatBubble } from '../three/common/chatBubble.js';
 
 const props = defineProps({ restoreView: Object, hidePlayerHud: Boolean });
-const emit = defineEmits(['open-game', 'hud-updated']);
+const emit = defineEmits(['open-game', 'hud-updated', 'photowall-open', 'photowall-close']);
 
 const {
   isLoggedIn,
@@ -144,6 +144,13 @@ const isOverlayOpen = computed(
     isLoginModalOpen.value ||
     isTransitioning.value,
 );
+
+// 자유 시점 상태 (Alt 키 홀드 시 캐릭터 회전 고정 + 카메라 궤도 회전)
+const isFreeLookActive = ref(false);
+let freeLookYaw = 0;
+let freeLookPitch = 0.12;
+let lockedAvatarYaw = 0;
+const freeLookTarget = new THREE.Vector3();
 
 let scene, camera, renderer, controls, animationId;
 let postFx = null;
@@ -211,11 +218,11 @@ const THIRD_PERSON_HEIGHT_OFFSET = 0.65;
 let velocityY = 0;
 let isGrounded = true;
 
-const WALK_SPEED = 3.4;   // 기본 걷기 속도 (기존 7.2에서 하향)
+const WALK_SPEED = 3.4;
 const SWIM_SPEED = 2.4;
-const RUN_SPEED = 6.5;    // Shift 달리기 속도
-const SEAT_AVATAR_EYE_OFFSET = 1.48; // sitPos[1] 기준 착석 아바타 발 높이 보정값
-const STAIR_SPEED = 2.6; // 계단 오를 때 발 디딤과 속도를 맞추기 위한 속도
+const RUN_SPEED = 6.5;
+const SEAT_AVATAR_EYE_OFFSET = 1.48;
+const STAIR_SPEED = 2.6;
 let lastGroundY = 0;
 let climbHoldTimer = 0;
 
@@ -277,6 +284,7 @@ const exitThirdPerson = () => {
 
 const openLoginModal = () => {
   loginError.value = '';
+  isFreeLookActive.value = false;
   exitThirdPerson();
   isLoginModalOpen.value = true;
   resetMoveState();
@@ -293,8 +301,9 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   const nextRoom = ROOMS[roomId] || ROOMS[DEFAULT_ROOM_ID];
   if (!nextRoom || !scene || !camera) return;
   stopNpcVoice();
+  isFreeLookActive.value = false;
   const mySeq = ++roomLoadSeq;
-  const keepThirdPerson = isThirdPerson; // 방 이동 전 3인칭 상태 기억
+  const keepThirdPerson = isThirdPerson;
   resetMoveState();
   nearbyZone.value = null;
   stairFadeOpacity.value = 0;
@@ -373,7 +382,6 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   feetPosVec.set(playerEyePos.x, Math.max(0, playerEyePos.y - EYE_HEIGHT), playerEyePos.z);
   playerAvatar?.syncTransform(feetPosVec, getCameraYaw());
 
-  // 3인칭 상태를 새 방에서도 유지
   if (keepThirdPerson) {
     isThirdPerson = true;
     isThirdPersonView.value = true;
@@ -386,7 +394,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   isGrounded = true;
   loadingProgress.value = 100;
 
-    if (useFade) {
+  if (useFade) {
     await wait(120);
     if (mySeq !== roomLoadSeq) return;
 
@@ -399,7 +407,6 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
   }
 
   playRoomWelcome();
-
 };
 
 const resumeWalk = () => {
@@ -423,6 +430,7 @@ const resumeWalk = () => {
 };
 
 const pauseWalk = () => {
+  isFreeLookActive.value = false;
   exitThirdPerson();
   isGameModalOpen.value = true;
   resetMoveState();
@@ -471,10 +479,14 @@ async function prepareTableRoom(roomId) {
 function seatTableView(position, lookAt) {
   pauseWalk();
   rouletteView = {
-    position: camera.position.clone(), rotation: camera.quaternion.clone(),
+    position: camera.position.clone(),
+    rotation: camera.quaternion.clone(),
     previousSeat: seatedZone.value,
     roomId: currentRoom.id,
-    yaw: 0, pitch: 0, base: new THREE.Quaternion(), drag: null,
+    yaw: 0,
+    pitch: 0,
+    base: new THREE.Quaternion(),
+    drag: null,
   };
   seatedZone.value = null;
   camera.position.fromArray(position);
@@ -519,13 +531,23 @@ function rouletteRound(action, ...args) {
 
 function adjustRouletteLook(dx, dy) {
   if (!rouletteView) return;
-  rouletteView.yaw = THREE.MathUtils.clamp(rouletteView.yaw + dx, -Math.PI * .92, Math.PI * .92);
-  rouletteView.pitch = THREE.MathUtils.clamp(rouletteView.pitch + dy, -.48, .48);
+  rouletteView.yaw = THREE.MathUtils.clamp(rouletteView.yaw + dx, -Math.PI * 0.92, Math.PI * 0.92);
+  rouletteView.pitch = THREE.MathUtils.clamp(rouletteView.pitch + dy, -0.48, 0.48);
 }
 
 defineExpose({
-  resumeWalk, pauseWalk, refreshHud, goToRoom, captureView, prepareForGameExit,
-  seatRoulette, trackRouletteLook, rouletteRound, seatSlot, slotRound, slotLeverScreen,
+  resumeWalk,
+  pauseWalk,
+  refreshHud,
+  goToRoom,
+  captureView,
+  prepareForGameExit,
+  seatRoulette,
+  trackRouletteLook,
+  rouletteRound,
+  seatSlot,
+  slotRound,
+  slotLeverScreen,
 });
 
 const SEAT_THIRD_PERSON_DIST = 4.2;
@@ -537,12 +559,11 @@ const sitOnSeat = (zone) => {
   seatTargetPos.set(...zone.sitPos);
   seatedZone.value = zone;
 
-  // 좌석 lookAt 방향 기준으로 앉는 방향 계산
   if (Array.isArray(zone.lookAt)) {
     const dx = zone.lookAt[0] - zone.sitPos[0];
     const dz = zone.lookAt[2] - zone.sitPos[2];
     if (Math.hypot(dx, dz) > 0.001) {
-      seatYaw.value = Math.atan2(-dx, -dz); // + Math.PI 제거
+      seatYaw.value = Math.atan2(-dx, -dz);
     } else {
       seatYaw.value = getCameraYaw();
     }
@@ -563,8 +584,8 @@ const sitOnSeat = (zone) => {
 const standUpFromSeat = () => {
   if (!seatedZone.value || !camera) return;
   playerEyePos.copy(savedStandPos);
-  velocityY = 0; // 기존 -2 -> 0
-  isGrounded = true; // 기존 false -> true
+  velocityY = 0;
+  isGrounded = true;
   seatedZone.value = null;
   if (!isThirdPerson) {
     camera.position.copy(savedStandPos);
@@ -573,6 +594,7 @@ const standUpFromSeat = () => {
 
 const triggerOpenGame = (zone) => {
   if (!zone) return;
+  isFreeLookActive.value = false;
   exitThirdPerson();
   isGameModalOpen.value = true;
   resetMoveState();
@@ -621,10 +643,9 @@ const handleInteract = (zone) => {
   } else if (zone.type === 'photo-zone') {
     showHudNotice('📸 CASH-NO VIP 스카이 야경 포토존에서 기념 촬영을 완료했습니다!');
   } else if (zone.type === 'doorman') {
-        const line = '캐시노에 오신 것을 환영합니다. 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요.';
+    const line = '캐시노에 오신 것을 환영합니다. 1층 메인 홀과 2층 VIP 라운지를 즐겨보세요.';
     showHudNotice('🎩 도어맨: ' + line);
-
-  playNpcVoice('entrance-room');
+    playNpcVoice('entrance-room');
   } else if (zone.type === 'reception') {
     showHudNotice(
       '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."',
@@ -657,9 +678,29 @@ const isTypingInInput = () => {
   return tag === 'INPUT' || tag === 'TEXTAREA';
 };
 
+const onFreeLookMouseMove = (e) => {
+  if (!isFreeLookActive.value) return;
+  freeLookYaw -= e.movementX * 0.005;
+  freeLookPitch = THREE.MathUtils.clamp(freeLookPitch + e.movementY * 0.004, -0.35, 0.75);
+};
+
 const onKeyDown = (e) => {
   if (isTypingInInput()) return;
   if (isOverlayOpen.value) return;
+
+  if ((e.code === 'AltLeft' || e.code === 'AltRight') && !e.repeat) {
+    e.preventDefault();
+    lockedAvatarYaw = playerAvatar?.group?.rotation.y ?? getCameraYaw();
+    freeLookYaw = lockedAvatarYaw + Math.PI;
+    freeLookPitch = 0.12;
+    isFreeLookActive.value = true;
+    if (!isThirdPerson) {
+      isThirdPerson = true;
+      isThirdPersonView.value = true;
+      playerAvatar?.setMode('third');
+    }
+    return;
+  }
 
   if (e.code === 'KeyV' && !e.repeat) {
     if (isThirdPerson) {
@@ -689,7 +730,6 @@ const onKeyDown = (e) => {
     isGrounded = false;
   }
 
-  // onKeyDown 내부 (seatedZone 체크 아래)
   if (e.code === 'KeyF' && !e.repeat && controls?.isLocked) {
     triggerLocalAction('punch', 1.15);
   }
@@ -712,7 +752,9 @@ const handleTypingChange = (typing) => {
 };
 
 const onKeyUp = (e) => {
-  
+  if (e.code === 'AltLeft' || e.code === 'AltRight') {
+    isFreeLookActive.value = false;
+  }
   if (e.code === 'KeyW') moveState.forward = false;
   if (e.code === 'KeyS') moveState.backward = false;
   if (e.code === 'KeyA') moveState.left = false;
@@ -730,11 +772,6 @@ const handleResize = () => {
   postFx?.resize(width, height);
 };
 
-const handleWindowBlur = () => {
-  exitThirdPerson();
-  resetMoveState();
-};
-
 const emitLobbyJoin = () => {
   if (!lobbySocket?.connected) return;
   lobbySocket.emit('lobby:join', {
@@ -746,7 +783,6 @@ const emitLobbyJoin = () => {
   });
 };
 
-// refreshHud() 완료 또는 모달 로그인 성공 시 닉네임 즉시 재동기화
 watch(
   () => [hudProfile.value?.userId ?? hudProfile.value?.id, hudProfile.value?.nickname],
   ([, nickname]) => {
@@ -755,7 +791,6 @@ watch(
 );
 
 onMounted(() => {
-
   refreshHud();
   window.addEventListener('casino:hud-sync', onExternalHudSync);
   window.addEventListener('casino:switch-room', onSwitchRoomEvent);
@@ -818,16 +853,15 @@ onMounted(() => {
   });
   lobbySocket.on('lobby:playerLeft', ({ socketId }) => remotePlayers?.removePlayer(socketId));
   lobbySocket.on('chat:message', (data) => {
-  if (!data?.message) return;
-  if (data.scope === 'room' && data.roomId !== currentRoom?.id) return;
+    if (!data?.message) return;
+    if (data.scope === 'room' && data.roomId !== currentRoom?.id) return;
 
-  if (data.socketId === lobbySocket?.id) {
-    showLocalChatBubble(data.message);
-  } else if (data.socketId) {
-    remotePlayers?.showChatBubble?.(data.socketId, data.message);
-  }
-});
-
+    if (data.socketId === lobbySocket?.id) {
+      showLocalChatBubble(data.message);
+    } else if (data.socketId) {
+      remotePlayers?.showChatBubble?.(data.socketId, data.message);
+    }
+  });
 
   renderer.domElement.addEventListener('click', () => {
     if (!isOverlayOpen.value) controls.lock();
@@ -857,7 +891,11 @@ onMounted(() => {
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', exitThirdPerson);
+  window.addEventListener('mousemove', onFreeLookMouseMove);
+  window.addEventListener('blur', () => {
+  isFreeLookActive.value = false;
+  exitThirdPerson();
+  });
   window.addEventListener('resize', handleResize);
 
   const animate = () => {
@@ -869,9 +907,12 @@ onMounted(() => {
     const isSeatedNow = Boolean(seatedZone.value);
     const wz = currentRoom?.waterZone;
     const isSwimming = Boolean(
-      wz && !isSeatedNow &&
-      playerEyePos.x >= wz.minX && playerEyePos.x <= wz.maxX &&
-      playerEyePos.z >= wz.minZ && playerEyePos.z <= wz.maxZ
+      wz &&
+        !isSeatedNow &&
+        playerEyePos.x >= wz.minX &&
+        playerEyePos.x <= wz.maxX &&
+        playerEyePos.z >= wz.minZ &&
+        playerEyePos.z <= wz.maxZ,
     );
 
     if (isSeatedNow) {
@@ -881,36 +922,39 @@ onMounted(() => {
       }
     } else if (!isOverlayOpen.value && currentRoom) {
       if (controls.isLocked) {
-        const moveZ = Number(moveState.forward) - Number(moveState.backward);
-        const moveX = Number(moveState.right) - Number(moveState.left);
-        isMoving = moveZ !== 0 || moveX !== 0;
-        isRunning = isMoving && moveState.sprint && isGrounded;
-        const isOnClimbNow = climbHoldTimer > 0 && isMoving;
-        const moveSpeed = isSwimming
-          ? (isRunning ? SWIM_SPEED * 1.35 : SWIM_SPEED)
-          : isOnClimbNow
-            ? (isRunning ? STAIR_SPEED * 1.35 : STAIR_SPEED)
-            : (isRunning ? RUN_SPEED : WALK_SPEED);
+      const moveZ = Number(moveState.forward) - Number(moveState.backward);
+      const moveX = Number(moveState.right) - Number(moveState.left);
+      isMoving = moveZ !== 0 || moveX !== 0;
+      isRunning = isMoving && moveState.sprint && isGrounded;
+      const isOnClimbNow = climbHoldTimer > 0 && isMoving;
+      const moveSpeed = isSwimming
+        ? isRunning
+          ? SWIM_SPEED * 1.35
+          : SWIM_SPEED
+        : isOnClimbNow
+          ? isRunning
+            ? STAIR_SPEED * 1.35
+            : STAIR_SPEED
+          : isRunning
+            ? RUN_SPEED
+            : WALK_SPEED;
 
-        if (!isThirdPerson) {
-          controls.moveForward(moveZ * moveSpeed * delta);
-          controls.moveRight(moveX * moveSpeed * delta);
-          playerEyePos.x = camera.position.x;
-          playerEyePos.z = camera.position.z;
-        } else if (isMoving) {
-          camera.getWorldDirection(camDir);
-          camDir.y = 0;
-          if (camDir.lengthSq() > 0.0001) {
-            camDir.normalize();
-            const rightX = -camDir.z;
-            const rightZ = camDir.x;
-            playerEyePos.x += (camDir.x * moveZ + rightX * moveX) * moveSpeed * delta;
-            playerEyePos.z += (camDir.z * moveZ + rightZ * moveX) * moveSpeed * delta;
-          }
-        }
+      if (!isThirdPerson && !isFreeLookActive.value) {
+        controls.moveForward(moveZ * moveSpeed * delta);
+        controls.moveRight(moveX * moveSpeed * delta);
+        playerEyePos.x = camera.position.x;
+        playerEyePos.z = camera.position.z;
+      } else if (isMoving) {
+        const basisYaw = isFreeLookActive.value ? lockedAvatarYaw : getCameraYaw();
+        const fwdX = -Math.sin(basisYaw);
+        const fwdZ = -Math.cos(basisYaw);
+        const rightX = Math.cos(basisYaw);
+        const rightZ = -Math.sin(basisYaw);
+        playerEyePos.x += (fwdX * moveZ + rightX * moveX) * moveSpeed * delta;
+        playerEyePos.z += (fwdZ * moveZ + rightZ * moveX) * moveSpeed * delta;
       }
+    }
 
-      // 2. 가구·기둥·NPC 충돌 해소 및 방 외벽 제한
       resolvePlayerCollision(playerEyePos, roomColliders);
 
       const wallMargin = 0.6;
@@ -919,7 +963,6 @@ onMounted(() => {
       playerEyePos.x = THREE.MathUtils.clamp(playerEyePos.x, -halfW, halfW);
       playerEyePos.z = THREE.MathUtils.clamp(playerEyePos.z, -halfD, halfD);
 
-      // 3. 중력 적용 + walkableMeshes(바닥/계단) 레이캐스트
       const prevFeetY = playerEyePos.y - EYE_HEIGHT;
       velocityY -= GRAVITY * delta;
       playerEyePos.y += velocityY * delta;
@@ -928,7 +971,7 @@ onMounted(() => {
       if (walkableMeshes.length > 0) {
         raycaster.set(playerEyePos, downDir);
         const hits = raycaster.intersectObjects(walkableMeshes, true);
-        const maxStepUp = 0.65; // 한 번에 올라갈 수 있는 계단 최대 높이
+        const maxStepUp = 0.65;
         const validHit = hits.find((h) => h.point.y <= prevFeetY + maxStepUp);
         if (validHit) {
           groundY = validHit.point.y;
@@ -938,12 +981,10 @@ onMounted(() => {
       const targetEyeY = groundY + EYE_HEIGHT;
 
       if (playerEyePos.y <= targetEyeY && velocityY <= 0) {
-        // 바닥 착지 또는 계단 오르기
         playerEyePos.y = targetEyeY;
         velocityY = 0;
         isGrounded = true;
       } else if (isGrounded && velocityY <= 0 && playerEyePos.y - targetEyeY <= 0.45) {
-        // 계단 내려올 때 공중에 뜨지 않고 자연스럽게 밀착
         playerEyePos.y = targetEyeY;
         velocityY = 0;
         isGrounded = true;
@@ -961,20 +1002,21 @@ onMounted(() => {
       lastGroundY = groundY;
       isClimbingStairs = isMoving && isGrounded && climbHoldTimer > 0;
 
-      // 4. 1인칭 시점일 때 보정된 위치(X, Y, Z)를 카메라에 반영
-      if (!isThirdPerson) {
+      if (!isThirdPerson && !isFreeLookActive.value) {
         camera.position.copy(playerEyePos);
       }
     }
 
-    // 5. 아바타 위치·모션 동기화 (중복 블록 제거 후 1회만 실행)
-    const yaw = isSeatedNow ? seatYaw.value : getCameraYaw();
+    const yaw = isSeatedNow
+      ? seatYaw.value
+      : isFreeLookActive.value
+        ? lockedAvatarYaw
+        : getCameraYaw();
     const sitEyeY = seatedZone.value?.sitPos?.[1] ?? 1.15;
-    // 소파(1.15), 흔들의자(1.2), 바 스툴(1.35) 높이에 맞춰 자동으로 착석 높이 계산
     const feetYPos = isSeatedNow
       ? sitEyeY - SEAT_AVATAR_EYE_OFFSET
       : isSwimming
-        ? (wz.waterY - 1.15) // 물속에 몸통이 잠기도록 보정
+        ? wz.waterY - 1.15
         : Math.max(0, playerEyePos.y - EYE_HEIGHT);
 
     feetPosVec.set(playerEyePos.x, feetYPos, playerEyePos.z);
@@ -990,7 +1032,28 @@ onMounted(() => {
       climbTimeScale: isRunning ? 1.35 : 1.0,
     });
 
-    if (isThirdPerson && currentRoom) {
+    if (isFreeLookActive.value && currentRoom) {
+      const clampHalfW = currentRoom.size.width / 2 - 0.5;
+      const clampHalfD = currentRoom.size.depth / 2 - 0.5;
+      freeLookTarget.set(feetPosVec.x, feetPosVec.y + 1.55, feetPosVec.z);
+
+      const radius = 1.85;
+      const horizDist = Math.cos(freeLookPitch) * radius;
+      const targetX = THREE.MathUtils.clamp(
+        feetPosVec.x + Math.sin(freeLookYaw) * horizDist,
+        -clampHalfW,
+        clampHalfW,
+      );
+      const targetY = Math.max(0.5, freeLookTarget.y + Math.sin(freeLookPitch) * radius);
+      const targetZ = THREE.MathUtils.clamp(
+        feetPosVec.z + Math.cos(freeLookYaw) * horizDist,
+        -clampHalfD,
+        clampHalfD,
+      );
+
+      camera.position.set(targetX, targetY, targetZ);
+      camera.lookAt(freeLookTarget);
+    } else if (isThirdPerson && currentRoom) {
       camera.getWorldDirection(camDir);
       const dist = isSeatedNow ? SEAT_THIRD_PERSON_DIST : THIRD_PERSON_DIST;
       const heightOff = isSeatedNow
@@ -1018,8 +1081,8 @@ onMounted(() => {
     if (rouletteView) {
       const head = (rouletteView.roomId === 'slot-room' ? slotHead : rouletteHead).update(delta);
       rouletteRotation.set(
-        rouletteView.pitch + THREE.MathUtils.clamp(head.pitch, -.22, .22),
-        rouletteView.yaw + THREE.MathUtils.clamp(head.yaw, -.75, .75),
+        rouletteView.pitch + THREE.MathUtils.clamp(head.pitch, -0.22, 0.22),
+        rouletteView.yaw + THREE.MathUtils.clamp(head.yaw, -0.75, 0.75),
         0,
       );
       camera.quaternion.copy(rouletteView.base).multiply(rouletteOffset.setFromEuler(rouletteRotation));
@@ -1130,7 +1193,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  stopNpcVoice(); 
+  stopNpcVoice();
   sceneDisposed = true;
   isTransitioning.value = false;
   roomLoadSeq++;
@@ -1142,6 +1205,7 @@ onUnmounted(() => {
   window.removeEventListener('casino:switch-room', onSwitchRoomEvent);
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
+  window.removeEventListener('mousemove', onFreeLookMouseMove);
   window.removeEventListener('blur', exitThirdPerson);
   window.removeEventListener('resize', handleResize);
   if (currentRoomGroup) {

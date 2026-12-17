@@ -22,10 +22,10 @@ const clamp=T.MathUtils.clamp;
 const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 
 export class BaccaratGame {
-  constructor(host,{onStatus,onProgress,onBet,onCommandState,onSelectChip,onHeadState}) {
-    Object.assign(this,{host,onStatus,onProgress,onBet,onCommandState,onSelectChip,onHeadState});
+  constructor(host,{onStatus,onProgress,onBet,onConfirm,onCommandState,onSelectChip,onHeadState}) {
+    Object.assign(this,{host,onStatus,onProgress,onBet,onConfirm,onCommandState,onSelectChip,onHeadState});
     this.dead=false; this.cards=[]; this.gesture=new IndexCommands();this.commandStage='CHIP';this.chipIndex=1;this.zoneIndex=0;this.visualPointer=new T.Vector3(-.16,0,.10);this.locked=true;this.carrying=false;this.unit=500; this.pointer={x:-.16,z:.1};
-    this.headLook=new HeadLook();this.inputBlocked=false;
+    this.headLook=new HeadLook({sampleWindow:3,yawOn:.065,yawOff:.045,pitchOn:.055,pitchOff:.038,responseScale:.76});this.inputBlocked=false;
     this.abortController=new AbortController(); this.scene=new T.Scene();
     this.scene.background=new T.Color(0x0b0b10); this.scene.fog=new T.Fog(0x0b0b10,8,18);
     this.camera=new T.PerspectiveCamera(48,1,0.03,24);
@@ -209,6 +209,10 @@ export class BaccaratGame {
   }
   runCommand(command){
     if(this.locked||this.inputBlocked)return false;
+    if(command==='confirm'){
+      if(!this.carrying&&this.betState?.amount>0)this.onConfirm?.();
+      return true;
+    }
     if(command==='left'||command==='right'){
       const delta=command==='left'?-1:1;
       if(this.commandStage==='CHIP'){this.chipIndex=clamp(this.chipIndex+delta,0,this.sources.length-1);this.onSelectChip?.(CHIP_DENOMS[this.chipIndex].value);}

@@ -1,7 +1,8 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 export class HeadLook {
-  constructor() {
+  constructor({ sampleWindow = 1, yawOn = .038, yawOff = .021, pitchOn = .032, pitchOff = .018, responseScale = 1 } = {}) {
+    Object.assign(this, { sampleWindow, yawOn, yawOff, pitchOn, pitchOff, responseScale });
     this.reset();
     this.gain = 2.6;
     this.reverse = false;
@@ -86,11 +87,20 @@ export class HeadLook {
       }
       return true;
     }
-    const x = raw.x - this.neutral.x;
-    const y = raw.y - this.neutral.y;
+    let filtered = raw;
+    if (this.sampleWindow > 1) {
+      this.history.push(raw);
+      if (this.history.length > this.sampleWindow) this.history.shift();
+      filtered = {
+        x: median(this.history.map(sample => sample.x)),
+        y: median(this.history.map(sample => sample.y)),
+      };
+    }
+    const x = filtered.x - this.neutral.x;
+    const y = filtered.y - this.neutral.y;
     for (const [axis, value, on, off, gain, limit] of [
-      ['yaw', x, 0.038, 0.021, this.gain, 1.35],
-      ['pitch', y, 0.032, 0.018, this.gain * 0.6, 0.32],
+      ['yaw', x, this.yawOn, this.yawOff, this.gain, 1.35],
+      ['pitch', y, this.pitchOn, this.pitchOff, this.gain * 0.6, 0.32],
     ]) {
       if (!this.active[axis] && Math.abs(value) >= on) this.active[axis] = true;
       if (this.active[axis] && Math.abs(value) <= off) this.active[axis] = false;
@@ -106,7 +116,7 @@ export class HeadLook {
     for (const axis of ['yaw', 'pitch']) {
       const desired = this.enabled && this.calibrated ? this.target[axis] : 0;
       const error = desired - this.value[axis];
-      const response = 6 + Math.min(15, Math.abs(error) * 34);
+      const response = (6 + Math.min(15, Math.abs(error) * 34)) * this.responseScale;
       this.value[axis] += error * (1 - Math.exp(-dt * response));
       if (Math.abs(this.value[axis]) < 0.00005) this.value[axis] = 0;
     }

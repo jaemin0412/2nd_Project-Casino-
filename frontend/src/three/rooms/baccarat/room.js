@@ -1,3 +1,5 @@
+import { createApp } from 'vue';
+import BaccaratRoomTutorial from '../../../components/games/baccarat/BaccaratRoomTutorial.vue';
 import { createBaccaratIdle } from './idle.js';
 import { baccaratModels } from './models.js';
 import { baccaratMovement } from './movement.js';
@@ -39,5 +41,11 @@ export const baccaratRoom = {
       lines: ['중앙 테이블에서 참가를 선택하세요.', 'PLAYER와 BANKER 중 9에 가까운 쪽이 이깁니다. 같으면 TIE입니다.', '금액과 구역을 확인한 뒤 베팅 완료를 눌러 제출하세요.', '왼쪽 관전 살롱에서 공개 패를 볼 수 있습니다.'],
     });
   },
-  createRuntime: withRoomGuide(createBaccaratIdle),
+  createRuntime: withRoomGuide(createBaccaratIdle, {
+    mountTutorial(host, switchTarget) {
+      const app = createApp(BaccaratRoomTutorial, { switchTarget });
+      app.mount(host);
+      return () => app.unmount();
+    },
+  }),
 };

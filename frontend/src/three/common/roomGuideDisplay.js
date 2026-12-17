@@ -61,7 +61,7 @@ export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact 
   group.add(sign);
 }
 
-export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } = {}) {
+export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, mountTutorial } = {}) {
   return (options) => {
     const { group, camera } = options;
     const runtime = createRuntime(options);
@@ -146,7 +146,47 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } =
         dialog.append(row);
       }
     }
-    dialog.append(close);
+    let disposeTutorial;
+    if (mountTutorial) {
+      dialog.classList.add('baccarat-guide-frame');
+      const body = document.createElement('div');
+      body.className = 'baccarat-guide-body';
+      const content = document.createElement('div');
+      content.append(...dialog.childNodes);
+      const tutorial = document.createElement('div');
+      const actions = document.createElement('div');
+      actions.className = 'room-guide-actions';
+      const switchTarget = document.createElement('div');
+      switchTarget.className = 'baccarat-guide-switch';
+      const start = document.createElement('button');
+      start.type = 'button';
+      start.className = 'guide-close guide-primary';
+      start.textContent = '튜토리얼 시작';
+
+      function endTutorial() {
+        disposeTutorial?.();
+        disposeTutorial = undefined;
+        content.hidden = false;
+        start.textContent = '튜토리얼 시작';
+        start.classList.add('guide-primary');
+      }
+      start.addEventListener('click', () => {
+        if (disposeTutorial) {
+          endTutorial();
+          return;
+        }
+        disposeTutorial = mountTutorial(tutorial, switchTarget);
+        content.hidden = true;
+        start.textContent = '게임 설명으로 돌아가기';
+        start.classList.remove('guide-primary');
+        body.scrollTop = 0;
+        tutorial.querySelector('button')?.focus();
+      });
+      dialog.addEventListener('close', endTutorial);
+      actions.append(switchTarget, start, close);
+      body.append(content, tutorial);
+      dialog.append(body, actions);
+    } else dialog.append(close);
     document.body.append(prompt, dialog);
 
     function inRange() {
@@ -186,6 +226,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } =
         dead = true;
         window.removeEventListener('keydown', talk, true);
         prompt.remove();
+        disposeTutorial?.();
         dialog.remove();
         runtime?.dispose();
       },

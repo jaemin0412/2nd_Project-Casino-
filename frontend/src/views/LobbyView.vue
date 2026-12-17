@@ -435,7 +435,7 @@ async function handleOpenZone(zoneId, zonePosition) {
       </button>
     </div>
 
-    <BaccaratGameView v-if="activeGame === 'BACCARAT'" :playing="playing" :room-id="activeRoom?.roomId" :betting="baccaratBet" @table-state="handleBaccaratState" @place-chip="onChipPlaced" @select-chip="baccaratHud?.setChip($event)" @ready="onBaccaratReady" @error="onBaccaratError" @exit="handleStandUp" />
+    <BaccaratGameView v-if="activeGame === 'BACCARAT'" :playing="playing" :room-id="activeRoom?.roomId" :betting="baccaratBet" @table-state="handleBaccaratState" @place-chip="onChipPlaced" @select-chip="baccaratHud?.setChip($event)" @confirm-bet="baccaratHud?.confirmWithGesture()" @ready="onBaccaratReady" @error="onBaccaratError" @exit="handleStandUp" />
     <BaccaratGameHud :table-state="baccaratTable" ref="baccaratHud" v-if="activeGame === 'BACCARAT'" @change="baccaratBet = $event" :room="activeRoom" :playing="playing" :last-result="lastResult" :recent-rounds="recentRounds" @play="handlePlay" @stand-up="handleStandUp" />
 
     <GameStageOverlay

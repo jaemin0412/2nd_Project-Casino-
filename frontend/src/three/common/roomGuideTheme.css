@@ -55,6 +55,22 @@
 }
 .room-guide-dialog .guide-close { display: block; margin: 18px 0 0 auto; }
 .room-guide-dialog .guide-close:hover, .poker-guide button:hover { background: #2b4638; }
+/* Guides that offer an optional practice mode share a single footer row. */
+.room-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #ad92553b;
+}
+.room-guide-dialog .room-guide-actions .guide-close {
+  margin: 0;
+  min-height: 40px;
+}
+.room-guide-dialog .room-guide-actions .guide-primary { background: #dfc187; color: #1d2c22; font-weight: 700; }
+.room-guide-dialog .room-guide-actions .guide-primary:hover { background: #f0d49d; }
 @media (max-width: 460px) {
   .room-guide-dialog .guide-entry, .poker-guide .guide-entry { grid-template-columns: 1fr; gap: 0; }
 }

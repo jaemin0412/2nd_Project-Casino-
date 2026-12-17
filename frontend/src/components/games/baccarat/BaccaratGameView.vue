@@ -33,11 +33,11 @@
         <strong>{{tableError || (cameraState==='on' && !playing ? commandHint : status)}}</strong>
         <div v-if="cameraState==='on' && !playing" class="command-step"><b>{{commandState.stage==='CHIP'?'① 칩 선택':'② 베팅 구역 선택'}}</b><span>{{commandState.chip.toLocaleString()}} 칩 {{commandState.stage==='ZONE'?'→ '+commandState.zone:''}}</span><em>{{commandState.pose==='fist'?'주먹':commandState.pose==='index'?'검지 이동':'검지를 보여주세요'}}</em></div>
         <span>검지로 좌우 이동 → 손바닥 → 주먹으로 집기 → 검지로 구역 이동 → 손바닥 → 주먹으로 놓기</span>
-        <small>검지 아래: 칩 선택으로 돌아가기 · 칩을 놓은 주먹 1.5초 유지: 연속 놓기 · 베팅 완료로 제출</small>
+        <small>검지 아래: 칩 선택으로 돌아가기 · 칩을 놓은 주먹 1.5초 유지: 연속 놓기 · V 손짓 또는 베팅 완료 버튼으로 제출</small>
 
       </section>
     </template>
-    <BaccaratHelp v-if="showHelp" @close="showHelp=false"/>
+    <BaccaratHelp v-if="showHelp" ref="helpDialog" :camera-state="cameraState" :camera-error="cameraError" @tutorial-camera="setTutorialCamera" @close="showHelp=false"/>
 
 
   </main>
@@ -54,12 +54,13 @@ import BaccaratHelp from './BaccaratHelp.vue';
 import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import { HandCamera } from '../../../three/games/baccarat/handCamera.js';
 const props=defineProps({ playing: Boolean, betting: Object, roomId: Number });
-const emit=defineEmits(['ready','error','exit','place-chip','select-chip','table-state']);
+const emit=defineEmits(['ready','error','exit','place-chip','select-chip','confirm-bet','table-state']);
 const host=ref(null),video=ref(null),loaded=ref(false),progress=ref(0),error=ref('');
 const showHelp=ref(false),showPreview=useGameCameraSetting('baccarat', 'preview', false),headEnabled = useGameCameraSetting('baccarat', 'headEnabled', true),headGain = useGameCameraSetting('baccarat', 'headGain', 2.6),headReverse = useGameCameraSetting('baccarat', 'headReverse', false),swapHand = useGameCameraSetting('baccarat', 'swapHand', false),facePresent=ref(false),handPoints=ref([]),fps=ref(0);
 const commandState=ref({stage:'CHIP',chip:500,zone:'PLAYER',pose:'none'});
 const commandHint=computed(()=>commandState.value.stage==='ZONE'?'검지로 구역 이동 · 손바닥 → 주먹으로 놓기 · 아래로 취소':'검지로 좌우 칩 이동 · 손바닥 → 주먹으로 집기');
 const headCalibrated=ref(false);
+const helpDialog=ref(null), tutorialCamera=ref(false);
 const status=ref(''),cameraState=ref('off'),cameraError=ref(''),handPresent=ref(false);
 let game,handCamera,dead=false,lastSeen=0,presenceTimer,pollTimer,table;
 const liveTable=ref(null);
@@ -78,7 +79,7 @@ async function confirmBet(payload){
 }
 onMounted(async()=>{
   try {
-    game=new BaccaratGame(host.value,{onProgress:p=>{if(!dead)progress.value=Math.round(p);},onStatus:s=>{if(!dead)status.value=s;},onBet:bet=>emit('place-chip',bet),onSelectChip:unit=>emit('select-chip',unit),onHeadState:s=>{if(!dead)headCalibrated.value=s.calibrated;},onCommandState:s=>{if(!dead)commandState.value=s;}});
+    game=new BaccaratGame(host.value,{onProgress:p=>{if(!dead)progress.value=Math.round(p);},onStatus:s=>{if(!dead)status.value=s;},onBet:bet=>emit('place-chip',bet),onConfirm:()=>emit('confirm-bet'),onSelectChip:unit=>emit('select-chip',unit),onHeadState:s=>{if(!dead)headCalibrated.value=s.calibrated;},onCommandState:s=>{if(!dead)commandState.value=s;}});
     await game.start();if(dead)return;
     loaded.value=true;game.setBetting(props.betting,props.playing);game.bet=confirmBet;
     game.leave=()=>{clearTimeout(pollTimer);tableAbort.abort();return api.post('/baccarat/rooms/'+props.roomId+'/leave',{}).catch(()=>{});};
@@ -90,22 +91,30 @@ onMounted(async()=>{
       preferGPU:()=>false,
       onState:s=>{if(dead)return;cameraState.value=s;if(s!=='on'){handPresent.value=false;facePresent.value=false;}},
       onError:message=>{if(dead)return;cameraError.value=message;game.setCameraEnabled(false);},
-      onResult:data=>{if(dead)return;if(data.points!==undefined){handPresent.value=!!data.points;handPoints.value=data.points||[];if(data.points)lastSeen=performance.now();}if(data.faceSampled)facePresent.value=!!data.face;if(data.inputFps!==undefined)fps.value=Math.round(data.inputFps||0);game.handFrame(data);},
+      onResult:data=>{if(dead)return;if(data.points!==undefined){handPresent.value=!!data.points;handPoints.value=data.points||[];if(data.points)lastSeen=performance.now();}if(data.faceSampled)facePresent.value=!!data.face;if(data.inputFps!==undefined)fps.value=Math.round(data.inputFps||0);if(showHelp.value){if(tutorialCamera.value)helpDialog.value?.handFrame(data);}else game.handFrame(data);},
     });
     game.setHeadSettings({enabled:headEnabled.value,gain:headGain.value,reverse:headReverse.value});
     void toggleCamera();
     presenceTimer=setInterval(()=>{if(performance.now()-lastSeen>300)handPresent.value=false;},150);
   } catch(e) {if(!dead){error.value=e.message;game?.dispose();emit('error',e);}}
 });
-watch(()=>[props.playing,props.betting],()=>{game?.setBetting(props.betting,props.playing);if(handCamera)handCamera.paused=props.playing;},{deep:true});
-watch(showHelp,v=>{game?.setInputBlocked(v);});
+watch(()=>[props.playing,props.betting],()=>{game?.setBetting(props.betting,props.playing);if(handCamera)handCamera.paused=props.playing&&!tutorialCamera.value;},{deep:true});
+watch(showHelp,v=>{
+  game?.setInputBlocked(v);
+  if(!v)setTutorialCamera(false);
+});
+function setTutorialCamera(enabled){
+  tutorialCamera.value=enabled;
+  if(handCamera)handCamera.paused=props.playing&&!enabled;
+  if(enabled&&['off','error'].includes(cameraState.value))void toggleCamera();
+}
 watch([headEnabled,headGain,headReverse],()=>{game?.setHeadSettings({enabled:headEnabled.value,gain:headGain.value,reverse:headReverse.value});if(handCamera)handCamera.trackHead=headEnabled.value;});
 watch(swapHand,v=>{if(handCamera)handCamera.swapHand=v;game?.cancelChip();});
 function calibrate(){if(game?.calibrateHead())cameraError.value='';else cameraError.value='얼굴을 정면으로 보여준 뒤 다시 눌러주세요.';}
 async function toggleCamera(){
   if(!handCamera||['permission','loading'].includes(cameraState.value))return;
   if(cameraState.value==='on'){handCamera.stop();game.setCameraEnabled(false);return;}
-  cameraError.value='';handCamera.trackHead=headEnabled.value;handCamera.swapHand=swapHand.value;handCamera.paused=props.playing;game.setCameraEnabled(true);await handCamera.start();if(!dead&&handCamera.faceError)cameraError.value='고개 인식 모델을 불러오지 못했습니다. 손 조작은 사용할 수 있습니다.';
+  cameraError.value='';handCamera.trackHead=headEnabled.value;handCamera.swapHand=swapHand.value;handCamera.paused=props.playing&&!tutorialCamera.value;game.setCameraEnabled(true);await handCamera.start();if(!dead&&handCamera.faceError)cameraError.value='고개 인식 모델을 불러오지 못했습니다. 손 조작은 사용할 수 있습니다.';
 }
 onBeforeUnmount(()=>{dead=true;clearTimeout(pollTimer);tableAbort.abort();clearInterval(presenceTimer);handCamera?.stop();game?.dispose();});
 </script>

@@ -4,6 +4,7 @@ import { HAND_LOSS_GRACE_MS } from './commandGesture.js';
 const ARM_MS = 50;
 const FIST_MS = 50;
 const SELECT_COOLDOWN_MS = 240;
+const CONFIRM_MS = 250;
 const HOLD_MS = 1500;
 const REPEAT_MS = 300;
 
@@ -18,6 +19,8 @@ export class IndexCommands {
     this.lastSeen = -Infinity;
     this.clearGrip();
     this.nextSelect = 0;
+    this.vSince = null;
+    this.vSent = false;
   }
 
   clearGrip() {
@@ -33,16 +36,28 @@ export class IndexCommands {
     const valid = points?.length === 21 && confidence >= 0.3
       && points.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
     if (!valid) {
+      this.vSince = null;
       this.clearGrip();
       return { present: false, lost: now - this.lastSeen > HAND_LOSS_GRACE_MS };
     }
-    if (now - this.lastSeen > 300) this.clearGrip();
+    if (now - this.lastSeen > 300) { this.clearGrip(); this.vSince = null; }
     this.lastSeen = now;
 
     const distance = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
     const extension = [5, 9, 13, 17].map((i) =>
       distance(points[i + 3], points[0]) / Math.max(0.001, distance(points[i + 1], points[0])),
     );
+    const [index, middle, ring, pinky] = extension;
+    const victory = index > 1.12 && middle > 1.12 && ring < 1.08 && pinky < 1.08;
+    if (victory) {
+      this.clearGrip();
+      this.vSince ??= now;
+      const confirm = !this.vSent && now - this.vSince >= CONFIRM_MS;
+      if (confirm) this.vSent = true;
+      return { present: true, pose: 'v', command: confirm ? 'confirm' : undefined };
+    }
+    this.vSince = null;
+    this.vSent = false;
     const palm = extension.every((v) => v > 1.07);
     const fist = !palm && extension[0] < 1.08 && extension.filter((v) => v < 1.12).length >= 3;
     let command;

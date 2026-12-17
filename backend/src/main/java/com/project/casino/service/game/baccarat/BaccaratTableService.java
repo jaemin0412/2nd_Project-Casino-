@@ -27,6 +27,7 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
     private static final class Table {
         final Long roomId;
         final BaccaratShoe shoe=new BaccaratShoe();
+        final List<Map<String,Object>> shoeResults=new ArrayList<>();
         final Map<Long,Long> seen=new HashMap<>();
         final Map<Long,Integer> seats=new HashMap<>();
         final Map<Long,Integer> preferredSeats=new HashMap<>();
@@ -118,7 +119,11 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
         switch(t.phase){
             case "WAITING":
                 if(t.seen.isEmpty())return;
-                t.round=store.start(t.roomId);t.shoe.prepareRound();t.player.clear();t.banker.clear();t.bets.clear();t.eligible.clear();t.result=null;
+                t.round=store.start(t.roomId);
+                int previousShoe=t.shoe.serial();
+                t.shoe.prepareRound();
+                if(t.shoe.serial()!=previousShoe)t.shoeResults.clear();
+                t.player.clear();t.banker.clear();t.bets.clear();t.eligible.clear();t.result=null;
                 phase(t,"SHUFFLING",now,3500);break;
             case "SHUFFLING":
                 if(now<t.deadline)return;
@@ -132,14 +137,23 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
                     t.result=t.shoe.finish(t.player,t.banker);phase(t,"REVEAL",now,4500);
                 }break;
             case "REVEAL":
-                if(now>=t.deadline){for(BetDto bet:store.settle(t.round.getRoundId(),t.result))t.bets.put(bet.getUserId(),bet);phase(t,"RESULT",now,10000);}break;
+                if(now>=t.deadline){
+                    for(BetDto bet:store.settle(t.round.getRoundId(),t.result))t.bets.put(bet.getUserId(),bet);
+                    Map<String,Object> record=new LinkedHashMap<>();
+                    record.put("roundNo",t.round.getRoundNo());
+                    record.put("winner",t.result.get("winner"));
+                    record.put("playerScore",t.result.get("playerScore"));
+                    record.put("bankerScore",t.result.get("bankerScore"));
+                    t.shoeResults.add(record);
+                    phase(t,"RESULT",now,10000);
+                }break;
             case "RESULT":if(now>=t.deadline)phase(t,"WAITING",now,0);break;
             default:throw new IllegalStateException("Unknown phase");
         }
     }
     private Map<String,Object> snapshot(Table t,Long userId,long now){
         Map<String,Object> s=new LinkedHashMap<>();s.put("serverTime",now);s.put("phase",t.phase);s.put("phaseStartedAt",t.started);s.put("deadline",t.deadline);
-        s.put("roundId",t.round==null?null:t.round.getRoundId());s.put("roundNo",t.round==null?0:t.round.getRoundNo());s.put("shoeSerial",t.shoe.serial());s.put("remainingCards",t.shoe.remaining());
+        s.put("roundId",t.round==null?null:t.round.getRoundId());s.put("roundNo",t.round==null?0:t.round.getRoundNo());s.put("shoeSerial",t.shoe.serial());s.put("remainingCards",t.shoe.remaining());s.put("shoeResults",List.copyOf(t.shoeResults));
         s.put("players",t.seen.size());s.put("eligibleCount",t.eligible.size());s.put("confirmedCount",t.bets.size());s.put("eligible",t.eligible.contains(userId));s.put("myBet",t.bets.get(userId));
         List<Map<String,Object>> participants=new ArrayList<>();
         List<Long> users=new ArrayList<>(t.seen.keySet());users.sort(Comparator.comparingInt(u->t.seats.getOrDefault(u,99)));

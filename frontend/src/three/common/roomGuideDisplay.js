@@ -1,4 +1,5 @@
 import './roomGuideTheme.css';
+import './roomGuideFrame.css';
 import * as THREE from 'three';
 import { loadRoomModels } from './modelLoader.js';
 import { playNpcVoice } from '../../utils/npcVoice.js';
@@ -61,7 +62,7 @@ export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact 
   group.add(sign);
 }
 
-export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, addGuidePages } = {}) {
+export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, addGuidePages, mountTutorial } = {}) {
   return (options) => {
     const { group, camera } = options;
     const runtime = createRuntime(options);
@@ -95,7 +96,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, ad
     prompt.hidden = true;
     prompt.style.cssText = 'position:fixed;bottom:20%;left:50%;translate:-50% 0;z-index:60;padding:.65rem 1rem;background:#201815;color:#f2d69e;border:1px solid #c9a96b;border-radius:8px;cursor:pointer';
     const dialog = document.createElement('dialog');
-    dialog.className = 'room-guide-dialog';
+    dialog.className = 'room-guide-dialog room-guide-frame';
     const title = document.createElement('h2');
     title.textContent = guide.title;
     const instructions = document.createElement('ul');
@@ -146,8 +147,56 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, ad
         dialog.append(row);
       }
     }
-    dialog.append(close);
-    const resetGuidePage = addGuidePages?.(dialog, close);
+    let resetGuidePage;
+    let disposeTutorial;
+    const body = document.createElement('div');
+    body.className = 'room-guide-body';
+    if (addGuidePages) {
+      dialog.append(close);
+      resetGuidePage = addGuidePages(dialog, close);
+    } else if (mountTutorial) {
+      const content = document.createElement('div');
+      content.append(...dialog.childNodes);
+      const tutorial = document.createElement('div');
+      const actions = document.createElement('div');
+      actions.className = 'room-guide-actions';
+      const switchTarget = document.createElement('div');
+      switchTarget.className = 'room-guide-switch';
+      const start = document.createElement('button');
+      start.type = 'button';
+      start.className = 'guide-close guide-primary';
+      start.textContent = '튜토리얼 시작';
+
+      function endTutorial() {
+        disposeTutorial?.();
+        disposeTutorial = undefined;
+        content.hidden = false;
+        start.textContent = '튜토리얼 시작';
+        start.classList.add('guide-primary');
+      }
+      start.addEventListener('click', () => {
+        if (disposeTutorial) {
+          endTutorial();
+          return;
+        }
+        disposeTutorial = mountTutorial(tutorial, switchTarget, () => dialog.close());
+        content.hidden = true;
+        start.textContent = '게임 설명으로 돌아가기';
+        start.classList.remove('guide-primary');
+        body.scrollTop = 0;
+        tutorial.querySelector('button')?.focus();
+      });
+      dialog.addEventListener('close', endTutorial);
+      actions.append(switchTarget, start, close);
+      body.append(content, tutorial);
+      dialog.append(body, actions);
+    } else {
+      body.append(...dialog.childNodes);
+      const actions = document.createElement('div');
+      actions.className = 'room-guide-actions';
+      actions.append(close);
+      dialog.append(body, actions);
+    }
     document.body.append(prompt, dialog);
 
     function inRange() {
@@ -188,6 +237,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, ad
         dead = true;
         window.removeEventListener('keydown', talk, true);
         prompt.remove();
+        disposeTutorial?.();
         dialog.remove();
         runtime?.dispose();
       },

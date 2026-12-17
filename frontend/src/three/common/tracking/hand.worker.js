@@ -24,6 +24,7 @@ self.onmessage = async ({ data }) => {
             labels = r.handedness ?? r.handednesses ?? [];
           const desired = data.swapHand ? 'Left' : 'Right';
           let index = labels.findIndex((h) => h[0]?.categoryName === desired);
+          if (index < 0 && data.acceptEitherHand && r.landmarks.length) index = 0;
           if (index >= 0) {
             lastWrist = r.landmarks[index][0];
             lastRight = data.timestamp;

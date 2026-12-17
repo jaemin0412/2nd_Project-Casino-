@@ -50,6 +50,7 @@
     @interact="handleInteract"
   />
   <PokerGuideDialog v-if="showPokerGuide" @close="closePokerGuide" />
+  <GClassTestDrive v-if="showTestDrive" @close="closeTestDrive" />
   <ChatOverlay
     v-if="chatSocket"
     :socket="chatSocket"
@@ -60,7 +61,7 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
+import { defineAsyncComponent, ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -132,6 +133,12 @@ const isGameModalOpen = ref(false);
 const currentZoneBanner = ref('MAIN LOBBY');
 const isThirdPersonView = ref(false);
 const showPokerGuide = ref(false);
+const GClassTestDrive = defineAsyncComponent(() => import('./entrance/GClassTestDrive.vue'));
+const showTestDrive = ref(false);
+function closeTestDrive() {
+  showTestDrive.value = false;
+  resumeWalk();
+}
 function closePokerGuide() {
   showPokerGuide.value = false;
   resetMoveState();
@@ -158,7 +165,9 @@ let currentRoom = null;
 let currentRoomGroup = null;
 let currentRoomRuntime = null;
 let rouletteView = null;
-const rouletteHead = new HeadLook();
+const rouletteHead = new HeadLook({
+  sampleWindow: 3, yawOn: .074, yawOff: .05, pitchOn: .065, pitchOff: .045, responseScale: .68,
+});
 const slotHead = new HeadLook();
 const rouletteRotation = new THREE.Euler(0, 0, 0, 'YXZ');
 const rouletteOffset = new THREE.Quaternion();
@@ -648,6 +657,11 @@ const handleInteract = (zone) => {
     showHudNotice(
       '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."',
     );
+  } else if (zone.type === 'test-drive') {
+    if (!showTestDrive.value) {
+      pauseWalk();
+      showTestDrive.value = true;
+    }
   } else if (zone.type === 'display-car') {
     const specs = [
       'CASH-NO EDITION HYPERCAR — V12 6.5L 자연흡기 / 780마력 🏎️',
@@ -890,7 +904,10 @@ onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('mousemove', onFreeLookMouseMove);
-  window.addEventListener('blur', exitThirdPerson);
+  window.addEventListener('blur', () => {
+  isFreeLookActive.value = false;
+  exitThirdPerson();
+  });
   window.addEventListener('resize', handleResize);
 
   const animate = () => {
@@ -916,41 +933,39 @@ onMounted(() => {
         camera.position.copy(playerEyePos);
       }
     } else if (!isOverlayOpen.value && currentRoom) {
-      if (controls.isLocked && !isFreeLookActive.value) {
-        const moveZ = Number(moveState.forward) - Number(moveState.backward);
-        const moveX = Number(moveState.right) - Number(moveState.left);
-        isMoving = moveZ !== 0 || moveX !== 0;
-        isRunning = isMoving && moveState.sprint && isGrounded;
-        const isOnClimbNow = climbHoldTimer > 0 && isMoving;
-        const moveSpeed = isSwimming
+      if (controls.isLocked) {
+      const moveZ = Number(moveState.forward) - Number(moveState.backward);
+      const moveX = Number(moveState.right) - Number(moveState.left);
+      isMoving = moveZ !== 0 || moveX !== 0;
+      isRunning = isMoving && moveState.sprint && isGrounded;
+      const isOnClimbNow = climbHoldTimer > 0 && isMoving;
+      const moveSpeed = isSwimming
+        ? isRunning
+          ? SWIM_SPEED * 1.35
+          : SWIM_SPEED
+        : isOnClimbNow
           ? isRunning
-            ? SWIM_SPEED * 1.35
-            : SWIM_SPEED
-          : isOnClimbNow
-            ? isRunning
-              ? STAIR_SPEED * 1.35
-              : STAIR_SPEED
-            : isRunning
-              ? RUN_SPEED
-              : WALK_SPEED;
+            ? STAIR_SPEED * 1.35
+            : STAIR_SPEED
+          : isRunning
+            ? RUN_SPEED
+            : WALK_SPEED;
 
-        if (!isThirdPerson) {
-          controls.moveForward(moveZ * moveSpeed * delta);
-          controls.moveRight(moveX * moveSpeed * delta);
-          playerEyePos.x = camera.position.x;
-          playerEyePos.z = camera.position.z;
-        } else if (isMoving) {
-          camera.getWorldDirection(camDir);
-          camDir.y = 0;
-          if (camDir.lengthSq() > 0.0001) {
-            camDir.normalize();
-            const rightX = -camDir.z;
-            const rightZ = camDir.x;
-            playerEyePos.x += (camDir.x * moveZ + rightX * moveX) * moveSpeed * delta;
-            playerEyePos.z += (camDir.z * moveZ + rightZ * moveX) * moveSpeed * delta;
-          }
-        }
+      if (!isThirdPerson && !isFreeLookActive.value) {
+        controls.moveForward(moveZ * moveSpeed * delta);
+        controls.moveRight(moveX * moveSpeed * delta);
+        playerEyePos.x = camera.position.x;
+        playerEyePos.z = camera.position.z;
+      } else if (isMoving) {
+        const basisYaw = isFreeLookActive.value ? lockedAvatarYaw : getCameraYaw();
+        const fwdX = -Math.sin(basisYaw);
+        const fwdZ = -Math.cos(basisYaw);
+        const rightX = Math.cos(basisYaw);
+        const rightZ = -Math.sin(basisYaw);
+        playerEyePos.x += (fwdX * moveZ + rightX * moveX) * moveSpeed * delta;
+        playerEyePos.z += (fwdZ * moveZ + rightZ * moveX) * moveSpeed * delta;
       }
+    }
 
       resolvePlayerCollision(playerEyePos, roomColliders);
 
@@ -1180,6 +1195,7 @@ onMounted(() => {
       stairFadeOpacity.value = 0;
     }
 
+    if (showTestDrive.value) return;
     if (postFx) {
       postFx.composer.render();
     } else {

@@ -1,5 +1,5 @@
 export const pokerInteractables = [
-  { id: 'poker', name: '주사위 게임 참여', pos: [0, 0, 5.25], radius: 1.9 },
+  { id: 'poker', name: '주사위 게임 참여', pos: [0, 0, 0.4], radius: 5.6 },
   { id: 'lobby-room', type: 'portal', name: '메인 로비로 나가기', pos: [0, 0, 9.2], radius: 1.8 },
   {
     id: 'poker-secret',

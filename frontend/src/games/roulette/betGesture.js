@@ -1,12 +1,11 @@
 export const ROULETTE_GESTURE = {
-  dwellMs: 350,
+  dwellMs: 750,
   chipDwellMs: 2000,
   closeDwellMs: 850,
   confirmDwellMs: 850,
   cursorGraceMs: 900,
-  chipHoverGraceMs: 250,
-  chipSampleGapMs: 450,
-  chipAimRadius: .021,
+  hoverGraceMs: 250,
+  sampleGapMs: 450,
   trackingGapMs: 240,
   fistDebounceMs: 65,
   repeatDelayMs: 2000,
@@ -57,27 +56,28 @@ export class RouletteBetGesture {
   update({ x, y, now, hit, action, fist, missingSince = null }) {
     const s = this.settings;
     const gap = this.last ? now - this.last.now : 0;
-    const sameChip = hit?.startsWith('chip:') && hit === this.hit;
-    const allowedGap = sameChip && missingSince === null ? s.chipSampleGapMs : s.trackingGapMs;
+    const sameTarget = Boolean(hit && hit === this.hit);
+    const allowedGap = sameTarget && missingSince === null ? s.sampleGapMs : s.trackingGapMs;
     if (gap > allowedGap) {
-      if (sameChip && gap <= s.cursorGraceMs) {
+      if (sameTarget && gap <= s.cursorGraceMs) {
         this.dwellSince += gap;
         this.cancelFist();
       } else this.reset();
-    } else if (sameChip && missingSince !== null) {
+    } else if (sameTarget && missingSince !== null) {
       this.dwellSince += Math.max(0, now - missingSince);
     }
     this.last = { x, y, now };
 
-    if (!hit && this.hit?.startsWith('chip:') && !this.dwelled) {
+    const durationFor = id => id.startsWith('chip:') ? s.chipDwellMs : (id === 'close' || id === 'add-bet') ? s.closeDwellMs : id === 'confirm' ? s.confirmDwellMs : s.dwellMs;
+    if (!hit && this.hit && !this.dwelled) {
       this.hoverMissSince ??= now;
-      if (now - this.hoverMissSince < s.chipHoverGraceMs) {
-        return { hit: this.hit, progress: Math.min(1, (this.hoverMissSince - this.dwellSince) / s.chipDwellMs) };
+      if (now - this.hoverMissSince < s.hoverGraceMs) {
+        return { hit: this.hit, progress: Math.max(0, Math.min(1, (this.hoverMissSince - this.dwellSince) / durationFor(this.hit))) };
       }
     }
     if (this.hoverMissSince !== null) {
-      if (sameChip && now - this.hoverMissSince < s.chipHoverGraceMs) this.dwellSince += now - this.hoverMissSince;
-      else if (sameChip) this.hit = null;
+      if (sameTarget && now - this.hoverMissSince < s.hoverGraceMs) this.dwellSince += now - this.hoverMissSince;
+      else if (sameTarget) this.hit = null;
       this.hoverMissSince = null;
     }
     if (hit !== this.hit) {
@@ -89,7 +89,7 @@ export class RouletteBetGesture {
 
     const result = {};
     if (hit) {
-      const duration = hit.startsWith('chip:') ? s.chipDwellMs : hit === 'close' ? s.closeDwellMs : hit === 'confirm' ? s.confirmDwellMs : s.dwellMs;
+      const duration = durationFor(hit);
       const progress = Math.min(1, (now - this.dwellSince) / duration);
       Object.assign(result, { hit, progress });
       if (progress === 1 && !this.dwelled) {
@@ -154,4 +154,79 @@ export function moveRouletteCursor(rect, cursor, previousTip, tip, locked, elaps
     : (tip.y - .18) * height / .64;
   // Clamp axes independently and discard outward movement on each frame.
   return { x: left + clamp(x, width), y: top + clamp(y, height) };
+}
+
+// Speed-based smoothing: limit jitter at rest and respond faster during an intentional move.
+export class RouletteTipFilter {
+  reset() {
+    this.raw = this.filtered = null;
+    this.speed = 0;
+  }
+
+  update(tip, elapsedMs) {
+    if (!this.filtered) {
+      this.raw = this.filtered = tip;
+      this.speed = 0;
+      return tip;
+    }
+    const dt = Math.min(120, Math.max(8, elapsedMs)) / 1000;
+    const alpha = cutoff => (2 * Math.PI * cutoff * dt) / (1 + 2 * Math.PI * cutoff * dt);
+    const speed = Math.hypot(tip.x - this.raw.x, tip.y - this.raw.y) / dt;
+    this.speed += (speed - this.speed) * alpha(1.5);
+    const weight = alpha(1.25 + Math.min(12, this.speed * 5));
+    this.raw = tip;
+    this.filtered = {
+      x: this.filtered.x + (tip.x - this.filtered.x) * weight,
+      y: this.filtered.y + (tip.y - this.filtered.y) * weight,
+    };
+    return this.filtered;
+  }
+}
+
+export function findRouletteControl(area, cursor, previousHit) {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const control of area.querySelectorAll('[data-dwell]')) {
+    if (control.disabled) continue;
+    const rect = control.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    const id = control.dataset.dwell;
+    const chip = id.startsWith('chip:');
+    const dx = Math.abs(cursor.x - rect.left - rect.width / 2);
+    const dy = Math.abs(cursor.y - rect.top - rect.height / 2);
+    const distance = Math.hypot(dx, dy);
+    const inside = chip
+      ? distance <= Math.min(rect.width, rect.height) / 2 + 7
+      : dx <= rect.width / 2 && dy <= rect.height / 2;
+    if (inside && distance < nearestDistance) {
+      nearest = id;
+      nearestDistance = distance;
+    }
+    if (id === previousHit) {
+      const retained = chip
+        ? distance <= Math.min(rect.width, rect.height) / 2 + 14
+        : dx <= rect.width / 2 + 6 && dy <= rect.height / 2 + 6;
+      if (retained) return id;
+    }
+  }
+  return nearest;
+}
+
+export function rouletteUnlockSample(points, now, origin) {
+  const wrist = points?.[0], joint = points?.[6], tip = points?.[8];
+  if (![wrist, joint, tip].every(point => point && Number.isFinite(point.x + point.y))) {
+    return { origin: null, unlocked: false };
+  }
+  const reach = point => Math.hypot(point.x - wrist.x, point.y - wrist.y);
+  if (reach(tip) < reach(joint) * 1.035) return { origin: null, unlocked: false };
+  const sample = { x: tip.x, y: tip.y, wristY: wrist.y, now };
+  if (!origin || now - origin.now > 600 || tip.y < origin.y - .016 || Math.abs(tip.x - origin.x) > .09) {
+    return { origin: sample, unlocked: false };
+  }
+  const down = tip.y - origin.y;
+  const wristDown = wrist.y - origin.wristY;
+  const sideways = Math.abs(tip.x - origin.x);
+  const unlocked = now - origin.now >= 55 && down >= .048 && down > sideways * 1.2
+    && (wristDown >= .018 || down - wristDown >= .046);
+  return { origin, unlocked };
 }

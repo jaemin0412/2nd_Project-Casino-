@@ -61,7 +61,7 @@ export function addRoomGuideDisplay(group, { x, z, color, title, lines, compact 
   group.add(sign);
 }
 
-export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } = {}) {
+export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, addGuidePages } = {}) {
   return (options) => {
     const { group, camera } = options;
     const runtime = createRuntime(options);
@@ -147,6 +147,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } =
       }
     }
     dialog.append(close);
+    const resetGuidePage = addGuidePages?.(dialog, close);
     document.body.append(prompt, dialog);
 
     function inRange() {
@@ -155,6 +156,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen } =
     function openGuide() {
       if (!inRange() || dialog.open || document.querySelector('dialog[open]')) return;
       if (document.pointerLockElement) document.exitPointerLock();
+      resetGuidePage?.();
       dialog.showModal();
             if (!playNpcVoice(group.name)) onOpen?.();
       return true;

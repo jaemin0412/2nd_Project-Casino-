@@ -471,6 +471,14 @@ async function handleCardSettle({ delta, memo, done }) {
 }
 
 async function handleOpenZone(zoneId, zonePosition) {
+  if (zoneId === 'slot-coin-exchange') {
+    openTablet('EXCHANGE');
+    return;
+  }
+
+  exitSelfieView();
+  // 아래 기존 코드 계속
+  
   exitSelfieView();
   if (zoneId === 'blackjack') {
     openCardGame('BLACKJACK');

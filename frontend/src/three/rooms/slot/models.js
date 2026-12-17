@@ -29,7 +29,6 @@ export const slotModels = [
   })),
 
   slotFurnitureModels.item5,
-  slotFurnitureModels.item6,
   slotFurnitureModels.item7,
   slotStaffModels.staff1,
 

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export function createGClassCockpit(host, video) {
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
@@ -9,9 +11,19 @@ export function createGClassCockpit(host, video) {
 
   const scene = new T.Scene();
   scene.background = new T.Color(0x090b0a);
-  const camera = new T.PerspectiveCamera(53, 1, .04, 14);
+  const camera = new T.PerspectiveCamera(50, 1, .04, 14);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  camera.position.set(-.44, 1.27, reducedMotion ? .67 : 1.45);
+  camera.position.set(0, 1.51, reducedMotion ? .28 : 1.18);
+  camera.lookAt(0, 1.51, -1.91);
+
+  const environment = new RoomEnvironment();
+  const pmrem = new T.PMREMGenerator(renderer);
+  const reflection = pmrem.fromScene(environment, .05);
+  scene.environment = reflection.texture;
+  scene.environmentIntensity = .65;
+  environment.dispose();
+  pmrem.dispose();
+
   scene.add(new T.HemisphereLight(0xe7f3ff, 0x412b18, 1.7));
   const key = new T.DirectionalLight(0xffe0b3, 2.3);
   key.position.set(.8, 2.2, -1.3);
@@ -30,13 +42,14 @@ export function createGClassCockpit(host, video) {
     parent.add(object);
     return object;
   }
-  const box = (size, position, material, parent) => mesh(new T.BoxGeometry(...size), material, position, parent);
+  const box = (size, position, material, parent) =>
+    mesh(new RoundedBoxGeometry(...size, 3, Math.min(...size) * .42), material, position, parent);
   const ring = (radius, thickness, position, material, parent) =>
     mesh(new T.TorusGeometry(radius, thickness, 10, 40), material, position, parent);
 
   const texture = new T.VideoTexture(video);
   texture.colorSpace = T.SRGBColorSpace;
-  const glassWidth = 2.62, glassHeight = 1.07;
+  const glassWidth = 2.62, glassHeight = 1.2;
   mesh(new T.PlaneGeometry(glassWidth, glassHeight), new T.MeshBasicMaterial({ map: texture, toneMapped: false }), [0, 1.51, -1.91]);
   function fitVideo() {
     if (!video.videoHeight) return;
@@ -51,7 +64,11 @@ export function createGClassCockpit(host, video) {
   box([2.83, .17, .47], [0, .9, -1.7], dark);
   box([2.68, .22, .64], [0, .81, -1.28], leather);
   box([2.68, .13, .38], [0, .66, -1.17], saddle);
-  box([2.56, .018, .25], [0, .745, -.99], silver);
+  box([2.56, .026, .20], [0, .745, -.99], silver);
+  box([2.45, .035, .10], [0, .78, -.98], dark);
+  for (let i = -24; i <= 24; i++) {
+    box([.028, .006, .004], [i * .046, .714, -.964], amber);
+  }
   box([2.5, .009, .032], [0, .766, -1.006], amber);
   box([2.85, .16, 2.0], [0, 2.1, -1.00], leather);
   for (const sign of [-1, 1]) {
@@ -65,17 +82,30 @@ export function createGClassCockpit(host, video) {
   box([.37, .06, .86], [.15, .72, -.32], dark);
   box([.32, .055, .085], [.87, .76, -.93], silver);
 
-  const instruments = box([1.10, .25, .067], [-.34, .993, -1.32], dark);
+  const instruments = box([1.10, .22, .08], [-.28, .983, -1.32], dark);
+  box([1.13, .032, .09], [-.28, .866, -1.32], silver);
   instruments.rotation.x = -.10;
   for (const x of [-.73, -.45]) {
     ring(.085, .005, [x, .99, -1.278], blue);
     const needle = box([.066, .006, .004], [x + .012, 1.002, -1.273], amber);
     needle.rotation.z = .65;
   }
-  for (const x of [-.20, .43, .67, .91]) {
-    ring(.043, .011, [x, .829, -.953], silver);
-    box([.067, .01, .015], [x, .829, -.937], dark);
+  for (const x of [-1.02, -.18, .16, .99]) {
+    const vent = new T.Group();
+    vent.position.set(x, .822, -.951);
+    scene.add(vent);
+    mesh(new T.CircleGeometry(.055, 32), dark, [0, 0, 0], vent);
+    ring(.054, .008, [0, 0, .012], silver, vent);
+    ring(.036, .003, [0, 0, .014], silver, vent);
+    for (let blade = 0; blade < 6; blade++) {
+      const angle = blade * Math.PI / 3;
+      const fin = box([.008, .03, .012], [Math.sin(angle) * .025, Math.cos(angle) * .025, .01], silver, vent);
+      fin.rotation.z = -angle + .35;
+    }
   }
+
+  box([.31, .092, .15], [0, 2.076, -1.81], dark);
+  box([.27, .062, .018], [0, 2.075, -1.726], silver);
 
   const wheel = new T.Group();
   wheel.position.set(-.44, .88, -.54);
@@ -95,13 +125,13 @@ export function createGClassCockpit(host, video) {
     arm.position.y = Math.cos(angle) * .015;
   }
 
-  const lookAt = new T.Vector3(-.29, 1.36, -1.95);
-  let desiredX = 0, desiredY = 0, frame, last = 0;
+  let frame, last = 0;
   const resize = () => {
     const width = host.clientWidth, height = host.clientHeight;
     if (!width || !height) return;
     camera.aspect = width / height;
-    camera.fov = camera.aspect < 1.2 ? 64 : 53;
+    const fitWidth = 2 * T.MathUtils.radToDeg(Math.atan(.66 / camera.aspect));
+    camera.fov = Math.max(46, fitWidth);
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
   };
@@ -111,10 +141,7 @@ export function createGClassCockpit(host, video) {
   function draw(now) {
     const dt = last ? Math.min((now - last) / 1000, .09) : .03;
     last = now;
-    camera.position.z = T.MathUtils.damp(camera.position.z, .67, 6, dt);
-    lookAt.x = T.MathUtils.damp(lookAt.x, -.29 + desiredX * .36, 7, dt);
-    lookAt.y = T.MathUtils.damp(lookAt.y, 1.36 - desiredY * .20, 7, dt);
-    camera.lookAt(lookAt);
+    camera.position.z = T.MathUtils.damp(camera.position.z, .28, 6, dt);
     renderer.render(scene, camera);
   }
   function tick(now) {
@@ -123,7 +150,6 @@ export function createGClassCockpit(host, video) {
   }
   frame = requestAnimationFrame(tick);
   return {
-    look(x, y) { if (!reducedMotion) { desiredX = x; desiredY = y; } },
     dispose() {
       cancelAnimationFrame(frame);
       observer.disconnect();
@@ -135,6 +161,7 @@ export function createGClassCockpit(host, video) {
       });
       materials.forEach(material => material.dispose());
       texture.dispose();
+      reflection.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },

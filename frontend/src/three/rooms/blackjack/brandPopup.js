@@ -4,7 +4,9 @@ import { buildBlackjackPortals } from './portals.js';
 import { startProductMannequins } from './mannequinPoses.js';
 import { addProductDisplay, addGallerySpot } from './productDisplay.js';
 import { addBoutique, startBoutiquePhotos } from './boutique.js';
+import { createBlackjackScoreboard } from './scoreboard.js';
 
+const DISPLAY_SHIFT_Z = 2.5;
 const products = [
   ['01_saucebag', '소스백 01 가방'],
   ['02_silk65', '앞치마 65 실크 스카프'],
@@ -13,12 +15,13 @@ const products = [
   ['05_candle', '볶음밥 타임 향초'],
 ];
 
-export function createBrandPopup(group, camera) {
+export function createBrandPopup(group, camera, { live = true } = {}) {
+  const scoreboard = live ? createBlackjackScoreboard(group) : null;
   const stopPhotos = startBoutiquePhotos(group, products);
   const stopMannequins = startProductMannequins(group);
   const display = new THREE.Group();
   display.name = 'blackjack-aguccim-popup';
-  display.position.set(0, 3.1, -11.55);
+  display.position.set(0, 3.1, -11.55 + DISPLAY_SHIFT_Z);
   group.add(display);
 
   function panel(width, height, material, y, z) {
@@ -114,6 +117,7 @@ export function createBrandPopup(group, camera) {
 
   return {
     update(dt) {
+      scoreboard?.update(dt);
       elapsed += dt;
       if (elapsed < 0.2) return;
       elapsed = 0;
@@ -130,6 +134,7 @@ export function createBrandPopup(group, camera) {
     },
     dispose() {
       disposed = true;
+      scoreboard?.dispose();
       stopPhotos();
       stopMannequins();
       window.removeEventListener('pointerdown', unlockPlayback);
@@ -152,6 +157,7 @@ export function buildBlackjackPopupInterior(group, { includeGuide = true } = {})
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
     mesh.position.set(...position);
     group.add(mesh);
+    return mesh;
   }
   box([3.2, 0.018, 10.2], [0, 0.012, 5.8], cherry);
   // Low furnishings keep the route from the entrance to the table open.
@@ -162,16 +168,21 @@ export function buildBlackjackPopupInterior(group, { includeGuide = true } = {})
       ['👆 ↔', '검지로 메뉴 이동', '검지를 좌우로 움직여 칩이나 행동을 고르세요.'],
       ['✋ → ✊', '손바닥을 보인 뒤 주먹', '선택한 칩이나 행동을 확정하세요.'],
       ['🤏', '두 번째 카드 들춰보기', '카드를 집은 뒤 엄지와 검지 간격으로 천천히 펼칩니다. V로 한 번에 공개할 수 있습니다.'],
+      ['✌', '베팅 확정', '칩을 놓은 다음 V 손짓으로 확정하세요.'],
       ['👆 ↓', '직전 칩 취소', '베팅 중 검지를 아래로 내려 직전에 놓은 칩을 취소하세요.'],
     ],
     lines: ['중앙 테이블에서 참가를 선택하세요.', '21에 가까울수록 유리하고 넘으면 버스트입니다.', '내 카드를 확인한 뒤 히트 또는 스탠드를 선택하세요.', '정면 aGUCCIm 전시를 둘러보세요.'],
   });
-  addProductDisplay(group, products.map(([, title]) => title));
-  addBoutique(group, products.map(([, title]) => title));
+  const backWall = box([24, 6.4, 0.45], [0, 3.2, -12 + DISPLAY_SHIFT_Z],
+    new THREE.MeshStandardMaterial({ color: 0x50212b, roughness: 0.8 }));
+  backWall.userData.forceCollider = true;
+  box([24, 0.055, 0.05], [0, 2.85, -11.74 + DISPLAY_SHIFT_Z], brass);
+  addProductDisplay(group, products.map(([, title]) => title), DISPLAY_SHIFT_Z);
+  addBoutique(group, products.map(([, title]) => title), DISPLAY_SHIFT_Z);
   for (const side of [-1, 1]) {
-    box([3.8, 4.9, 0.16], [side * 7.55, 2.45, -11.58], walnut);
+    box([3.8, 4.9, 0.16], [side * 7.55, 2.45, -11.58 + DISPLAY_SHIFT_Z], walnut);
     for (const level of [0.65, 1.7, 2.75, 3.8]) {
-      box([3.42, 0.07, 0.6], [side * 7.55, level, -11.24], brass);
+      box([3.42, 0.07, 0.6], [side * 7.55, level, -11.24 + DISPLAY_SHIFT_Z], brass);
     }
   }
 }

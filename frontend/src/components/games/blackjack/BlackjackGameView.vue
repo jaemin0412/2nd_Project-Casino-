@@ -9,16 +9,13 @@
     </section>
     <template v-else>
       <header class="bj-brand">
-        <strong>CASH-NO · BLACKJACK</strong
-        ><span>SEAT {{ state?.mySeat || '—' }} · ROUND {{ state?.roundNo || '—' }}</span
-        ><b>{{ phaseText }}</b
-        ><span
-          >{{ state?.phase === 'PLAYER_TURNS' ? '제한시간 없음' : seconds + '초' }} ·
-          {{ turnText }}</span
-        >
+        <strong>BLACKJACK</strong>
+        <span>좌석 {{ state?.mySeat || '—' }} · 라운드 {{ state?.roundNo || '—' }}</span>
+        <b>{{ phaseText }}<template v-if="state?.phase === 'BETTING'"> · {{ seconds }}초</template></b>
+        <span v-if="state?.activeSeat">{{ turnText }}</span>
       </header>
       <aside class="players">
-        <h3>공동 테이블 · 최대 6명</h3>
+        <h3>참가자 <span>{{ state?.participants?.length || 0 }}/6</span></h3>
         <div
           v-for="p in state?.participants || []"
           :key="p.seatNo"
@@ -54,7 +51,7 @@
                 ? '카메라 연결'
                 : '카메라 준비 중…'
           }}</button
-        ><span>{{ handPresent ? '● 오른손 인식 중' : '○ 오른손을 보여주세요' }}</span
+        ><span>{{ handPresent ? (swapHand ? '● 왼손 인식 중' : '● 오른손 인식 중') : swapHand ? '○ 왼손을 보여주세요' : '○ 오른손을 보여주세요' }}</span
         ><small class="input-feedback">{{ inputHint }}</small
         ><span>{{
           facePresent
@@ -73,18 +70,21 @@
           ><button @click="scene?.lookSide(1)">오른쪽</button>
         </div>
       <GameCameraOptions v-model:preview="preview" v-model:left-hand="swapHand" v-model:head-look="headEnabled" :active="cameraState === 'on'">
-        <video ref="video" muted playsinline aria-hidden="true"></video>
+        <video ref="video" autoplay muted playsinline aria-hidden="true"></video>
 
       </GameCameraOptions>
         <details>
           <summary>인식 설정</summary>
           <label><input type="checkbox" v-model="headReverse" /> 좌우 시선 반전</label
-          ><small>{{ fps }}fps · 검지 좌우 이동 · 손바닥을 보인 뒤 주먹으로 선택</small>
+          ><small>{{ fps }}fps · 검지 좌우 이동 · 멈춘 뒤 주먹으로 선택</small>
         </details>
         <small v-if="cameraError">{{ cameraError }}</small>
       </GameSidePanel>
-      <section v-if="openHand && state.phase === 'PLAYER_TURNS'" class="peek-panel">
-        <strong>내 두 번째 카드 · 직접 들춰보기</strong>
+      <p v-if="mouseReveal" class="mouse-reveal-hint" role="status">
+        {{ mouseFlipping ? '카드 확인 중…' : '테이블에서 뒷면 카드를 눌러 들춰보세요.' }}
+      </p>
+      <section v-else-if="openHand && state.phase === 'PLAYER_TURNS'" class="peek-panel">
+        <strong>{{ openHand.peekIndex > 1 ? '추가 카드' : '내 두 번째 카드' }} · 직접 들춰보기</strong>
         <p>주먹으로 집기 → 엄지·검지로 천천히 들춰보기</p>
         <p class="instant-hint">바로 공개를 원하면 V를 하세요</p>
         <div class="peek-status">
@@ -119,12 +119,15 @@
           보유 <b>{{ Number(state?.chipBalance || 0).toLocaleString() }}</b> 칩
           <span>딜러 {{ state?.dealerScore == null ? '?' : state.dealerScore }}점</span>
         </div>
-        <template v-if="state?.phase === 'BETTING' && state.eligible"
-          ><div class="chips">
+        <section v-if="cameraState !== 'on' && state?.phase === 'BETTING' && state.eligible && !state.confirmed"
+          class="mouse-bet" aria-label="마우스 베팅">
+          <div class="mouse-bet-heading"><b>마우스 베팅</b><span>칩을 눌러 담고 베팅을 확정하세요.</span></div>
+          <div class="chips">
             <button
               v-for="c in CHIP_DENOMS"
               :key="c.value"
               :class="['shared-chip', 'chip-' + c.value, { selected: betAmount === c.value }]"
+              :disabled="busy || !!pending || state.chipBalance < c.value"
               @click="
                 betAmount = c.value;
                 bet(c.value);
@@ -133,11 +136,15 @@
               ${{ c.value.toLocaleString() }}
             </button>
           </div>
-          <button class="primary" :disabled="busy || !state.myHands?.length" @click="undo()">
-            {{ (state.myHands?.reduce((n, h) => n + h.wager, 0) || 0).toLocaleString() }} 칩 · 직전
-            취소
-          </button></template
-        >
+          <div class="mouse-bet-actions">
+            <strong>{{ (state.myHands?.reduce((n, h) => n + h.wager, 0) || 0).toLocaleString() }} 칩</strong>
+            <button :disabled="!canConfirm" @click="undo()">직전 칩 취소</button>
+            <button class="primary" :disabled="!canConfirm" @click="confirmBet">베팅 확정</button>
+          </div>
+        </section>
+        <small v-else-if="state?.phase === 'BETTING' && state.eligible && !state.confirmed">
+          주먹으로 칩 놓기 · V 손짓으로 베팅 확정
+        </small>
         <template v-else-if="state?.phase === 'PLAYER_TURNS'"
           ><div class="my-hands">
             <div
@@ -167,11 +174,11 @@
             allowed.includes('HIT')
               ? '검지로 행동을 고르고 손바닥을 보인 뒤 주먹을 쥐세요.'
               : openHand
-                ? '내 두 번째 카드를 먼저 확인하세요.'
+                ? '뒷면 카드를 먼저 확인하세요.'
                 : '다른 플레이어의 차례입니다.'
           }}</small></template
         >
-        <p v-else>
+        <p v-else-if="state?.phase !== 'RESULT'">
           {{
             state?.confirmed
               ? '베팅을 확정했습니다. 공용 딜러의 진행을 기다려주세요.'
@@ -190,14 +197,18 @@
         :key="state.roundId"
         class="result-overlay"
       >
-        <div>
-          <span>ROUND {{ state.roundNo }} · 딜러 {{ state.dealerScore }}점</span>
-          <h1>{{ resultTitle }}</h1>
-          <p v-for="h in state.myHands" :key="h.id">
-            {{ h.score }}점 · {{ h.netProfit > 0 ? '+' : ''
-            }}{{ Number(h.netProfit || 0).toLocaleString() }} 칩
-          </p>
-          <small>잠시 후 다음 라운드가 시작됩니다.</small>
+        <div class="result-card" :class="{ win: resultNet > 0, loss: resultNet < 0 }" role="status">
+          <span class="result-round">라운드 {{ state.roundNo }}</span>
+          <strong>{{ resultTitle }}</strong>
+          <b v-if="state.myHands?.length" class="result-net">
+            {{ resultNet > 0 ? '+' : '' }}{{ resultNet.toLocaleString() }} 칩
+          </b>
+          <div v-if="state.dealerScore != null" class="result-scores">
+            <span>딜러 <b>{{ state.dealerScore }}점</b></span>
+            <span v-for="(h, i) in state.myHands" :key="h.id">
+              {{ h.split ? '내 패 ' + (i + 1) : '내 패' }} <b>{{ h.score }}점</b>
+            </span>
+          </div>
         </div>
       </section>
     </template>
@@ -209,7 +220,7 @@
         최대 6명이 같은 딜러를 상대합니다. 점수는 21을 넘지 않고 딜러보다 높으면 승리합니다. A는 1
         또는 11, J·Q·K는 10점입니다.
       </p>
-      <p>베팅 25초를 끝까지 유지한 뒤 배분 · 카드 공개와 행동 선택에는 제한시간이 없습니다.</p>
+      <p>베팅은 최대 25초입니다. 모두 확정하면 바로 배분하고, 카드 공개와 행동 선택에는 제한시간이 없습니다.</p>
       <p>
         일반 승리 원금 포함 2배, 최초 두 장 블랙잭은 2.5배, 무승부는 원금을 돌려받습니다. 딜러는
         소프트 17에도 멈춥니다.
@@ -226,7 +237,7 @@
         25초를 끝까지 유지합니다.
       </p>
       <p>
-        두 번째 카드는 주먹으로 바로 집기 → 엄지·검지를 벌려 천천히 확인합니다. 모으면 닫히고
+        뒷면 카드는 주먹으로 바로 집기 → 엄지·검지를 벌려 천천히 확인합니다. 모으면 닫히고
         손가락을 펴면 내려놓습니다. 바로 공개를 원하면 V를 하세요. 슬라이더로도 확인할 수 있습니다.
       </p>
       <p>
@@ -242,10 +253,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue';
 import { BlackjackScene } from '../../../three/games/blackjack/scene.js';
-import { MenuGesture } from '../../../three/games/blackjack/menuGesture.js';
-import { CardGesture } from '../../../three/games/blackjack/cardGesture.js';
+import { BLACKJACK_INDEX_NAVIGATION, MenuGesture } from '../../../three/games/blackjack/menuGesture.js';
+import { CardGesture, fingers } from '../../../three/games/blackjack/cardGesture.js';
 import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { useBlackjackTable } from '../../../composables/games/blackjack/useBlackjackTable.js';
@@ -272,7 +283,7 @@ const cameraState = ref('off'),
   headGain = useGameCameraSetting('blackjack', 'headGain', 2.6),
   headReverse = useGameCameraSetting('blackjack', 'headReverse', false),
   swapHand = useGameCameraSetting('blackjack', 'swapHand', false),
-  preview = useGameCameraSetting('blackjack', 'preview', false),
+  preview = useGameCameraSetting('blackjack', 'preview', true),
   fps = ref(0),
   now = ref(performance.now()),
   gestureState = ref({}),
@@ -284,9 +295,19 @@ let scene,
   lastHand = 0,
   settledRound = null;
 const gesture = new CardGesture();
-const menuGesture = new MenuGesture();
+const menuGesture = new MenuGesture({ directFist: true, navigation: BLACKJACK_INDEX_NAVIGATION });
 const inputHint = ref('검지 좌우로 선택 · 주먹으로 베팅');
 const manualMode = ref(false);
+let victorySince = null;
+let victoryHeld = false;
+const canEditBet = computed(() => state.value?.phase === 'BETTING'
+  && state.value.eligible && !state.value.confirmed
+  && !busy.value && !pending.value && !closing.value && !showHelp.value);
+const canConfirm = computed(() => canEditBet.value && state.value.undoCount > 0);
+
+function confirmBet() {
+  if (canConfirm.value) void confirm();
+}
 const table = useBlackjackTable(props.roomId, {
   onBalance: (v) => emit('balance', v),
   onState: (s) => {
@@ -332,27 +353,53 @@ const turnText = computed(() =>
       : state.value.activeSeat + '번 좌석 차례'
     : '모두 같은 딜러와 플레이합니다',
 );
+const resultNet = computed(() => (state.value?.myHands || []).reduce((total, hand) => total + (hand.netProfit || 0), 0));
 const resultTitle = computed(() => {
-  if (state.value?.result?.cancelled) return '베팅 없이 라운드 종료';
+  if (state.value?.result?.cancelled) return '베팅 없이 종료';
   const hands = state.value?.myHands || [];
-  if (!hands.length) return '라운드 종료 · 관전';
-  const net = hands.reduce((n, h) => n + (h.netProfit || 0), 0);
-  return net > 0
-    ? 'WIN · +' + net.toLocaleString() + ' CHIPS'
-    : net < 0
-      ? 'LOSE · ' + net.toLocaleString() + ' CHIPS'
-      : hands.every((h) => !h.netProfit)
-        ? 'PUSH · 원금 반환'
-        : '합계 0 CHIPS';
+  if (!hands.length) return '관전 라운드 종료';
+  if (resultNet.value > 0) return '승리';
+  if (resultNet.value < 0) return hands.every(hand => hand.status === 'BUST') ? '버스트' : '패배';
+  return hands.every(hand => !hand.netProfit) ? '무승부 · 원금 반환' : '정산 차액 없음';
 });
 watch(
-  () => openHand.value?.id,
+  () => openHand.value ? [openHand.value.id, openHand.value.peekIndex ?? 1].join(':') : null,
   () => {
     manualMode.value = false;
     gesture.reset();
     updatePeek({ holding: false, progress: 0 });
   },
 );
+const mouseReveal = computed(() => cameraState.value !== 'on' && !!openHand.value);
+const mouseFlipping = ref(false);
+let mouseFlipFrame = 0;
+
+watch(mouseReveal, enabled => {
+  cancelAnimationFrame(mouseFlipFrame);
+  mouseFlipping.value = false;
+  scene?.setMouseReveal(enabled);
+});
+
+function flipClickedCard() {
+  if (!mouseReveal.value || mouseFlipping.value || busy.value || pending.value || showHelp.value) return;
+  const hand = openHand.value;
+  const started = performance.now();
+  mouseFlipping.value = true;
+  function flip(now) {
+    if (dead || closing.value || showHelp.value || !mouseReveal.value
+      || openHand.value?.id !== hand.id || openHand.value?.peekIndex !== hand.peekIndex) {
+      mouseFlipping.value = false;
+      updatePeek({ holding: false, progress: 0 });
+      return;
+    }
+    const progress = Math.min(1, (now - started) / 780);
+    updatePeek({ holding: true, progress });
+    if (progress < 1) mouseFlipFrame = requestAnimationFrame(flip);
+    else void openCard().finally(() => { mouseFlipping.value = false; });
+  }
+  mouseFlipFrame = requestAnimationFrame(flip);
+}
+
 const actionNames = {
   HIT: 'HIT · 한 장 더',
   STAND: 'STAND · 멈추기',
@@ -362,7 +409,7 @@ const actionNames = {
 const label = (c) => (({ S: '♠', H: '♥', D: '♦', C: '♣' })[c[0]] || '') + c.slice(1);
 function updatePeek(value) {
   peekProgress.value = value.progress || 0;
-  scene?.setPeek({ ...value, handId: openHand.value?.id });
+  scene?.setPeek({ ...value, handId: openHand.value?.id, index: openHand.value ? openHand.value.peekIndex ?? 1 : null });
 }
 function resumeMotion() {
   manualMode.value = false;
@@ -402,21 +449,48 @@ function onFrame(data) {
   if (data.points === undefined) return;
   handPresent.value = !!data.points;
   if (data.points) lastHand = performance.now();
-  if (!data.points) inputHint.value = '손을 카메라 안쪽에 보여주세요';
+  if (!data.points) {
+    victorySince = null;
+    inputHint.value = data.wrongHand ? '선택한 손을 보여주거나 왼손 사용 설정을 확인하세요.' : '손 전체를 카메라 화면 안에 보여주세요.';
+    if (!openHand.value) menuGesture.update({ points: null, now: performance.now(), context: scene?.menuContext() });
+    return;
+  }
   if (showHelp.value || busy.value || manualMode.value) return;
+  const [index, middle, ring, pinky] = fingers(data.points, data.aspect || 4 / 3);
+  const victory = index && middle && !ring && !pinky;
+  if (!victory) {
+    victorySince = null;
+    victoryHeld = false;
+  }
   if (openHand.value) {
     menuGesture.block();
-    const value = gesture.update({ ...data, now: performance.now(), canOpen: true, canHit: false });
+    if (victory && victoryHeld) return;
+    const value = gesture.update({ ...data, confidence: 1, now: performance.now(), canOpen: true, canHit: false });
     inputHint.value = value.holding
       ? '엄지·검지로 천천히 확인 · V 즉시 공개'
       : '주먹으로 카드 집기 · V 즉시 공개';
     gestureState.value = value;
     updatePeek(value);
-    if (value.command === 'open') openCard();
+    if (value.command === 'open') {
+      victoryHeld = victory;
+      openCard();
+    }
+    return;
+  }
+  if (state.value?.phase === 'BETTING' && victory) {
+    menuGesture.block();
+    const now = performance.now();
+    victorySince ??= now;
+    inputHint.value = 'V 손짓 · 담은 칩 베팅 확정';
+    if (canConfirm.value && !victoryHeld && now - victorySince >= 220) {
+      victoryHeld = true;
+      confirmBet();
+    }
     return;
   }
   const command = menuGesture.update({
     ...data,
+    confidence: 1,
     now: performance.now(),
     context: scene?.menuContext(),
     repeatable: scene?.menuRepeatable(),
@@ -425,21 +499,18 @@ function onFrame(data) {
     menuGesture.pose === 'fist'
       ? '주먹 선택 · 유지하면 연속 베팅'
       : menuGesture.pose === 'index'
-        ? '검지 좌우 이동 · 주먹으로 선택'
+        ? '검지 좌우 이동 · 주먹으로 칩 놓기 · V로 베팅 확정'
         : '검지를 펴거나 주먹을 쥐어주세요';
   if (command.move) scene?.menuMove(command.move);
   if (
     command.undo &&
-    state.value?.phase === 'BETTING' &&
-    !busy.value &&
-    !pending.value &&
-    state.value?.undoCount > 0
+    canConfirm.value
   )
     table.undo();
   if (command.select && !busy.value && !pending.value) scene?.menuSelect();
 }
 async function toggleCamera() {
-  if (!camera) return;
+  if (!camera || closing.value || ['permission', 'loading'].includes(cameraState.value)) return;
   if (cameraState.value === 'on') {
     camera.stop();
     gesture.reset();
@@ -450,25 +521,34 @@ async function toggleCamera() {
   camera.trackHead = headEnabled.value;
   camera.swapHand = swapHand.value;
   await camera.start();
-  if (camera.faceError)
+  if (!dead && !closing.value && camera.faceError)
     cameraError.value =
       '시선 인식을 준비하지 못했습니다. 버튼과 손 입력은 계속 사용할 수 있습니다.';
 }
-async function exit() {
+function exit() {
   if (closing.value) return;
   closing.value = true;
   camera?.stop();
-  await table.leave();
+  void table.leave();
   emit('exit');
 }
 function keydown(e) {
-  if (e.repeat || showHelp.value || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName))
+  if (e.repeat) return;
+  if (e.code === 'Escape') {
+    const dialog = document.querySelector('dialog[open]');
+    if (dialog && !showHelp.value) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (showHelp.value) showHelp.value = false;
+    else exit();
     return;
+  }
+  if (showHelp.value || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
   const key = { KeyH: 'HIT', KeyS: 'STAND', KeyD: 'DOUBLE', KeyP: 'SPLIT' }[e.code];
   if (key) {
     e.preventDefault();
     act(key);
-  } else if (e.code === 'Escape') exit();
+  }
 }
 watch([headEnabled, headGain, headReverse], () => {
   scene?.setHead({ enabled: headEnabled.value, gain: headGain.value, reverse: headReverse.value });
@@ -476,6 +556,7 @@ watch([headEnabled, headGain, headReverse], () => {
 });
 watch(swapHand, (v) => {
   if (camera) camera.swapHand = v;
+  menuGesture.block();
   gesture.reset();
   updatePeek({ holding: false, progress: 0 });
 });
@@ -494,28 +575,33 @@ watch([showHelp, manualMode, () => state.value?.phase], () => {
   }
 });
 onMounted(async () => {
+  window.addEventListener('keydown', keydown, true);
   try {
     scene = new BlackjackScene(host.value, {
       onProgress: (p) => (progress.value = Math.round(p)),
       onHeadState: (s) => (headCalibrated.value = s.calibrated),
       onSelectChip: (v) => (betAmount.value = v),
       onBet: (amount) => {
-        if (!busy.value && !pending.value && !showHelp.value) table.bet(amount);
+        if (canEditBet.value) table.bet(amount);
       },
       onUndo: () => {
-        if (!busy.value && !pending.value && !showHelp.value && state.value?.undoCount > 0)
+        if (canConfirm.value)
           table.undo();
       },
       onConfirm: () => {
-        if (!busy.value && !pending.value && !showHelp.value) table.confirm();
+        confirmBet();
       },
       onAction: act,
       onGrip: manualGrip,
       onOpen: openCard,
+      onCardClick: flipClickedCard,
     });
+    scene.setMouseReveal(mouseReveal.value);
     await scene.start();
     if (dead) return;
     loaded.value = true;
+    await nextTick();
+    if (dead || closing.value) return;
     table.start();
     camera = new HandCamera(video.value, {
       onState: (s) => {
@@ -552,12 +638,12 @@ onMounted(async () => {
       }
     }
   }, 100);
-  window.addEventListener('keydown', keydown);
 });
 onBeforeUnmount(() => {
   dead = true;
   clearInterval(clockTimer);
-  window.removeEventListener('keydown', keydown);
+  cancelAnimationFrame(mouseFlipFrame);
+  window.removeEventListener('keydown', keydown, true);
   camera?.stop();
   scene?.dispose();
 });
@@ -610,6 +696,8 @@ onBeforeUnmount(() => {
   border-radius: 12px;
 }
 .players h3 {
+  display: flex;
+  justify-content: space-between;
   font-size: 12px;
   margin: 0 0 10px;
 }
@@ -668,6 +756,20 @@ onBeforeUnmount(() => {
 .look button {
   flex: 1;
   padding: 5px;
+}
+.mouse-reveal-hint {
+  position: absolute;
+  inset: auto 50% 110px auto;
+  transform: translateX(50%);
+  max-width: calc(100% - 28px);
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid #ba9c62;
+  border-radius: 8px;
+  color: #ffe6ad;
+  background: #151b23eb;
+  text-align: center;
+  pointer-events: none;
 }
 .peek-panel {
   position: absolute;
@@ -860,44 +962,46 @@ button:disabled {
 }
 .result-overlay {
   position: absolute;
-  inset: 100px 245px 205px;
+  inset: clamp(74px, 12vh, 104px) 12px auto;
   pointer-events: none;
+  z-index: 2;
   display: flex;
-  align-items: center;
   justify-content: center;
-  animation: result-fade 8s both;
+  animation: result-fade .35s ease-out both;
 }
-.result-overlay > div {
-  text-align: center;
-  padding: 30px 50px;
-  border: 1px solid #d3b46f;
-  border-radius: 16px;
-  background: #111b26ed;
-  box-shadow: 0 0 60px #af8a3033;
+.result-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 6px 14px;
+  max-width: min(100%, 540px);
+  padding: 9px 17px;
+  border: 1px solid #c0a16d;
+  border-radius: 12px;
+  color: #f5edda;
+  background: #14282bf5;
+  box-shadow: 0 8px 30px #07111165;
 }
-.result-overlay h1 {
-  font: 28px Georgia;
-  color: #f0d28e;
+.result-card strong { color: #ffe0a1; font-size: 1.08rem; }
+.result-round, .result-scores { color: #cfdfdc; font-size: .78rem; }
+.result-net { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.result-card.win .result-net { color: #ffdb82; }
+.result-card.loss .result-net { color: #b1d5ff; }
+.result-scores {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
 }
-.result-overlay p {
-  font-size: 18px;
-}
-.result-overlay small {
-  color: #a6bfc5;
-}
+.result-scores b { color: #fff4d9; }
 @keyframes result-fade {
-  0% {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  12%,
-  82% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  100% {
-    opacity: 0;
-  }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .result-overlay { animation: none; }
 }
 .help {
   position: fixed;
@@ -942,6 +1046,24 @@ button:disabled {
   border: 1px solid #a99466;
   border-radius: 8px;
 }
+.mouse-bet {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding: 10px 14px;
+  border: 1px solid #9e7f48;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #19382e, #101c1b);
+}
+.mouse-bet-heading, .mouse-bet-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mouse-bet-heading span { color: #d1dcd4; font-size: .78rem; }
+.mouse-bet-actions strong { color: #ffde9a; }
 .bj-controls > small {
   font-size: 11px;
   color: #a8c9c1;
@@ -992,9 +1114,6 @@ button:disabled {
   }
   .bj-controls {
     min-height: 90px;
-  }
-  .result-overlay {
-    inset: 90px 180px 190px;
   }
 }
 @media (max-width: 1050px) {

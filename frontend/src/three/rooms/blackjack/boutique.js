@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { addGallerySpot } from './productDisplay.js';
 
-export function addBoutique(room, titles) {
+export function addBoutique(room, titles, shiftZ = 0) {
   const wood = new THREE.MeshStandardMaterial({ color: 0x2e1b15, roughness: 0.43 });
   const lacquer = new THREE.MeshPhysicalMaterial({ color: 0x4a1724, roughness: 0.34, clearcoat: 0.5 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xbb9760, roughness: 0.32, metalness: 0.64 });
@@ -85,7 +85,7 @@ export function addBoutique(room, titles) {
 
   const gallery = new THREE.Group();
   gallery.name = 'aguccim-material-gallery';
-  gallery.position.set(11.62, 0, -3.4);
+  gallery.position.set(11.62, 0, -3.4 + shiftZ);
   gallery.rotation.y = -Math.PI / 2;
   room.add(gallery);
   box(gallery, [10.4, 4.75, .21], [0, 2.375, -.19], wood);

@@ -17,6 +17,10 @@ import RankingModal from '../components/RankingModal.vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
+async function exitByElevator() {
+  await auth.logout();
+  await router.replace('/login');
+}
 const auth = useAuthStore();
 const sceneRef = ref(null);
 const tablePlayHudRef = ref(null);
@@ -430,6 +434,7 @@ async function handleOpenZone(zoneId, zonePosition) {
       ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
+      @elevator-logout="exitByElevator"
     />
 
     <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem" class="controls-guide">

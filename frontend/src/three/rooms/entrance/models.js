@@ -99,10 +99,10 @@ export const entranceModels = [
 
   // 6. 초입 좌·우 발렛파킹 슈퍼카 2대 (입구 스케일 확대)
   {
-    ...vipLoungeFurnitureModels.item17,
+    file: 'g-class/g-class.glb',
     pos: [-5.5, 0, 7.6],
     rotY: Math.PI / 6,
-    targetHeight: 1.6,
+    targetHeight: 2.02,
     snapBottomY: 0,
   },
   {

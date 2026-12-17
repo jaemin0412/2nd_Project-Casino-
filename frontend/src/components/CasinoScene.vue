@@ -50,6 +50,7 @@
     @interact="handleInteract"
   />
   <PokerGuideDialog v-if="showPokerGuide" @close="closePokerGuide" />
+  <GClassTestDrive v-if="showTestDrive" @close="closeTestDrive" />
   <ChatOverlay
     v-if="chatSocket"
     :socket="chatSocket"
@@ -60,7 +61,7 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
+import { defineAsyncComponent, ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -132,6 +133,12 @@ const isGameModalOpen = ref(false);
 const currentZoneBanner = ref('MAIN LOBBY');
 const isThirdPersonView = ref(false);
 const showPokerGuide = ref(false);
+const GClassTestDrive = defineAsyncComponent(() => import('./entrance/GClassTestDrive.vue'));
+const showTestDrive = ref(false);
+function closeTestDrive() {
+  showTestDrive.value = false;
+  resumeWalk();
+}
 function closePokerGuide() {
   showPokerGuide.value = false;
   resetMoveState();
@@ -650,6 +657,11 @@ const handleInteract = (zone) => {
     showHudNotice(
       '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."',
     );
+  } else if (zone.type === 'test-drive') {
+    if (!showTestDrive.value) {
+      pauseWalk();
+      showTestDrive.value = true;
+    }
   } else if (zone.type === 'display-car') {
     const specs = [
       'CASH-NO EDITION HYPERCAR — V12 6.5L 자연흡기 / 780마력 🏎️',
@@ -1183,6 +1195,7 @@ onMounted(() => {
       stairFadeOpacity.value = 0;
     }
 
+    if (showTestDrive.value) return;
     if (postFx) {
       postFx.composer.render();
     } else {

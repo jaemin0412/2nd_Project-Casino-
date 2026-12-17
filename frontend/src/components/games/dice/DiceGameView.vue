@@ -4,7 +4,7 @@
     <header class="game-brand">
       <span>CASH-NO</span>
       <strong>EMERALD DICE CLUB</strong>
-      <small>연습 칩 {{ format(state.balance) }}</small>
+      <small>{{ state.accountWallet ? '보유 칩 ' + format(state.balance) : '계정 잔액 확인 중…' }}</small>
     </header>
     <GameSidePanel class="hand-panel">
       <button class="help-button" @click="guide?.showModal()">게임 방법 · 모션 안내</button>
@@ -17,7 +17,7 @@
       </GameCameraOptions>
       <template v-if="cameraOn">
         <span class="tracking" :class="{ live: handPresent }">{{ handPresent ? '● 오른손 인식 중' : '○ 오른손을 보여주세요' }}</span>
-        <small>검지 좌우로 선택 · 주먹으로 확정</small>
+        <small>검지 좌우로 이동 · 주먹으로 선택</small>
         <span class="tracking">{{ facePresent ? (headCalibrated ? '● 시선 보정 완료' : '정면을 잠깐 유지하세요') : '○ 얼굴 인식 대기' }}</span>
 
         <label>시선 감도 <input v-model.number="headGain" aria-label="시선 감도" type="range" min="1" max="4" step=".2" /></label>
@@ -36,11 +36,11 @@
         </details>
       </template>
       <button v-if="state.game" :disabled="busy" @click="send('menu')">게임 선택</button>
-      <button :disabled="busy" @click="exit">방으로 돌아가기</button>
+      <button :disabled="leaving" @click="exit">방으로 돌아가기 (Esc)</button>
     </GameSidePanel>
     <dialog ref="guide" class="dice-guide" aria-label="주사위 게임 방법">
       <h2>게임 방법 · 모션 안내</h2>
-      <p>검지를 좌우로 움직여 항목을 고르고, 손바닥을 보인 뒤 주먹을 쥐면 선택됩니다.</p>
+      <p>검지를 좌우로 움직여 항목을 고른 뒤 주먹을 쥐면 선택됩니다. 다음 선택 전에는 검지나 손바닥을 다시 보여주세요.</p>
       <p>게임에 입장한 뒤 칩을 고르고 결과를 선택하면 베팅이 제출됩니다. 마우스로 항목을 누른 뒤 모니터 오른쪽 아래의 선택 버튼을 누르세요. 방향키와 Enter로도 조작할 수 있습니다.</p>
       <section v-for="game in games" :key="game.id">
         <h3>{{ game.title }}</h3>
@@ -80,15 +80,15 @@
       <section v-if="!state.game || showLower" :key="state.game ? state.phase : 'guide'" class="lower glass" :class="{ 'is-selector': !state.game }">
         <template v-if="!state.game">
         <div class="game-options" aria-label="게임 선택">
-          <button v-for="game in games" :key="game.id" :class="{ locked: game.id === 'CRAPS' && state.connected < 2 }"
-            :aria-pressed="selected === game.id" :data-focus="focused === game.id" @focus="focusOption(game.id)" @mouseenter="selected = game.id" @click="focusOption(game.id)">
+          <button v-for="game in games" :key="game.id"
+            :aria-pressed="selected === game.id" :data-focus="focused === game.id" @focus="focusOption(game.id)" @mouseenter="focusOption(game.id)" @click="focusOption(game.id)">
             <span class="game-name">{{ game.title }} <small lang="en">{{ game.english }}</small></span>
             <span class="game-dice-mark" aria-hidden="true">
               <span v-for="(_, index) in game.count" :key="index" class="die-face">
                 <i v-for="pip in pips[index + 2]" :key="pip" :style="{ gridArea: pip }"></i>
               </span>
             </span>
-            <small v-if="game.id === 'CRAPS' && state.connected < 2" class="lock-note">{{ state.connected || 0 }}/2명 · 2명부터 시작</small>
+            <small v-if="game.id === 'CRAPS' && state.connected < 2" class="lock-note">혼자라면 딜러가 굴려요</small>
             <small v-else>주사위 {{ game.count }}개</small>
           </button>
         </div>
@@ -100,27 +100,34 @@
           </div>
         </template>
         <template v-else-if="state.phase === 'BETTING'">
-          <h1 class="bet-title">BATTING</h1>
-          <p v-if="state.amount">{{ label(state.choice) }} · {{ format(state.amount) }}칩 · 다른 참가자를 기다리는 중</p>
+          <h1 class="bet-title">BETTING</h1>
+          <p v-if="state.amount">{{ label(state.choice) }} · {{ format(state.amount) }}칩 · 베팅 완료</p>
           <template v-else>
             <template v-if="step === 'chip'">
-              <p>베팅 금액</p>
+              <p>베팅 금액 · 보유 칩 {{ format(state.balance) }}</p>
               <div class="options amount-options">
-                <button v-for="value in chips" :key="value" :disabled="value > state.balance"
+                <button v-for="value in chips" :key="value" :disabled="busy || !canAfford(value)"
+                  :title="canAfford(value) ? format(value) + '칩 선택' : format(value) + '칩을 선택하기에는 잔액이 부족합니다'"
                   :class="['shared-chip', 'chip-' + value]" :data-focus="focused === 'chip-' + value" @click="focusOption('chip-' + value)">${{ format(value) }}</button>
               </div>
-              <p v-if="state.balance < chips[0]">연습 잔액이 아직 정산 중입니다.</p>
+              <p v-if="!canAfford(chips[0])">최소 베팅에 필요한 100칩이 부족합니다.</p>
+              <p v-else-if="!canAfford(chips.at(-1))" class="chip-limit-note">보유한 칩보다 큰 금액은 선택할 수 없어요.</p>
             </template>
             <template v-else>
-              <p>선택 금액 ${{ format(amount) }} · 베팅 구역 선택</p>
-              <div class="options betting-options">
+              <div class="dice-stake-heading"><span>베팅 금액</span><strong>${{ format(amount) }}</strong></div>
+              <p v-if="state.game === 'CHUCK'" class="dice-choice-note">고른 숫자가 여러 번 나오면 지급액도 커져요.</p>
+              <p v-else class="dice-choice-note">어느 결과에 걸지 선택하세요.</p>
+              <div class="options betting-options" :class="{ 'chuck-grid': state.game === 'CHUCK' }">
                 <button v-for="[id, title] in selectedGame.choices" :key="id" :disabled="busy"
-                  :class="state.game === 'CHUCK' ? 'number-die' : 'result-choice'" :aria-label="title"
-                  :data-focus="focused === id" @click="focusOption(id)">
-                  <span v-if="state.game === 'CHUCK'" class="die-face" aria-hidden="true">
-                    <i v-for="pip in pips[id]" :key="pip" :style="{ gridArea: pip }"></i>
+                  class="dice-bet-card" :class="{ 'dice-number-card': state.game === 'CHUCK' }"
+                  :aria-pressed="focused === id" :data-focus="focused === id" @click="focusOption(id)">
+                  <span class="dice-card-art" aria-hidden="true">
+                    <span v-for="(face, index) in (choiceArt[id]?.dice || [Number(id)])" :key="index" class="die-face">
+                      <i v-for="pip in pips[face]" :key="pip" :style="{ gridArea: pip }"></i>
+                    </span>
                   </span>
-                  <span v-else>{{ title }}</span>
+                  <strong>{{ state.game === 'CHUCK' ? title + '번' : title }}</strong>
+                  <small v-if="choiceArt[id]">{{ choiceArt[id].hint }}</small>
                 </button>
               </div>
             </template>
@@ -128,21 +135,33 @@
         </template>
         <template v-else-if="state.phase === 'SHOOT'">
           <h1>{{ state.point ? '목표 ' + state.point + ' · 7보다 먼저' : '첫 번째 주사위 굴림' }}</h1>
-          <p v-if="state.tablePlayers < 2">친구가 들어오면 시작할 수 있어요.</p>
+          <p v-if="state.dealerShoots">딜러가 주사위를 던집니다.</p>
           <button v-else-if="state.myTurn" :data-focus="focused === 'throw'" :disabled="busy" @click="send('throw')">주사위 던지기</button>
           <p v-else>다른 참가자가 주사위를 던질 차례예요.</p>
         </template>
         <template v-else-if="state.phase === 'RESULT'">
-          <div v-if="state.amount" class="settlement" :style="{ '--delay': revealDelay + state.dice.length * 490 + 'ms' }">
-            <h1>{{ state.net > 0 ? '적중' : state.net < 0 ? '미적중' : '베팅 반환' }}</h1>
-            <p>{{ outcome }}<template v-if="state.amount"> · 내 선택 {{ label(state.choice) }} · {{ signed(state.net) }}칩</template></p>
+          <div v-if="state.amount" class="settlement"
+            :class="state.net > 0 ? 'settled-win' : state.net < 0 ? 'settled-loss' : 'settled-refund'"
+            :style="{ '--delay': revealDelay + state.dice.length * 490 + 'ms' }">
+            <div class="dice-result-heading">
+              <div><small>내 베팅 결과</small><h1>{{ state.net > 0 ? '적중' : state.net < 0 ? '미적중' : '베팅 반환' }}</h1></div>
+              <div class="dice-result-net"><small>순손익</small><strong>{{ signed(state.net) }}칩</strong></div>
+            </div>
+            <div class="dice-result-detail"><span>주사위 판정 <strong>{{ outcome }}</strong></span><span>내 선택 <strong>{{ label(state.choice) }}</strong></span></div>
+            <dl class="dice-wallet-receipt">
+              <div><dt>베팅 차감</dt><dd>−{{ format(state.amount) }}</dd></div>
+              <div><dt>돌려받은 칩</dt><dd>{{ format(state.amount + state.net) }}</dd></div>
+              <div><dt>정산 후 잔액</dt><dd>{{ format(state.balance) }}</dd></div>
+            </dl>
           </div>
         </template>
         <template v-else>
           <h1>{{ selectedGame.title }}</h1>
-          <p>{{ state.game === 'CRAPS' ? '크랩스 참가자 ' + state.tablePlayers + '/2명 · 친구도 크랩스에 입장해야 시작합니다.' : '다음 판을 기다리는 중이에요.' }}</p>
+          <p>다음 판을 기다리는 중이에요.</p>
         </template>
         <div v-if="!state.game || (state.phase === 'BETTING' && !state.amount)" class="dice-confirm-row">
+          <button v-if="canReturnByGesture && step === 'chip'" type="button" class="dice-back"
+            :disabled="busy || leaving" @click="backToGames">게임 다시 선택</button>
           <button type="button" class="dice-confirm" :disabled="!canConfirm" @click="confirm">선택</button>
         </div>
       </section>
@@ -151,7 +170,7 @@
     <p v-if="state.phase === 'SHUFFLE' || state.phase === 'ROLL'" class="show-caption">
       {{ state.game === 'CRAPS' ? '주사위가 준비되었습니다' : state.phase === 'ROLL' ? '주사위가 멈추는 중…' : '딜러가 주사위를 섞습니다' }}
     </p>
-    <footer>{{ error || inputHint }}</footer>
+    <footer>{{ error || (busy ? '선택을 처리하는 중…' : inputHint) }}</footer>
   </main>
 </template>
 
@@ -164,29 +183,23 @@ import { DiceMenuGesture } from '../../../three/games/dice/diceMenuGesture.js';
 import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
 import '../common/chipVisual.css';
+import { games, pips } from '../../../games/dice/guide.js';
 import { createDiceStage } from '../../../three/games/dice/diceStage.js';
 
-const emit = defineEmits(['exit']);
+const emit = defineEmits(['exit','balance']);
 const chips = [100, 500, 1000, 5000];
-const pips = [
-  [], ['m'], ['tl', 'br'], ['tl', 'm', 'br'], ['tl', 'tr', 'bl', 'br'],
-  ['tl', 'tr', 'm', 'bl', 'br'], ['tl', 'tr', 'ml', 'mr', 'bl', 'br'],
-];
-const games = [
-  { id: 'SIC_BO', title: '식보', english: 'Sic Bo', count: 3, question: '주사위 3개를 보고 작음·큼·같은 눈 중 하나를 맞혀요.',
-    example: '2 + 3 + 4 = 9면 작음. 3·3·3처럼 눈이 모두 같으면 같은 눈 3개예요.',
-    choices: [['SMALL','작음 4–10'], ['BIG','큼 11–17'], ['TRIPLE','같은 눈 3개']] },
-  { id: 'CHUCK', title: '척어럭', english: 'Chuck-a-Luck', count: 3, question: '1부터 6까지 숫자 하나를 고르세요.',
-    example: '예를 들어 4를 골랐다면, 4·4·2에서 두 개가 맞아요.', choices: [1,2,3,4,5,6].map(value => [String(value), String(value)]) },
-  { id: 'CRAPS', title: '크랩스', english: 'Craps', count: 2, question: '한 사람이 주사위 2개를 던져요.',
-    example: '첫 굴림은 7·11이면 성공, 2·3·12면 실패. 그 외 숫자는 목표가 돼요. 이후 7보다 목표가 먼저 나오면 성공입니다. 첫 굴림이 12일 때 실패에 건 칩은 돌려받아요.',
-    choices: [['PASS','성공에 걸기'], ['DONT_PASS','실패에 걸기']] },
-];
+const choiceArt = {
+  SMALL: { dice: [1, 2, 3], hint: '합계 4–10 · 예시' },
+  BIG: { dice: [4, 5, 6], hint: '합계 11–17 · 예시' },
+  TRIPLE: { dice: [3, 3, 3], hint: '세 주사위가 같은 눈' },
+  PASS: { dice: [3, 4], hint: '첫 굴림 7 · 성공 예시' },
+  DONT_PASS: { dice: [1, 2], hint: '첫 굴림 3 · 실패 예시' },
+};
 const state = ref({ connected: 0, dice: [] });
 const selected = ref('SIC_BO');
 const step = ref('chip');
 const amount = ref(100), focused = ref('SIC_BO');
-const busy = ref(false), error = ref(''), cameraStatus = ref('off');
+const busy = ref(false), leaving = ref(false), error = ref(''), cameraStatus = ref('off');
 const cameraOn = computed(() => cameraStatus.value === 'on');
 const handPresent = ref(false), facePresent = ref(false), headCalibrated = ref(false);
 const headEnabled = useGameCameraSetting('dice', 'headEnabled', true), headGain = useGameCameraSetting('dice', 'headGain', 2.6), headReverse = useGameCameraSetting('dice', 'headReverse', false);
@@ -223,28 +236,49 @@ const verdict = computed(() => {
 const canReturnByGesture = computed(() => state.value.phase === 'BETTING' && !state.value.amount);
 const inputHint = computed(() => {
   if (!cameraOn.value) return '클릭 또는 방향키 · Enter로 선택';
-  const controls = '검지 좌우 · 손바닥을 보인 뒤 주먹으로 선택';
-  return canReturnByGesture.value ? controls + ' · 검지 아래로 게임 선택' : controls;
+  const controls = '검지 좌우로 이동 · 주먹으로 선택';
+  return canReturnByGesture.value ? controls + (step.value === 'chip' ? ' · V 손짓으로 게임 선택' : ' · 검지 아래로 게임 선택') : controls;
 });
 const verdictDelay = computed(() => revealDelay.value + Math.max(0, state.value.dice.length - 1) * 490 + 770 + 'ms');
 const revealKey = computed(() => [state.value.game, state.value.round, state.value.started, step.value].join(':'));
 const format = number => Number(number || 0).toLocaleString('ko-KR');
+const canAfford = value => Number(state.value.balance) >= value;
+const diceErrors = {
+  DICE_ROUND_CHANGED: '판이 바뀌었어요. 다시 선택해 주세요.',
+  DICE_ACTION_UNAVAILABLE: '지금은 이 동작을 할 수 없어요.',
+  DICE_BET_CLOSED: '베팅이 마감됐어요. 다음 판에 참여할 수 있어요.',
+  DICE_INVALID_BET: '베팅 구역과 칩 금액을 다시 선택해 주세요.',
+  DICE_INVALID_NUMBER: '베팅 금액을 다시 선택해 주세요.',
+  DICE_INSUFFICIENT_CHIPS: '선택한 금액만큼 보유 칩이 없습니다.',
+  DICE_SETTLEMENT_FAILED: '칩 정산을 완료하지 못했어요. 잠시 뒤 잔액을 다시 확인해 주세요.',
+};
+function diceError(error, action) {
+  const status = error.response?.status;
+  const message = error.response?.data?.message;
+  if (diceErrors[message]) return diceErrors[message];
+  if (status === 401 || status === 403) return '다이스에 접속할 수 없어요. 로그인 상태를 확인해 주세요.';
+  return {
+    bet: '베팅을 완료하지 못했어요. 남은 칩과 베팅 상태를 확인해 주세요.',
+    select: '게임에 입장하지 못했어요. 다시 선택해 주세요.',
+    throw: '주사위를 던지지 못했어요. 현재 차례를 확인해 주세요.',
+  }[action] || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
+}
 const signed = number => (number > 0 ? '+' : '') + format(number);
 const label = id => selectedGame.value.choices.find(([key]) => id === key)?.[1] || id;
 const outcome = computed(() => ({
   SMALL: '작음', BIG: '큼', TRIPLE: '세 눈이 같아요 · 작음과 큼 제외',
   NUMBER: '같은 숫자를 찾아보세요', POINT: '목표 ' + state.value.point,
-  CONTINUE: '목표도 7도 아니어서 한 번 더', PASS: '성공', DONT_PASS: '실패',
+  CONTINUE: '목표도 7도 아니어서 한 번 더', PASS: '슈터 성공', DONT_PASS: '슈터 실패',
   DONT_PUSH: '첫 굴림 12 · 실패 베팅은 반환', CANCELLED: '참가 인원 부족 · 베팅 반환',
 })[state.value.outcome] || '');
 const commands = computed(() => {
   if (!state.value.game) return games.map(game => [game.id, () => enterGame(game.id)]);
   if (state.value.phase === 'BETTING' && !state.value.amount) {
-    if (step.value === 'chip') return chips.filter(value => value <= state.value.balance)
+    if (step.value === 'chip') return chips.filter(canAfford)
       .map(value => ['chip-' + value, () => chooseChip(value)]);
     return selectedGame.value.choices.map(([id]) => [id, () => chooseResult(id)]);
   }
-  if (state.value.myTurn && state.value.tablePlayers >= 2) return [['throw', () => send('throw')]];
+  if (state.value.myTurn) return [['throw', () => send('throw')]];
   return [];
 });
 watch(() => [state.value.game, state.value.round].join(':'), () => {
@@ -256,12 +290,18 @@ watch(commands, entries => {
 });
 function enterGame(game) {
   selected.value = game;
-  if (game === 'CRAPS' && state.value.connected < 2 || !state.value.now) return;
+  if (!state.value.accountWallet) return;
   void send('select', { game });
 }
 function chooseChip(value) {
+  if (!canAfford(value)) return;
   amount.value = value;
   step.value = 'choice';
+}
+function backToGames() {
+  if (!canReturnByGesture.value || busy.value || leaving.value) return;
+  gesture.block();
+  void send('menu');
 }
 function chooseResult(value) {
   void send('bet', { amount: amount.value, choice: value });
@@ -273,9 +313,9 @@ function move(direction) {
   focused.value = options[(index + direction + options.length) % options.length][0];
   if (!state.value.game) selected.value = focused.value;
 }
-const canConfirm = computed(() => !busy.value
+const canConfirm = computed(() => !busy.value && !leaving.value
   && commands.value.some(([id]) => id === focused.value)
-  && (state.value.game || (state.value.now && (focused.value !== 'CRAPS' || state.value.connected >= 2))));
+  && state.value.accountWallet);
 
 function focusOption(id) {
   if (busy.value) return;
@@ -289,16 +329,44 @@ function confirm() {
 }
 function key(event) {
   if (guide.value?.open || event.repeat || ['INPUT', 'BUTTON'].includes(event.target?.tagName) && event.key === 'Enter') return;
+  if (event.key === 'Escape') {
+    if (document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    void exit();
+    return;
+  }
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault();
     move(event.key === 'ArrowLeft' ? -1 : 1);
   } else if (event.key === 'Enter') confirm();
 }
 function publish(next) {
-  if (dead || !next || next.now < (state.value.now || 0)) return;
+  if (dead || leaving.value || !next?.accountWallet || next.now < (state.value.now || 0)) return;
   state.value = { ...next, received: Date.now(), dice: next.dice || [] };
+  if (next.accountWallet && Number.isFinite(next.balance)) emit('balance', next.balance);
   stage.value?.sync(state.value);
 }
+async function openGameSelection() {
+  try {
+    // Clear the previous table before polling, including after a page refresh.
+    const response = await api.post('/dice/actions', { action: 'menu' }, { signal: abort.signal, timeout: 5000 });
+    if (dead || leaving.value) return;
+    const initial = response.data.data;
+    if (!initial?.accountWallet) {
+      error.value = '계정 칩 서비스에 연결하는 중이에요.';
+      pollTimer = setTimeout(openGameSelection, 1500);
+      return;
+    }
+    error.value = '';
+    publish(initial);
+    poll();
+  } catch (e) {
+    if (dead || leaving.value) return;
+    error.value = diceError(e, 'select');
+    pollTimer = setTimeout(openGameSelection, 1500);
+  }
+}
+
 async function poll() {
   try {
     const response = await api.get('/dice/state', { signal: abort.signal, timeout: 5000 });
@@ -306,11 +374,11 @@ async function poll() {
   } catch (e) {
     if (!dead) error.value = '주사위 서버에 연결하지 못했습니다.';
   } finally {
-    if (!dead) pollTimer = setTimeout(poll, 550);
+    if (!dead && !leaving.value) pollTimer = setTimeout(poll, 550);
   }
 }
 async function send(action, fields = {}) {
-  if (busy.value || dead) return;
+  if (busy.value || leaving.value || dead) return;
   busy.value = true;
   error.value = '';
   try {
@@ -318,7 +386,7 @@ async function send(action, fields = {}) {
       { signal: abort.signal, timeout: 7000 });
     publish(response.data.data);
   } catch (e) {
-    if (!dead) error.value = e.response?.data?.message || '요청을 처리하지 못했습니다.';
+    if (!dead && !leaving.value) error.value = diceError(e, action);
   } finally {
     busy.value = false;
   }
@@ -331,24 +399,23 @@ function onFrame(data) {
     headCalibrated.value = Boolean(data.face && stage.value?.head.calibrated);
   }
   if (data.points !== undefined) handPresent.value = Boolean(data.points);
-  if (guide.value?.open) {
+  if (document.querySelector('dialog[open]')) {
     gesture.block();
     return;
   }
   if (data.points === undefined) return;
-  if (busy.value || !commands.value.length) {
+  if (busy.value || leaving.value || !commands.value.length) {
     gesture.block();
     return;
   }
   const context = [state.value.game, state.value.phase, state.value.started, step.value].join(':');
-  const result = gesture.update({ ...data, now, context, aspect: video.value.videoWidth / video.value.videoHeight || 4 / 3 });
-  if (result.undo && canReturnByGesture.value) {
-    gesture.block();
-    void send('menu');
+  const result = gesture.update({ ...data, now, context, allowBack: canReturnByGesture.value && step.value === 'chip', aspect: video.value.videoWidth / video.value.videoHeight || 4 / 3 });
+  if ((result.back || result.undo) && canReturnByGesture.value) {
+    backToGames();
     return;
   }
   if (result.move) move(result.move);
-  if (result.select) confirm();
+  else if (result.select) confirm();
 }
 function toggleCamera() {
   if (cameraOn.value) camera.stop();
@@ -360,8 +427,19 @@ function toggleCamera() {
   }
 }
 async function exit() {
-  await send('leave');
-  emit('exit');
+  if (leaving.value || dead) return;
+  leaving.value = true;
+  clearTimeout(pollTimer);
+  abort.abort();
+  try {
+    const response = await api.post('/dice/actions', { action: 'leave' }, { timeout: 2500 });
+    const latest = response.data.data;
+    if (latest?.accountWallet && Number.isFinite(latest.balance)) emit('balance', latest.balance);
+  } catch {
+    // The server expires disconnected participants even if the leave request fails.
+  } finally {
+    if (!dead) emit('exit');
+  }
 }
 onMounted(() => {
   camera = new HandCamera(video.value, {
@@ -380,7 +458,7 @@ onMounted(() => {
   catch { error.value = '3D 장면을 열지 못했습니다. 버튼으로 계속 진행할 수 있어요.'; }
   window.addEventListener('keydown', key);
   toggleCamera();
-  poll();
+  void openGameSelection();
 });
 onBeforeUnmount(() => {
   dead = true;
@@ -422,7 +500,7 @@ onBeforeUnmount(() => {
 @media (max-width: 560px) { .hand-panel { top: 12px; width: min(9rem, 42vw); gap: 5px; padding: 8px; } .hand-panel button { padding: 6px 5px; font-size: .73rem; } }
 .glass { position: absolute; left: 50%; transform: translateX(-50%); width: min(45rem, 92%); box-sizing: border-box; border: 1px solid #bba27477; border-radius: 12px; background: #11191dea; box-shadow: 0 12px 38px #060f0d6b; padding: .75rem 1rem; text-align: center; }
 .upper { top: max(58px, 13%); }
-.lower { bottom: 7%; width: min(58rem, 94%); min-height: 9rem; padding: 1.1rem 1.3rem; }
+.lower { bottom: 7%; width: min(64rem, 94%); min-height: min(15rem, 36dvh); max-height: 56dvh; overflow: auto; padding: 1.1rem 1.3rem; align-content: center; }
 h1, p { margin: .3rem 0 .6rem; }
 h1 { color: #ecdcb1; font-size: 1.22rem; font-weight: 700; }
 h1 small { font-size: .85rem; margin-left: .5rem; }
@@ -509,15 +587,67 @@ footer { position: absolute; bottom: 0; width: 100%; text-align: center; padding
   .verdict.success, .verdict.fail { animation: none; opacity: 1; }
   .tear-drop { display: none; }
 }
+.dice-bet-card {
+  min-width: clamp(80px, 15vw, 145px);
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  padding: 9px 10px;
+  border: 1px solid #b89965a1;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 0%, #345647, #162d28 78%);
+  color: #fff0ce;
+}
+.dice-bet-card[data-focus="true"] { outline: 2px solid #efd18a; outline-offset: 2px; }
+.dice-bet-card small { color: #e6d7b4; font-size: .71rem; }
+.dice-card-art { display: flex; gap: 3px; }
+.dice-card-art .die-face { width: clamp(16px, 2.6vw, 26px); height: clamp(16px, 2.6vw, 26px); }
+ .dice-stake-heading { display:flex; align-items:center; justify-content:center; gap:8px; color:#ded6bc; font-size:.86rem; }
+.dice-stake-heading strong { color:#ffe2a0; border:1px solid #bc9c6066; background:#162b24; border-radius:20px; padding:3px 10px; font-variant-numeric:tabular-nums; }
+.dice-choice-note { color:#e0e6da; font-size:.82rem; }
+.chuck-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); width:min(100%,590px); margin-inline:auto; gap:clamp(5px,1vw,12px); }
+.chuck-grid .dice-number-card { min-width:0; min-height:clamp(63px,11dvh,88px); padding:8px 3px; background:radial-gradient(ellipse at 50% 0%, #3b5f4b, #132c24 82%); box-shadow: inset 0 1px #fff2c52b, 0 4px 10px #0005; }
+.chuck-grid .dice-card-art .die-face { width:clamp(21px,3vw,34px); height:clamp(21px,3vw,34px); }
+.chuck-grid .dice-number-card[data-focus="true"] { background:linear-gradient(#5a5132,#312920); border-color:#e5c380; }
+@media (max-width: 530px) { .chuck-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+.chip-limit-note { color: #e8d8b1; font-size: .82rem; }
+.dice-result-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
+.dice-result-heading h1 { font-size: clamp(1.4rem, 3vw, 2rem); margin: 0; }
+.dice-result-heading small, .dice-result-detail span { color: #dbd6c4; }
+.dice-result-net { text-align: right; display: grid; gap: 3px; }
+.dice-result-net strong { color: #f1e5c9; font-size: clamp(1.1rem, 2.8vw, 1.55rem); font-variant-numeric: tabular-nums; }
+.settled-win .dice-result-net strong { color: #ffdc83; }
+.settled-loss .dice-result-net strong { color: #a8d5fe; }
+.dice-result-detail { display: flex; gap: 6px 18px; flex-wrap: wrap; text-align: left; padding-block: 6px; font-size: .84rem; }
+.dice-result-detail strong { margin-inline-start: 4px; color: #fff2ce; }
+.dice-wallet-receipt { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 5px 0 0; }
+.dice-wallet-receipt div { padding: 6px 2px; border: 1px solid #bda57245; border-radius: 7px; background: #10271e; }
+.dice-wallet-receipt div:last-child { border-color: #caac70; }
+@media (max-width: 560px) { .lower { padding: .75rem; } .dice-wallet-receipt { gap: 4px; } }
+.dice-wallet-receipt div { display: grid; justify-items: center; min-width: 0; }
+.dice-wallet-receipt dt { color: #d9cba8; font-size: .75rem; }
+.dice-wallet-receipt dd { margin: 0; color: #fff3d3; font-weight: 700; font-variant-numeric: tabular-nums; }
 </style>
 
 <style scoped src="./diceSelection.css"></style>
 <style scoped>
 .dice-confirm-row {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   margin-top: .85rem;
 }
+ .lower button.dice-back {
+  margin-inline-end: auto;
+  min-height: 2.55rem;
+  padding-inline: 16px;
+  border: 1px solid #bca16d88;
+  background: #1b302a;
+  color: #f0dfb7;
+  border-radius: 8px;
+}
+.lower button.dice-back:hover:not(:disabled) { background: #2c493b; }
 .lower button.dice-confirm {
   min-width: 7rem;
   min-height: 2.55rem;

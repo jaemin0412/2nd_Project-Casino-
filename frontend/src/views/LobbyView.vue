@@ -118,6 +118,7 @@ function onBlackjackSettled(){auth.fetchMe().then(()=>dispatchHudSync(auth.user?
 function closeBlackjack(){activeBlackjack.value=null;}
 const DiceGameView = defineAsyncComponent(() => import('../components/games/dice/DiceGameView.vue'));
 const activeDice = ref(false);
+function closeDice(){activeDice.value=false;auth.fetchMe().then(()=>dispatchHudSync(auth.user?.chipBalance)).catch(()=>{});}
 function enterDice() {
   if (activeDice.value || activeBlackjack.value || activeGame.value) return;
   roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
@@ -468,7 +469,7 @@ async function handleOpenZone(zoneId, zonePosition) {
 
     <BlackjackGameView v-if="activeBlackjack" :room-id="activeBlackjack.roomId" @balance="onBlackjackBalance" @settled="onBlackjackSettled" @exit="closeBlackjack" />
 
-    <DiceGameView v-if="activeDice" @exit="activeDice = false" />
+    <DiceGameView v-if="activeDice" @balance="onBlackjackBalance" @exit="closeDice" />
 
     <CardTableOverlay
       v-if="activeCardGame"

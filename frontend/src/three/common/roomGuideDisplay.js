@@ -1,4 +1,5 @@
 import './roomGuideTheme.css';
+import './roomGuideFrame.css';
 import * as THREE from 'three';
 import { loadRoomModels } from './modelLoader.js';
 import { playNpcVoice } from '../../utils/npcVoice.js';
@@ -95,7 +96,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, mo
     prompt.hidden = true;
     prompt.style.cssText = 'position:fixed;bottom:20%;left:50%;translate:-50% 0;z-index:60;padding:.65rem 1rem;background:#201815;color:#f2d69e;border:1px solid #c9a96b;border-radius:8px;cursor:pointer';
     const dialog = document.createElement('dialog');
-    dialog.className = 'room-guide-dialog';
+    dialog.className = 'room-guide-dialog room-guide-frame';
     const title = document.createElement('h2');
     title.textContent = guide.title;
     const instructions = document.createElement('ul');
@@ -147,17 +148,16 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, mo
       }
     }
     let disposeTutorial;
+    const body = document.createElement('div');
+    body.className = 'room-guide-body';
     if (mountTutorial) {
-      dialog.classList.add('baccarat-guide-frame');
-      const body = document.createElement('div');
-      body.className = 'baccarat-guide-body';
       const content = document.createElement('div');
       content.append(...dialog.childNodes);
       const tutorial = document.createElement('div');
       const actions = document.createElement('div');
       actions.className = 'room-guide-actions';
       const switchTarget = document.createElement('div');
-      switchTarget.className = 'baccarat-guide-switch';
+      switchTarget.className = 'room-guide-switch';
       const start = document.createElement('button');
       start.type = 'button';
       start.className = 'guide-close guide-primary';
@@ -175,7 +175,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, mo
           endTutorial();
           return;
         }
-        disposeTutorial = mountTutorial(tutorial, switchTarget);
+        disposeTutorial = mountTutorial(tutorial, switchTarget, () => dialog.close());
         content.hidden = true;
         start.textContent = '게임 설명으로 돌아가기';
         start.classList.remove('guide-primary');
@@ -186,7 +186,13 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, mo
       actions.append(switchTarget, start, close);
       body.append(content, tutorial);
       dialog.append(body, actions);
-    } else dialog.append(close);
+    } else {
+      body.append(...dialog.childNodes);
+      const actions = document.createElement('div');
+      actions.className = 'room-guide-actions';
+      actions.append(close);
+      dialog.append(body, actions);
+    }
     document.body.append(prompt, dialog);
 
     function inRange() {

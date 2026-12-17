@@ -1,5 +1,5 @@
 <template>
-  <Teleport defer to="#roulette-camera-controls">
+  <Teleport defer :to="cameraTarget">
     <GameSidePanel
       embedded
       label="룰렛 카메라 및 모션 안내"
@@ -19,9 +19,9 @@
   </Teleport>
 
 
-  <Teleport to="body">
+  <Teleport to="body" :disabled="embedded">
     <span v-show="cursor" class="roulette-hand-cursor" :class="{ aimed: target }"
-      :style="{ left: (cursor?.x ?? 0) + 'px', top: (cursor?.y ?? 0) + 'px' }" aria-hidden="true"><RouletteHandCursor v-if="state === 'on'" /></span>
+      :style="{ transform: cursorTransform }" aria-hidden="true"><RouletteHandCursor v-if="state === 'on'" /></span>
   </Teleport>
 </template>
 
@@ -32,9 +32,9 @@ import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
 import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
-import { classifyRouletteFist, moveRouletteCursor, RouletteBetGesture, ROULETTE_GESTURE } from '../../../games/roulette/betGesture.js';
+import { classifyRouletteFist, findRouletteControl, moveRouletteCursor, RouletteBetGesture, ROULETTE_GESTURE, RouletteTipFilter, rouletteUnlockSample } from '../../../games/roulette/betGesture.js';
 
-const props = defineProps({ board: Object, betPanel: Object, enabled: Boolean, action: Object, revision: Number, lockedControl: String });
+const props = defineProps({ board: Object, betPanel: Object, panelReady: Boolean, cameraTarget: String, embedded: Boolean, enabled: Boolean, action: Object, revision: Number, lockedControl: String });
 const emit = defineEmits(['dwell', 'hover', 'command', 'lost', 'look', 'unlock']);
 const video = ref(null);
 const state = ref('off');
@@ -48,6 +48,29 @@ watch(headEnabled, enabled => {
 watch(swapHand, enabled => { if (camera) camera.swapHand = enabled; });
 const error = ref('');
 const cursor = shallowRef(null);
+const visibleCursor = shallowRef(null);
+const cursorTransform = computed(() => {
+  const position = visibleCursor.value ?? cursor.value;
+  return position ? 'translate3d(' + position.x + 'px,' + position.y + 'px,0) translate(-50%, -12%)' : '';
+});
+let animationFrame;
+let lastPaint;
+function paintCursor(now) {
+  animationFrame = undefined;
+  const goal = cursor.value;
+  if (!goal) return;
+  const position = visibleCursor.value;
+  const dt = lastPaint === undefined ? 16 : Math.min(50, now - lastPaint);
+  lastPaint = now;
+  const blend = 1 - Math.exp(-dt / 42);
+  if (!position || Math.hypot(goal.x - position.x, goal.y - position.y) < .25) {
+    visibleCursor.value = goal;
+    lastPaint = undefined;
+    return;
+  }
+  visibleCursor.value = { x: position.x + (goal.x - position.x) * blend, y: position.y + (goal.y - position.y) * blend };
+  animationFrame = requestAnimationFrame(paintCursor);
+}
 const target = ref(null);
 const running = computed(() => ['permission', 'loading', 'on'].includes(state.value));
 const message = computed(() => error.value || ({
@@ -57,46 +80,35 @@ const message = computed(() => error.value || ({
 }[state.value] ?? ''));
 
 const gesture = new RouletteBetGesture();
+const tipFilter = new RouletteTipFilter();
 let camera;
 let trackingTimeout;
 let lastFrame = 0;
 let previousTip = null;
 let downStart = null;
+let releasedChip = null;
 let cursorArea = null;
+let enteringPanel = false;
 let missedSince = null;
-let chipAim = null;
 
 function clearPointer() {
   clearTimeout(trackingTimeout);
   cursor.value = null;
+  visibleCursor.value = null;
+  cancelAnimationFrame(animationFrame);
+  animationFrame = lastPaint = undefined;
   target.value = null;
   lastFrame = 0;
   previousTip = null;
   downStart = null;
   cursorArea = null;
+  releasedChip = null;
+  enteringPanel = false;
   missedSince = null;
-  chipAim = null;
+  tipFilter.reset();
   gesture.reset();
   emit('hover', {});
   emit('lost');
-}
-
-function lowerIndex(points, now) {
-  const wrist = points[0];
-  const extended = (base) => {
-    const distance = (p) => Math.hypot(p.x - wrist.x, p.y - wrist.y);
-    return distance(points[base + 3]) > distance(points[base + 1]) * 1.07;
-  };
-  if (!extended(5) || [9, 13, 17].filter(extended).length >= 2) {
-    downStart = null;
-    return false;
-  }
-  const { x, y } = points[8];
-  if (!downStart || y < downStart.y - .018 || Math.abs(x - downStart.x) > .07 || now - downStart.now > 460) {
-    downStart = { x, y, now };
-    return false;
-  }
-  return y - downStart.y >= .105 && (y - downStart.y) * 1000 / Math.max(1, now - downStart.now) >= .28;
 }
 
 function onHandFrame({ points, confidence = 1, aspect = 4 / 3, timestamp }) {
@@ -108,11 +120,9 @@ function onHandFrame({ points, confidence = 1, aspect = 4 / 3, timestamp }) {
   }
   if (confidence < .30 || !tip || !Number.isFinite(tip.x + tip.y)) {
     missedSince ??= now;
+    downStart = null;
     gesture.cancelFist();
     return;
-  }
-  if (lastFrame && now - lastFrame > ROULETTE_GESTURE.trackingGapMs) {
-    previousTip = { x: tip.x, y: tip.y };
   }
   const missingSince = missedSince;
   missedSince = null;
@@ -120,32 +130,39 @@ function onHandFrame({ points, confidence = 1, aspect = 4 / 3, timestamp }) {
   trackingTimeout = setTimeout(clearPointer, ROULETTE_GESTURE.cursorGraceMs);
   const area = props.betPanel ?? props.board;
   const rect = area.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
+  if (!rect.width || !rect.height || (props.betPanel && !props.panelReady)) return;
   const fist = classifyRouletteFist(points, aspect);
   const areaChanged = cursorArea !== area;
   if (areaChanged) {
     cursorArea = area;
-    chipAim = null;
-    if (props.betPanel && cursor.value) {
+    releasedChip = null;
+    enteringPanel = Boolean(props.betPanel && cursor.value);
+    if (enteringPanel) {
       const chip = area.querySelector('.roulette-chip.focused')?.getBoundingClientRect();
       const entry = chip ?? rect;
       cursor.value = { x: entry.left + entry.width / 2, y: entry.top + entry.height / 2 };
       gesture.invalidate();
     }
   }
-  const holdingChipAim = chipAim && Math.hypot(
-    tip.x - chipAim.x, tip.y - chipAim.y,
-  ) <= ROULETTE_GESTURE.chipAimRadius;
-  if (chipAim && !holdingChipAim) {
-    previousTip = chipAim;
-    chipAim = null;
+  const elapsed = lastFrame ? now - lastFrame : 33;
+  const rebase = areaChanged || missingSince !== null || elapsed > ROULETTE_GESTURE.sampleGapMs;
+  if (rebase) tipFilter.reset();
+  const filteredTip = tipFilter.update(tip, elapsed);
+  if (!enteringPanel) {
+    cursor.value = moveRouletteCursor(
+      rect, cursor.value, rebase ? filteredTip : previousTip, filteredTip,
+      Boolean(props.lockedControl || fist === 'closed'), elapsed,
+    );
   }
-  cursor.value = moveRouletteCursor(
-    rect, cursor.value, areaChanged ? tip : previousTip, tip,
-    Boolean(props.lockedControl || holdingChipAim), lastFrame ? now - lastFrame : 33,
-  );
-  previousTip = { x: tip.x, y: tip.y };
+  previousTip = filteredTip;
   lastFrame = now;
+  if (enteringPanel) {
+    if (animationFrame === undefined) animationFrame = requestAnimationFrame(paintCursor);
+    const visible = visibleCursor.value;
+    if (!visible || Math.hypot(visible.x - cursor.value.x, visible.y - cursor.value.y) > 3) return;
+    enteringPanel = false;
+    gesture.invalidate();
+  }
 
   let hit;
   if (props.lockedControl) {
@@ -155,7 +172,10 @@ function onHandFrame({ points, confidence = 1, aspect = 4 / 3, timestamp }) {
       cursor.value = { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
       hit = props.lockedControl;
     }
-    if (points.length === 21 && lowerIndex(points, now)) {
+    const unlock = rouletteUnlockSample(points, now, downStart);
+    downStart = unlock.origin;
+    if (unlock.unlocked) {
+      releasedChip = props.lockedControl;
       downStart = null;
       gesture.invalidate();
       emit('unlock');
@@ -163,33 +183,19 @@ function onHandFrame({ points, confidence = 1, aspect = 4 / 3, timestamp }) {
     }
   } else {
     downStart = null;
-    const control = document.elementFromPoint(cursor.value.x, cursor.value.y)?.closest('[data-dwell]');
-    if (control && area.contains(control)) {
-      hit = control.disabled ? null : control.dataset.dwell;
-    } else if (props.betPanel) {
-      let nearestDistance = Infinity;
-      for (const chip of area.querySelectorAll('.roulette-chip')) {
-        const bounds = chip.getBoundingClientRect();
-        const dx = cursor.value.x - (bounds.left + bounds.width / 2);
-        const dy = cursor.value.y - (bounds.top + bounds.height / 2);
-        const distance = Math.hypot(dx, dy);
-        if (distance <= Math.min(bounds.width, bounds.height) / 2 + (gesture.hit === chip.dataset.dwell ? 17 : 8) && distance < nearestDistance) {
-          hit = chip.dataset.dwell;
-          nearestDistance = distance;
-        }
-      }
-    }
+    hit = findRouletteControl(area, cursor.value, gesture.hit);
+    if (hit === releasedChip) hit = null;
+    else releasedChip = null;
   }
-  if (hit?.startsWith('chip:') && !props.lockedControl) {
-    chipAim ??= { x: tip.x, y: tip.y };
-  } else chipAim = null;
-  target.value = hit;
   const selected = props.action;
   const action = selected && props.lockedControl && hit === 'chip:' + selected.chip ? selected : null;
   const event = gesture.update({
     x: tip.x, y: tip.y, now, hit, action,
     fist, missingSince,
   });
+  if (areaChanged) visibleCursor.value = cursor.value;
+  if (animationFrame === undefined) animationFrame = requestAnimationFrame(paintCursor);
+  target.value = event.hit ?? null;
   emit('hover', props.lockedControl ? {} : event);
   if (event.dwell && !props.lockedControl) emit('dwell', event.dwell);
   if (event.command) emit('command', event.command);
@@ -211,7 +217,7 @@ function toggleCamera() {
     },
     onResult(sample) {
       if (sample.faceSampled) {
-        emit('look', sample.face || sample.headPose ? sample : null);
+        if (sample.face || sample.headPose) emit('look', sample);
         return;
       }
       onHandFrame(sample);
@@ -223,7 +229,7 @@ function toggleCamera() {
   void camera.start();
 }
 
-watch(() => props.revision, () => { downStart = null; chipAim = null; gesture.invalidate(); }, { flush: 'sync' });
+watch(() => props.revision, () => { downStart = null; gesture.invalidate(); }, { flush: 'sync' });
 watch(() => props.enabled, (enabled) => { if (!enabled) clearPointer(); });
 onMounted(toggleCamera);
 
@@ -244,9 +250,9 @@ onBeforeUnmount(() => {
 .roulette-hand-cursor {
   position: fixed;
   z-index: 65;
-  transform: translate(-50%, -12%);
+  top: 0;
+  left: 0;
   pointer-events: none;
-  transition: left 55ms linear, top 55ms linear;
   width: 52px;
   height: 62px;
   filter: drop-shadow(0 2px 6px #000a);

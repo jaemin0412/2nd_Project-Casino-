@@ -151,7 +151,9 @@ let currentRoom = null;
 let currentRoomGroup = null;
 let currentRoomRuntime = null;
 let rouletteView = null;
-const rouletteHead = new HeadLook();
+const rouletteHead = new HeadLook({
+  sampleWindow: 3, yawOn: .074, yawOff: .05, pitchOn: .065, pitchOff: .045, responseScale: .68,
+});
 const slotHead = new HeadLook();
 const rouletteRotation = new THREE.Euler(0, 0, 0, 'YXZ');
 const rouletteOffset = new THREE.Quaternion();

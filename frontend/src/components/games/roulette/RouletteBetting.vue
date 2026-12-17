@@ -1,9 +1,9 @@
 <template>
-  <div id="roulette-camera-controls" class="camera-controls"></div>
-  <RouletteHandPointer :board="board" :bet-panel="betPanel" :enabled="available" :revision="revision" :action="action" :locked-control="lockedControl"
+  <div v-if="!practice || practiceCamera" :id="cameraId" class="camera-controls" :class="{ 'practice-camera': practice }"></div>
+  <RouletteHandPointer v-if="!practice || practiceCamera" :camera-target="'#' + cameraId" :embedded="practice" :board="board" :bet-panel="betPanel" :panel-ready="panelReady" :enabled="available" :revision="revision" :action="action" :locked-control="lockedControl"
     @look="emit('look', $event)" @dwell="activate" @hover="hover = $event" @command="handleFist" @unlock="unlockControl" />
 
-  <button type="button" class="exit" @click="emit('exit')">방으로 돌아가기</button>
+  <button v-if="!practice" type="button" class="exit" @click="emit('exit')">방으로 돌아가기</button>
   <div v-if="showResult && lastResult?.parsed" class="roulette-result-monitor"
     :class="lastResult.isWin ? 'is-win' : 'is-loss'" role="status">
     <span class="result-pocket" aria-hidden="true">당첨 번호</span>
@@ -11,12 +11,11 @@
       :aria-label="'당첨 번호 ' + lastResult.parsed.winningNumber">{{ lastResult.parsed.winningNumber }}</span>
     <strong :class="lastResult.isWin ? 'success' : 'fail'">{{ lastResult.isWin ? 'SUCCESS' : 'FAIL' }}</strong>
   </div>
-  <p v-if="seconds" class="roulette-countdown" role="status">베팅 시작까지 {{ seconds }}초</p>
 
-  <section v-else-if="!pending" ref="board" class="roulette-monitor" aria-label="룰렛 베팅판">
+  <section v-else-if="!pending" ref="board" class="roulette-monitor" :class="{ 'practice-board': practice }" aria-label="룰렛 베팅판">
     <header>
       <strong>ROULETTE · BETTING</strong>
-      <span>검지로 잠깐 가리켜 선택 · 주먹으로 칩 놓기</span>
+      <span>{{ practice ? (chosen ? '칩을 골라 놓고 BAT!로 연습을 마쳐요.' : '숫자나 색을 하나 골라보세요.') : '검지로 칸 가리키기 · 주먹으로 칩 놓기' }}</span>
     </header>
 
     <div class="roulette-grid">
@@ -32,45 +31,65 @@
 
     </div>
     <div class="chip-tray-slot">
-      <section v-if="chosen" ref="betPanel" class="chip-picker" aria-label="룰렛 임시 베팅">
-        <div class="roulette-summary">
-          <strong class="roulette-tile" :class="selectedZone?.tone" :aria-label="selectedLabel">{{ selectedZone?.label }}</strong>
-          <span>배팅금액 <strong>{{ format(targetAmount) }}칩</strong></span>
-        </div>
-        <div class="chip-options">
-          <button v-for="{ value } in denominations" :key="value" type="button" class="shared-chip roulette-chip"
-            :class="['chip-' + value, { focused: chip === value, dwelling: hover.hit === 'chip:' + value }]"
-            :style="progressStyle('chip:' + value)" :data-dwell="'chip:' + value"
-            :aria-pressed="chip === value" @click="selectChip(value)">
-            {{ format(value) }}
-            <span v-if="chip === value" class="chip-check" aria-hidden="true">✓</span>
-          </button>
-          <div class="draft-confirm">
-            <button type="button" class="bat-button" aria-label="배팅 완료" data-dwell="confirm" :disabled="!total"
-              :class="{ dwelling: hover.hit === 'confirm' }" :style="progressStyle('confirm')"
-              @click="submit">BAT!</button>
+      <section class="stake-preview" aria-label="담아둔 베팅">
+        <span class="stake-preview-label">담아둔 베팅</span>
+        <div v-if="draftTiles.length" class="stake-tiles" tabindex="0">
+          <div v-for="tile in draftTiles" :key="tile.id" class="stake-ticket" :class="{ current: chosen === tile.id }">
+            <strong class="roulette-tile" :class="tile.tone">{{ tile.name }}</strong>
+            <span>{{ format(tile.amount) }}칩</span>
           </div>
         </div>
-        <div class="draft-actions">
-          <button type="button" class="overlay-button" @click="place(chosen, chip)">칩 놓기</button>
-          <button type="button" class="overlay-button" :disabled="!history.length" @click="undo">되돌리기</button>
-          <button type="button" class="overlay-button" data-dwell="close"
-            :class="{ dwelling: hover.hit === 'close' }" :style="progressStyle('close')"
-            @click="closeOverlay">닫기</button>
-        </div>
+        <span v-else class="stake-empty">칩을 놓으면 칸과 금액이 여기에 표시됩니다.</span>
       </section>
+      <Transition name="chip-expand" :duration="expandDuration"
+        @before-enter="panelReady = false" @after-enter="panelReady = true" @before-leave="panelReady = false">
+        <div v-if="chosen" class="chip-expansion">
+          <div class="chip-expansion-content">
+            <section ref="betPanel" class="chip-picker" aria-label="룰렛 임시 베팅">
+              <div class="roulette-summary">
+                <strong class="roulette-tile" :class="selectedZone?.tone" :aria-label="selectedLabel">{{ selectedZone?.label }}</strong>
+                <span>배팅금액 <strong>{{ format(targetAmount) }}칩</strong></span>
+              </div>
+              <div class="chip-options">
+                <button v-for="{ value } in denominations" :key="value" type="button" class="shared-chip roulette-chip"
+                  :class="['chip-' + value, { focused: chip === value, dwelling: hover.hit === 'chip:' + value }]"
+                  :style="progressStyle('chip:' + value)" :data-dwell="'chip:' + value"
+                  :aria-pressed="chip === value" @click="selectChip(value)">
+                  {{ format(value) }}
+                  <span v-if="chip === value" class="chip-check" aria-hidden="true">✓</span>
+                </button>
+              </div>
+              <div class="draft-confirm">
+                  <button type="button" class="bat-button add-bet-button" data-dwell="add-bet" :disabled="!targetAmount"
+                    :class="{ dwelling: hover.hit === 'add-bet' }" :style="progressStyle('add-bet')"
+                    @click="addBet">추가 베팅</button>
+                  <button type="button" class="bat-button" aria-label="배팅 완료" data-dwell="confirm" :disabled="!total"
+                    :class="{ dwelling: hover.hit === 'confirm' }" :style="progressStyle('confirm')"
+                    @click="submit">BAT!</button>
+              </div>
+              <div class="draft-actions">
+                <button type="button" class="overlay-button place-chip-button" @click="place(chosen, chip)">칩 놓기</button>
+                <button type="button" class="overlay-button" :disabled="!history.length" @click="undo">직전 칩 취소</button>
+                <button type="button" class="overlay-button" data-dwell="close"
+                  :class="{ dwelling: hover.hit === 'close' }" :style="progressStyle('close')"
+                  @click="closeOverlay">베팅판 보기</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </Transition>
+      <footer v-if="total && !chosen" class="board-actions">
+        <button type="button" class="overlay-button" @click="undo">직전 칩 취소</button>
+        <button type="button" class="bat-button" aria-label="배팅 완료" @click="submit">BAT!</button>
+      </footer>
     </div>
-    <footer v-if="total && !chosen">
-      <button type="button" class="overlay-button" @click="undo">되돌리기</button>
-      <button type="button" class="bat-button" aria-label="배팅 완료" @click="submit">BAT!</button>
-    </footer>
     <p class="roulette-gesture-hint" aria-live="polite">{{ gestureHint }}</p>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
   </section>
 </template>
 
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue';
 import RouletteHandPointer from './RouletteHandPointer.vue';
 import '../common/chipVisual.css';
 import { playNpcVoice, stopNpcVoice } from '../../../utils/npcVoice.js';
@@ -78,18 +97,16 @@ import { playRouletteChip } from '../../../utils/rouletteSfx.js';
 
 const props = defineProps({
   state: { type: Object, required: true },
-  playing: Boolean, lastResult: Object, chipBalance: Number, minBet: Number,
+  playing: Boolean, lastResult: Object, chipBalance: Number, minBet: Number, practice: Boolean, practiceCamera: Boolean,
 });
 const emit = defineEmits(['play', 'exit', 'look']);
 const { CHIP_DENOMS: denominations, RED_NUMBERS, ROULETTE_GRID_NUMBERS, DOZEN_BETS, OUTSIDE_BETS } = props.state;
+const cameraId = props.practice ? 'roulette-practice-' + useId() : 'roulette-camera-controls';
 const board = ref(null);
 const betPanel = ref(null);
-const seconds = ref(5);
-watch(seconds, (remaining) => {
-  if (remaining === 0) {
-    playNpcVoice('roulette-dealer-start', { retryOnInput: true });
-  }
-});
+const panelReady = ref(false);
+const expandDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ? 0 : { enter: 680, leave: 280 };
 const chosen = ref(null);
 const chip = ref(denominations[0].value);
 const draft = ref({});
@@ -102,17 +119,16 @@ const pending = ref(false);
 const showResult = ref(false);
 const total = computed(() => Object.values(draft.value).reduce((sum, value) => sum + value, 0));
 const targetAmount = computed(() => draft.value[chosen.value] ?? 0);
-const available = computed(() => !seconds.value && !pending.value && !props.playing);
+const available = computed(() => !pending.value && !props.playing);
 const gestureHint = computed(() => {
   if (lockedControl.value) return '주먹으로 칩 한 개 · 2초 유지하면 연속 담기 · 검지를 아래로 내리면 칩 선택이 해제됩니다.';
-  if (chosen.value) return '검지로 칩을 2초 가리켜 선택하세요. BAT!를 잠깐 가리키면 바로 확정, 닫기를 가리키면 베팅판으로 돌아갑니다.';
-  return '검지로 베팅할 숫자나 구역을 잠깐 가리켜 선택하세요.';
+  if (chosen.value) return '검지로 칩을 2초 가리켜 선택하세요. 다른 칸에도 걸려면 추가 베팅, 전부 제출하려면 BAT!를 가리키세요.';
+  return '검지로 베팅할 숫자나 구역을 약 0.75초 가리켜 선택하세요.';
 });
 const action = computed(() => chosen.value && {
   target: chosen.value, chip: chip.value, confirm: false, revision: revision.value,
 });
 const format = (amount) => amount.toLocaleString('ko-KR');
-let timer;
 let confirmFallback;
 let resultTimer;
 
@@ -130,6 +146,10 @@ const groupLabels = {
   LOW: '1~18 범위', HIGH: '19~36 범위',
   DOZEN_1: '1~12 범위', DOZEN_2: '13~24 범위', DOZEN_3: '25~36 범위',
 };
+const draftTiles = computed(() => Object.entries(draft.value).map(([id, amount]) => {
+  const zone = zones.find(entry => entry.id === id);
+  return { id, amount, tone: zone?.tone, name: zone?.number != null ? zone.label : groupLabels[id] ?? zone?.label ?? id };
+}));
 const selectedZone = computed(() => zones.find(({ id }) => id === chosen.value));
 const resultTone = computed(() => {
   const number = Number(props.lastResult?.parsed?.winningNumber);
@@ -150,11 +170,12 @@ const covered = computed(() => {
 });
 
 function progressStyle(id) {
-  return { '--dwell': hover.value.hit === id ? `${hover.value.progress * 100}%` : '0%' };
+  return { '--dwell': hover.value.hit === id ? hover.value.progress : 0 };
 }
 
 function invalidate() {
   lockedControl.value = null;
+  hover.value = {};
   revision.value++;
 }
 
@@ -176,9 +197,15 @@ function closeOverlay() {
   invalidate();
 }
 
+function addBet() {
+  if (available.value && targetAmount.value) closeOverlay();
+}
+
 function activate(id) {
   if (!available.value) return;
-  if (id === 'close') {
+  if (id === 'add-bet') {
+    addBet();
+  } else if (id === 'close') {
     if (chosen.value) closeOverlay();
   } else if (id === 'confirm') {
     if (total.value) submit();
@@ -279,16 +306,10 @@ watch(() => props.playing, (playing, wasPlaying) => {
 });
 
 onMounted(() => {
-  const deadline = performance.now() + 5000;
-  timer = setInterval(() => {
-    seconds.value = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
-    if (!seconds.value) clearInterval(timer);
-  }, 100);
   window.addEventListener('keydown', onKeyDown);
 });
 onBeforeUnmount(() => {
-  stopNpcVoice();
-  clearInterval(timer);
+  if (!props.practice) stopNpcVoice();
   clearTimeout(confirmFallback);
   clearTimeout(resultTimer);
   window.removeEventListener('keydown', onKeyDown);

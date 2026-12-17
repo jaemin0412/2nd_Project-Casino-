@@ -1,7 +1,7 @@
 <template>
-  <dialog ref="dialog" class="baccarat-help baccarat-guide-frame" aria-labelledby="baccarat-help-title" @cancel.prevent="$emit('close')" @keydown.stop @click="backdrop">
+  <dialog ref="dialog" class="baccarat-help room-guide-frame" aria-labelledby="baccarat-help-title" @cancel.prevent="$emit('close')" @keydown.stop @click="backdrop">
     <header><div><small>CASH-NO · 게임 안내</small><h2 id="baccarat-help-title">칩을 놓고, 딜러의 결과를 기다리세요</h2></div><button autofocus aria-label="게임 설명 닫기" @click="$emit('close')">✕</button></header>
-    <div ref="body" class="baccarat-guide-body">
+    <div ref="body" class="room-guide-body">
     <BaccaratTutorial v-if="tutorialOpen" ref="tutorial" :camera-state="cameraState" :camera-error="cameraError" :switch-target="switchTarget" @camera="$emit('tutorial-camera', $event)" />
     <template v-else>
     <ol>
@@ -17,7 +17,7 @@
     </template>
     </div>
     <footer>
-      <div ref="switchTarget" class="baccarat-guide-switch"></div>
+      <div ref="switchTarget" class="room-guide-switch"></div>
       <button type="button" :class="{ 'tutorial-button': !tutorialOpen }" @click="toggleTutorial">{{ tutorialOpen ? '게임 설명으로 돌아가기' : '튜토리얼 시작' }}</button>
       <button type="button" @click="$emit('close')">닫기 (Esc)</button>
     </footer>
@@ -26,7 +26,7 @@
 <script setup>
 import {nextTick,onMounted,onBeforeUnmount,ref} from 'vue';
 import BaccaratTutorial from './BaccaratTutorial.vue';
-import './baccaratGuideFrame.css';
+import '../../../three/common/roomGuideFrame.css';
 defineProps({cameraState:String,cameraError:String});
 const tutorialOpen=ref(false),tutorial=ref(null),body=ref(null),switchTarget=ref(null);
 defineExpose({handFrame:data=>tutorial.value?.handFrame(data)});

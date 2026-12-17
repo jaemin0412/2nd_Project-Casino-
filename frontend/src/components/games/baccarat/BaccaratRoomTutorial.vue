@@ -8,7 +8,6 @@ import { onBeforeUnmount, ref } from 'vue';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import BaccaratTutorial from './BaccaratTutorial.vue';
-import './baccaratGuideFrame.css';
 
 defineProps({ switchTarget: Object });
 const video = ref(null);

@@ -27,6 +27,7 @@ const props = defineProps({
   sectors: { type: Array, required: true },
 });
 
+const emit = defineEmits(['landed', 'unavailable']);
 const viewport = ref(null);
 const message = ref('3D 휠 준비 중…');
 const focusView = ref(false);
@@ -220,6 +221,7 @@ onMounted(() => {
         if (frame.done) {
           phase = 'landed';
           landedNumber.value = landing.number;
+          emit('landed', landing.number);
           holdUntil = time + HOLD_MS;
           render();
         }
@@ -233,6 +235,7 @@ onMounted(() => {
       if (phase === 'landed' && !zoom && cameraMix < 0.25) focusView.value = false;
     });
   } catch (error) {
+    emit('unavailable');
     message.value = error.message || '3D 휠을 불러오지 못했습니다.';
   }
 });

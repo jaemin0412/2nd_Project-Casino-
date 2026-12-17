@@ -1,6 +1,6 @@
 <template>
   <section class="baccarat-hud">
-    <div class="history"><BaccaratRoadmap :state="state"/></div>
+    <div class="history"><BaccaratRoadmap live :state="state" :table-state="tableState"/></div>
     <div class="bet-panel">
       <div class="bet-title"><span>{{ tableState?.myBet ? '확정 베팅' : '담은 칩 · 미확정' }} <b>{{ betAmount.toLocaleString() }}</b></span><span>{{ tableState?.phase==='BETTING' ? (tableState.myBet ? '베팅 완료 · 대기' : Math.max(0,Math.ceil((tableState.deadline-tableState.serverTime)/1000))+'초 · '+tableState.confirmedCount+'/'+tableState.eligibleCount+'명 완료') : '딜러 진행 중' }}</span></div>
       <small class="balance-line">
@@ -46,7 +46,7 @@ watch(balance, (current, previous) => {
 function removeBalanceChange(id) {
   balanceChanges.value = balanceChanges.value.filter((change) => change.id !== id);
 }
-defineExpose({placeChip,setChip});
+defineExpose({placeChip,setChip,confirmWithGesture:()=>{if(!props.tableState?.myBet)submitPlay();}});
 </script>
 <style scoped>
 .balance-line { justify-self: start; }
@@ -79,6 +79,6 @@ defineExpose({placeChip,setChip});
 }
 .baccarat-result{position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:39;display:grid;gap:5px;text-align:center;padding:12px 22px;border:1px solid #bfa36a88;border-radius:10px;background:#14231de8;color:#ead7a8;pointer-events:none;max-width:55vw;box-shadow:0 8px 22px #0005}.baccarat-result strong{font-size:14px}.baccarat-result span{font-size:12px;color:#c3cec2}
 .baccarat-hud{position:fixed;bottom:0;left:0;right:0;z-index:40;display:flex;gap:24px;align-items:center;justify-content:center;padding:16px 24px;background:linear-gradient(#101a15ed,#0b110efc);border-top:1px solid #bda57155;color:#e3d5b4;box-shadow:0 -12px 32px #0005;}
-.history{flex-shrink:0}.bet-panel{width:min(520px,45vw);display:grid;gap:9px}.bet-title{display:flex;justify-content:space-between;font-size:11px;color:#b8c3b6}.bet-title b{font-size:16px;color:#edddad;margin-left:8px}.choices{display:grid;grid-template-columns:1fr .7fr 1fr;gap:9px}.choices button{padding:10px;display:flex;justify-content:space-between;align-items:center;letter-spacing:2px;font-weight:700}.choices small{font-size:10px;letter-spacing:0;opacity:.7}.choices .player{color:#df9c99}.choices .banker{color:#a4c3ed}.choices .tie{color:#b4d3ad}button{border:1px solid #b6a37555;background:#1e2a23;color:#e1d4b4;border-radius:8px;padding:9px 12px;cursor:pointer}button:disabled{opacity:.45;cursor:default}.choices .active{border-color:#dbc58c;background:#354032;box-shadow:inset 0 0 0 1px #dbc58c44}.chips{display:flex;gap:7px}.chips button{font-size:11px;padding:7px 12px}.chips .selected{background:#5b5135;border-color:#cbb57d}.chips .play{margin-left:auto;background:#bd9f62;color:#16231a;font-weight:bold}.exit-panel{display:grid;gap:9px;font-size:11px}
-@media(max-width:800px){.baccarat-hud{gap:12px;padding:12px;flex-wrap:wrap}.history{display:none}.bet-panel{width:min(520px,70vw)}.choices button{font-size:11px}.choices small{display:none}.chips button{padding:7px}}
+.history{min-width:0;max-width:100%}.bet-panel{width:min(520px,45vw);display:grid;gap:9px}.bet-title{display:flex;justify-content:space-between;font-size:11px;color:#b8c3b6}.bet-title b{font-size:16px;color:#edddad;margin-left:8px}.choices{display:grid;grid-template-columns:1fr .7fr 1fr;gap:9px}.choices button{padding:10px;display:flex;justify-content:space-between;align-items:center;letter-spacing:2px;font-weight:700}.choices small{font-size:10px;letter-spacing:0;opacity:.7}.choices .player{color:#df9c99}.choices .banker{color:#a4c3ed}.choices .tie{color:#b4d3ad}button{border:1px solid #b6a37555;background:#1e2a23;color:#e1d4b4;border-radius:8px;padding:9px 12px;cursor:pointer}button:disabled{opacity:.45;cursor:default}.choices .active{border-color:#dbc58c;background:#354032;box-shadow:inset 0 0 0 1px #dbc58c44}.chips{display:flex;gap:7px}.chips button{font-size:11px;padding:7px 12px}.chips .selected{background:#5b5135;border-color:#cbb57d}.chips .play{margin-left:auto;background:#bd9f62;color:#16231a;font-weight:bold}.exit-panel{display:grid;gap:9px;font-size:11px}
+@media(max-width:800px){.baccarat-hud{gap:12px;padding:12px;flex-wrap:wrap}.history{flex-basis:100%;display:grid;justify-content:center}.bet-panel{width:min(520px,70vw)}.choices button{font-size:11px}.choices small{display:none}.chips button{padding:7px}}
 </style>

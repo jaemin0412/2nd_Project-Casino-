@@ -28,7 +28,7 @@ export class PlayerMonitor {
     const elapsed=Math.max(0,now-(this.state.receivedAt||now)),seconds=Math.max(0,Math.ceil(((this.state.deadline||0)-(this.state.serverTime||0)-elapsed)/1000));
     const signature=JSON.stringify([this.frame?.seatNo,this.state.roundId,this.state.phase,this.state.playerCards,this.state.bankerCards,this.state.result,this.command.stage,this.command.chip,this.command.zone,this.bet.option,this.bet.amount,locked,seconds]);
     if(signature===this.signature)return;this.signature=signature;
-    const c=this.canvas.getContext('2d');drawPublicRound(c,this.state,1280,720,{seconds,title:`CASH-NO · SEAT ${this.frame?.seatNo||5} · ROUND ${this.state.roundNo||'—'}`});
+    const c=this.canvas.getContext('2d');drawPublicRound(c,this.state,1280,720,{seconds,title:'CASH-NO'});
     // Upright, close, high-contrast controls live on the seat's fixed glass panel.
     options.forEach((option,i)=>{const x=20+i*420,active=this.command.stage==='ZONE'&&this.command.zone===option,chosen=this.bet.option===option;
       c.fillStyle=i===0?'rgba(106,27,47,.93)':i===1?'rgba(17,68,48,.93)':'rgba(18,57,102,.93)';roundRect(c,x,491,400,105,13);c.fill();c.strokeStyle=active?'#ffe39c':chosen?'#ead7a2':'#8b988e';c.lineWidth=active?6:2;c.stroke();c.textAlign='center';c.fillStyle='#fff9e9';c.font='bold 34px Georgia';c.fillText(option,x+200,539);c.font='22px sans-serif';c.fillStyle='#d5dccd';c.fillText(chosen&&this.bet.amount?Number(this.bet.amount).toLocaleString()+' 칩':i===0?'2.0×':i===1?'9.0×':'1.95×',x+200,574);

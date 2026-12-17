@@ -156,6 +156,7 @@ export class HandCamera {
                 trackHands: !this.paused,
                 trackHead: this.trackHead !== false,
                 swapHand: !!this.swapHand,
+                acceptEitherHand: !!this.acceptEitherHand,
               },
               [bitmap],
             );

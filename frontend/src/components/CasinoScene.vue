@@ -890,7 +890,10 @@ onMounted(() => {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('mousemove', onFreeLookMouseMove);
-  window.addEventListener('blur', exitThirdPerson);
+  window.addEventListener('blur', () => {
+  isFreeLookActive.value = false;
+  exitThirdPerson();
+  });
   window.addEventListener('resize', handleResize);
 
   const animate = () => {
@@ -916,41 +919,39 @@ onMounted(() => {
         camera.position.copy(playerEyePos);
       }
     } else if (!isOverlayOpen.value && currentRoom) {
-      if (controls.isLocked && !isFreeLookActive.value) {
-        const moveZ = Number(moveState.forward) - Number(moveState.backward);
-        const moveX = Number(moveState.right) - Number(moveState.left);
-        isMoving = moveZ !== 0 || moveX !== 0;
-        isRunning = isMoving && moveState.sprint && isGrounded;
-        const isOnClimbNow = climbHoldTimer > 0 && isMoving;
-        const moveSpeed = isSwimming
+      if (controls.isLocked) {
+      const moveZ = Number(moveState.forward) - Number(moveState.backward);
+      const moveX = Number(moveState.right) - Number(moveState.left);
+      isMoving = moveZ !== 0 || moveX !== 0;
+      isRunning = isMoving && moveState.sprint && isGrounded;
+      const isOnClimbNow = climbHoldTimer > 0 && isMoving;
+      const moveSpeed = isSwimming
+        ? isRunning
+          ? SWIM_SPEED * 1.35
+          : SWIM_SPEED
+        : isOnClimbNow
           ? isRunning
-            ? SWIM_SPEED * 1.35
-            : SWIM_SPEED
-          : isOnClimbNow
-            ? isRunning
-              ? STAIR_SPEED * 1.35
-              : STAIR_SPEED
-            : isRunning
-              ? RUN_SPEED
-              : WALK_SPEED;
+            ? STAIR_SPEED * 1.35
+            : STAIR_SPEED
+          : isRunning
+            ? RUN_SPEED
+            : WALK_SPEED;
 
-        if (!isThirdPerson) {
-          controls.moveForward(moveZ * moveSpeed * delta);
-          controls.moveRight(moveX * moveSpeed * delta);
-          playerEyePos.x = camera.position.x;
-          playerEyePos.z = camera.position.z;
-        } else if (isMoving) {
-          camera.getWorldDirection(camDir);
-          camDir.y = 0;
-          if (camDir.lengthSq() > 0.0001) {
-            camDir.normalize();
-            const rightX = -camDir.z;
-            const rightZ = camDir.x;
-            playerEyePos.x += (camDir.x * moveZ + rightX * moveX) * moveSpeed * delta;
-            playerEyePos.z += (camDir.z * moveZ + rightZ * moveX) * moveSpeed * delta;
-          }
-        }
+      if (!isThirdPerson && !isFreeLookActive.value) {
+        controls.moveForward(moveZ * moveSpeed * delta);
+        controls.moveRight(moveX * moveSpeed * delta);
+        playerEyePos.x = camera.position.x;
+        playerEyePos.z = camera.position.z;
+      } else if (isMoving) {
+        const basisYaw = isFreeLookActive.value ? lockedAvatarYaw : getCameraYaw();
+        const fwdX = -Math.sin(basisYaw);
+        const fwdZ = -Math.cos(basisYaw);
+        const rightX = Math.cos(basisYaw);
+        const rightZ = -Math.sin(basisYaw);
+        playerEyePos.x += (fwdX * moveZ + rightX * moveX) * moveSpeed * delta;
+        playerEyePos.z += (fwdZ * moveZ + rightZ * moveX) * moveSpeed * delta;
       }
+    }
 
       resolvePlayerCollision(playerEyePos, roomColliders);
 

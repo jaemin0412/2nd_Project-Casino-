@@ -39,6 +39,25 @@ public class ChipService {
         return user;
     }
 
+    @Transactional
+    public ChipTransactionDto buyVendingDrink(Long userId) {
+        final long price = 1L;
+        if (chipMapper.subtractChipBalance(userId, price) != 1) {
+            throw new IllegalArgumentException("자판기 이용에 필요한 칩이 부족합니다.");
+        }
+        long after = getBalance(userId).getChipBalance();
+        ChipTransactionDto transaction = new ChipTransactionDto();
+        transaction.setUserId(userId);
+        transaction.setTxType("SHOP_BUY");
+        transaction.setRefType("VENDING");
+        transaction.setAmount(-price);
+        transaction.setBalanceBefore(after + price);
+        transaction.setBalanceAfter(after);
+        transaction.setMemo("Vending machine drink");
+        chipMapper.insertChipTransaction(transaction);
+        return transaction;
+    }
+
     public List<VipTierDto> getVipTiers() {
         return userMapper.findAllVipTiers();
     }

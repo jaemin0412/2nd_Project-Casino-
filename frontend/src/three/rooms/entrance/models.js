@@ -102,7 +102,7 @@ export const entranceModels = [
     file: 'g-class/g-class.glb',
     pos: [-5.5, 0, 7.6],
     rotY: Math.PI / 6,
-    targetHeight: 2.02,
+    targetHeight: 2.22,
     snapBottomY: 0,
   },
   {

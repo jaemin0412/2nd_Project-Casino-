@@ -1,4 +1,8 @@
+import { createApp } from 'vue';
+import BlackjackRoomTutorial from '../../../components/games/blackjack/BlackjackRoomTutorial.vue';
 import { blackjackModels } from './models.js';
+import { blackjackTableModels } from './table.js';
+import { blackjackDealerModels } from './dealer.js';
 import { blackjackMovement } from './movement.js';
 import { blackjackSeats } from './seats.js';
 import { blackjackInteractables } from './interactions.js';
@@ -47,9 +51,29 @@ export const blackjackRoom = {
     { color: 0xf2ba86, intensity: 115, distance: 22, pos: [0, 4.7, -7] },
     { color: 0xe7afca, intensity: 75, distance: 18, pos: [7, 4, 1] },
   ],
-  models: blackjackModels.filter(({ file }) => !file.startsWith('blackjack/') && file !== '벤치의자.glb' && file !== '노트든 서있는 여직원.glb'),
+  models: blackjackModels
+    .filter(({ file }) => !file.startsWith('blackjack/')
+      && !['게임의자.glb', '벤치의자.glb', '노트든 서있는 여직원.glb'].includes(file))
+    .map(model => {
+      if (model === blackjackTableModels.table1) return { ...model, targetHeight: 1.15 };
+      if (model === blackjackTableModels.chips2) return {
+        ...model, pos: [0.73, 1.16, -0.19], snapBottomY: 1.16, targetHeight: 0.15,
+      };
+      if (model === blackjackDealerModels.dealer1) return {
+        ...model, pos: [0, 1.14, -0.85], snapBottomY: 1.14, targetHeight: 1.0,
+      };
+      return model;
+    }),
   buildInterior: buildBlackjackPopupInterior,
-  seats: blackjackSeats.filter(({ id }) => id !== 'bj-bench'),
-  interactables: blackjackInteractables.filter(({ id }) => id !== 'bj-reception'),
-  createRuntime: withRoomGuide(({ group, camera }) => createBrandPopup(group, camera)),
+  seats: [],
+  interactables: blackjackInteractables
+    .filter(({ id }) => id !== 'bj-reception')
+    .map(zone => zone.id === 'blackjack' ? { ...zone, radius: 3.65 } : zone),
+  createRuntime: withRoomGuide(({ group, camera }) => createBrandPopup(group, camera), {
+    mountTutorial(host, switchTarget) {
+      const app = createApp(BlackjackRoomTutorial, { switchTarget });
+      app.mount(host);
+      return () => app.unmount();
+    },
+  }),
 };

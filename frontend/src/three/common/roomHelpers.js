@@ -198,6 +198,7 @@ export const buildRoomShell = (
     wallColor = 0x171316,
     ceilingColor = 0x100d10,
     accentColor = 0xd4af37,
+    rearOpening,
   }
 ) => {
   const floorMat = new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.84 });
@@ -222,9 +223,22 @@ export const buildRoomShell = (
   const halfW = width / 2;
   const halfD = depth / 2;
 
+  const rearWall = rearOpening
+    ? [
+        ...[-1, 1].map(side => ({
+          size: [(width - rearOpening.width) / 2, height, .4],
+          pos: [side * (width + rearOpening.width) / 4, height / 2, halfD + .2],
+        })),
+        {
+          size: [rearOpening.width, height - rearOpening.height, .4],
+          pos: [0, (height + rearOpening.height) / 2, halfD + .2],
+        },
+      ]
+    : [{ size: [width, height, .4], pos: [0, height / 2, halfD + .2] }];
+
   [
     { size: [width, height, 0.4], pos: [0, height / 2, -halfD - 0.2] },
-    { size: [width, height, 0.4], pos: [0, height / 2, halfD + 0.2] },
+    ...rearWall,
     { size: [0.4, height, depth], pos: [-halfW - 0.2, height / 2, 0] },
     { size: [0.4, height, depth], pos: [halfW + 0.2, height / 2, 0] },
   ].forEach(({ size, pos }) => {

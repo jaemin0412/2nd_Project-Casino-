@@ -17,5 +17,6 @@ export const slotInteractables = [
     pos: [3.15, 0, 7.7],
     radius: 1.15,
   },
+  { id: 'slot-vending', type: 'vending', name: '슬롯룸 자판기 이용', pos: [-3.15, 0, 7.5], radius: 1.45 },
   { id: 'lobby-room', type: 'portal', name: '메인 로비로 나가기', pos: [0, 0, 8.2], radius: 2.6 },
 ];

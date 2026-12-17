@@ -1,8 +1,25 @@
 import { followIndex, indexTravel } from '../../common/tracking/indexNavigation.js';
 
+export const BLACKJACK_INDEX_NAVIGATION = Object.freeze({
+  palmScale: 0.12,
+  minTravel: 0.013,
+  maxTravel: 0.027,
+  horizontalRatio: 1.12,
+  cooldownMs: 210,
+  settleMs: 100,
+});
+
+const DEFAULT_NAVIGATION = {
+  horizontalRatio: 0.92,
+  cooldownMs: 350,
+  settleMs: 180,
+};
+
 /** Low-travel commands. Handedness score is not tracking confidence. */
 export class MenuGesture {
-  constructor() {
+  constructor({ directFist = false, navigation = DEFAULT_NAVIGATION } = {}) {
+    this.directFist = directFist;
+    this.navigation = navigation;
     this.reset();
   }
   reset() {
@@ -15,6 +32,7 @@ export class MenuGesture {
       filtered: null,
       fired: false,
       palmUntil: 0,
+      fistArmed: false,
       nextRepeat: 0,
       lastSeen: 0,
       context: null,
@@ -45,6 +63,7 @@ export class MenuGesture {
       if (now - this.lastSeen > 500) {
         this.suppressed = true;
         this.palmUntil = 0;
+        this.fistArmed = false;
         this.anchor = this.filtered = null;
         this.candidate = this.pose = 'none';
       }
@@ -73,6 +92,10 @@ export class MenuGesture {
       this.quietSince = 0;
     }
     if (this.pose !== 'fist' && candidate !== 'fist') this.suppressed = false;
+    if (this.directFist && (candidate === 'index' || candidate === 'palm')
+        && now >= this.blockedUntil && now - this.candidateSince >= 80) {
+      this.fistArmed = true;
+    }
     if (this.pose === 'palm' && candidate === 'palm' && now - this.since >= 55) {
       this.palmUntil = now + 1100;
     }
@@ -90,7 +113,7 @@ export class MenuGesture {
         if (Math.abs(this.filtered.x - (previousX ?? this.filtered.x)) < 0.004) {
           this.quietSince ||= now;
         } else this.quietSince = 0;
-        if (this.quietSince && now - this.quietSince >= 180 && now >= this.blockedUntil) {
+        if (this.quietSince && now - this.quietSince >= this.navigation.settleMs && now >= this.blockedUntil) {
           this.navLatched = false;
           this.anchor = { ...this.filtered };
         }
@@ -100,17 +123,21 @@ export class MenuGesture {
       const dx = this.filtered.x - this.anchor.x,
         dy = this.filtered.y - this.anchor.y;
       const palm = d(points[5], points[17]),
-        threshold = indexTravel(palm);
-      if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * 0.92) {
+        threshold = this.navigation.palmScale
+          ? Math.min(this.navigation.maxTravel, Math.max(this.navigation.minTravel, palm * this.navigation.palmScale))
+          : indexTravel(palm);
+      if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) * this.navigation.horizontalRatio) {
         this.anchor = { ...this.filtered };
         this.navLatched = true;
         this.quietSince = 0;
-        this.blockedUntil = now + 350;
+        this.blockedUntil = now + this.navigation.cooldownMs;
+        this.fistArmed = false;
         return { move: dx < 0 ? 1 : -1, pose: this.pose };
       }
       if (dy > 0.115 && dy > Math.abs(dx) * 1.4) {
         this.anchor = { ...this.filtered };
         this.blockedUntil = now + 500;
+        this.fistArmed = false;
         return { undo: true, pose: this.pose };
       }
     }
@@ -120,8 +147,11 @@ export class MenuGesture {
       !this.suppressed &&
       now >= this.blockedUntil
     ) {
-      if (!this.fired && this.palmUntil >= now && now - this.candidateSince >= 105) {
+      const armed = this.directFist ? this.fistArmed : this.palmUntil >= now;
+      if (!this.fired && armed && now - this.candidateSince >= 105) {
         this.fired = true;
+        this.fistArmed = false;
+        if (this.directFist) this.nextRepeat = this.candidateSince + 2000;
         this.palmUntil = 0;
         this.blockedUntil = now + 200;
         return { select: true, pose: this.pose };

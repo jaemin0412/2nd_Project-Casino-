@@ -1,12 +1,12 @@
 <template>
   <Teleport to="body">
-    <dialog ref="dialog" class="test-drive" aria-label="G클래스 시승" @cancel.prevent="$emit('close')" @keydown.stop>
-      <div ref="view" class="drive-view" @pointermove="look" @pointerleave="centerLook"></div>
+    <dialog ref="dialog" class="test-drive" aria-label="G클래스 시승" @cancel.prevent="close" @keydown.stop>
+      <div ref="view" class="drive-view"></div>
       <video ref="video" class="drive-video" :class="{ fallback }" preload="metadata" playsinline
         :muted="muted" :src="source" @ended="playing = false" @error="status = '주행 영상을 불러오지 못했습니다.'"></video>
       <header>
         <h2>G클래스 시승</h2>
-        <button autofocus type="button" @click="$emit('close')">내리기 (Esc)</button>
+        <button autofocus type="button" @click="close">내리기 (Esc)</button>
       </header>
       <p v-if="status" class="drive-status" role="status">{{ status }}</p>
       <footer aria-label="주행 영상 조작">
@@ -22,9 +22,9 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { createGClassCockpit } from '../../three/rooms/entrance/gClassCockpit.js';
 
-defineEmits(['close']);
+const emit = defineEmits(['close']);
 const dialog = ref(null), view = ref(null), video = ref(null);
-const muted = ref(true), playing = ref(false), fallback = ref(false), status = ref('');
+const muted = ref(false), playing = ref(false), fallback = ref(false), status = ref('');
 const source = import.meta.env.BASE_URL + 'models/g-class/test-drive.mp4';
 let cockpit, previousFocus, active = true;
 
@@ -33,11 +33,17 @@ async function play() {
   if (!player) return;
   status.value = '';
   try {
+    player.muted = muted.value;
     await player.play();
     if (active) playing.value = true;
   } catch {
     if (active) status.value = '영상 재생 버튼을 눌러 주행을 시작하세요.';
   }
+}
+
+function close() {
+  video.value?.pause();
+  emit('close');
 }
 
 function togglePlayback() {
@@ -53,21 +59,13 @@ function toggleMute() {
   muted.value = !muted.value;
   video.value.muted = muted.value;
 }
-function look(event) {
-  const bounds = view.value.getBoundingClientRect();
-  if (bounds.width && bounds.height) cockpit?.look(
-    (event.clientX - bounds.left) / bounds.width - .5,
-    (event.clientY - bounds.top) / bounds.height - .5,
-  );
-}
-function centerLook() { cockpit?.look(0, 0); }
 
 onMounted(() => {
   previousFocus = document.activeElement;
   dialog.value.showModal();
+  void play();
   try { cockpit = createGClassCockpit(view.value, video.value); }
   catch { fallback.value = true; }
-  void play();
 });
 onBeforeUnmount(() => {
   active = false;

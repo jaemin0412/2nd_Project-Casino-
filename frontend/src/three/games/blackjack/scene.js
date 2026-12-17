@@ -26,6 +26,8 @@ export class BlackjackScene {
       onSelectChip,
       onGrip,
       onOpen,
+      onCardClick,
+      practice = false,
     } = {},
   ) {
     this.host = host;
@@ -58,11 +60,17 @@ export class BlackjackScene {
     this.handScene = new T.Scene();
     this.handScene.add(new T.HemisphereLight(0xffefd7, 0x303f56, 0.9));
     this.handScene.add(key.clone());
-    const backdrop = new T.Group();
-    buildRoomShell(backdrop, [], { ...blackjackRoom.size, ...blackjackRoom.theme });
-    buildBlackjackPopupInterior(backdrop, { includeGuide: false });
-    this.scene.add(backdrop);
-    this.brandPopup = createBrandPopup(backdrop, this.camera);
+    this.practice = practice;
+    if (practice) {
+      this.scene.background = new T.Color(0x14251f);
+      this.renderer.domElement.style.pointerEvents = 'none';
+    } else {
+      const backdrop = new T.Group();
+      buildRoomShell(backdrop, [], { ...blackjackRoom.size, ...blackjackRoom.theme });
+      buildBlackjackPopupInterior(backdrop, { includeGuide: false });
+      this.scene.add(backdrop);
+      this.brandPopup = createBrandPopup(backdrop, this.camera);
+    }
     this.buildTable();
     this.monitor = new PlayerMonitor(this.scene, {
       onBet: (v) => {
@@ -92,9 +100,9 @@ export class BlackjackScene {
         ),
         this.camera,
       );
-      const command = this.monitor.pick(ray);
+      const command = this.mouseReveal ? this.pickClosedCard(ray) : this.monitor.pick(ray);
       this.renderer.domElement.style.cursor = command ? 'pointer' : 'default';
-      if (command) {
+      if (command && !this.mouseReveal) {
         const index = this.monitor.menu.findIndex(
           (c) =>
             c.kind === command.kind && c.value === command.value && c.action === command.action,
@@ -114,6 +122,10 @@ export class BlackjackScene {
         ),
         this.camera,
       );
+      if (this.mouseReveal) {
+        if (this.pickClosedCard(ray)) onCardClick?.();
+        return;
+      }
       this.monitor.click(this.monitor.pick(ray));
     };
     this.renderer.domElement.addEventListener('pointerdown', this.pointerDown);
@@ -224,7 +236,7 @@ export class BlackjackScene {
     this.people.name = 'blackjack-shared-participants';
     this.scene.add(this.people);
     this.chairs = [];
-    for (let n = 1; n <= 6; n++) {
+    for (let n = 1; !this.practice && n <= 6; n++) {
       const frame = seatView(n),
         chair = new T.Group();
       chair.position.set(frame.position.x, 0, frame.position.z);
@@ -371,7 +383,7 @@ export class BlackjackScene {
             position = frame.point(side, p.self ? 0.94 : 1.0, 1.008);
           desired.push({
             key: h.id + '-' + i,
-            code: h.cards[i] || (p.self && i === 1 ? h.peekCard : null) || '?',
+            code: h.cards[i] || (p.self && i === (h.peekIndex ?? 1) ? h.peekCard : null) || '?',
             shown: !!h.cards[i],
             handId: h.id,
             index: i,
@@ -494,6 +506,19 @@ export class BlackjackScene {
   setInputBlocked(value) {
     this.inputBlocked = value;
   }
+  setMouseReveal(enabled) {
+    this.mouseReveal = enabled;
+    if (enabled) this.monitor.root.visible = false;
+    this.renderer.domElement.style.cursor = 'default';
+  }
+  closedPlayerCard() {
+    return [...this.cards.values()].find(r => r.self && !r.shown &&
+      this.state?.myHands?.some(h => h.id === r.handId && h.canOpen && (h.peekIndex ?? 1) === r.index));
+  }
+  pickClosedCard(ray) {
+    const record = this.closedPlayerCard();
+    return record && ray.intersectObject(record.object, true).length > 0;
+  }
   setPeek(value) {
     const was = this.peek.holding;
     this.peek = { ...value };
@@ -569,7 +594,7 @@ export class BlackjackScene {
         smooth = t * t * (3 - 2 * t);
       r.object.position.lerpVectors(r.source, r.position, smooth);
       r.object.position.y += Math.sin(t * Math.PI) * 0.025;
-      const peeking = r.self && r.index === 1 && r.handId === this.peek.handId && !r.shown,
+      const peeking = r.self && r.index === this.peek.index && r.handId === this.peek.handId && !r.shown,
         progress = peeking ? this.peek.progress : r.shown ? 1 : 0,
         targetAngle = progress * Math.PI;
       r.angle += (targetAngle - r.angle) * (1 - Math.exp(-dt * (peeking ? 20 : 9)));
@@ -588,13 +613,7 @@ export class BlackjackScene {
       const visible = !!this.ready && ['BETTING', 'PLAYER_TURNS'].includes(phase);
       this.rig.root.visible = visible;
       this.armExtension.visible = visible;
-      const ownClosed = [...this.cards.values()].find(
-        (r) =>
-          r.self &&
-          r.index === 1 &&
-          !r.shown &&
-          this.state?.myHands?.find((h) => h.id === r.handId)?.canOpen,
-      );
+      const ownClosed = this.closedPlayerCard();
       const focused = this.monitor.focused();
       const touchingCard = ownClosed && this.peek.holding;
       this.rig.pose(
@@ -647,9 +666,10 @@ export class BlackjackScene {
         this.armCut = end;
       }
     }
-    this.monitor.sync(this.state, this.betAmount, this.inputBlocked, now);
+    if (!this.practice && !this.mouseReveal) this.monitor.sync(this.state, this.betAmount, this.inputBlocked, now);
+    else this.monitor.root.visible = false;
     this.camera.updateMatrixWorld();
-    this.brandPopup.update(dt);
+    this.brandPopup?.update(dt);
     this.renderer.render(this.scene, this.camera);
     this.renderer.autoClear = false;
     this.renderer.clearDepth();
@@ -681,7 +701,7 @@ export class BlackjackScene {
     this.observer.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.pointerDown);
     this.renderer.domElement.removeEventListener('pointermove', this.pointerMove);
-    this.brandPopup.dispose();
+    this.brandPopup?.dispose();
     this.disposeObject(this.scene);
     this.disposeObject(this.handScene);
     this.environment.dispose();

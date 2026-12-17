@@ -3,15 +3,6 @@ import { drawChipFace } from '../../common/chips/chipFace.js';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
 const actions = ['HIT', 'STAND', 'DOUBLE', 'SPLIT'];
 const names = { HIT: '한 장 더', STAND: '멈추기', DOUBLE: '두 배', SPLIT: '패 나누기' };
-const phaseNames = {
-  WAITING: '참가자 대기',
-  SHUFFLING: '셔플 중',
-  BETTING: '베팅 시간',
-  DEALING: '카드 배분',
-  PLAYER_TURNS: '플레이어 차례',
-  DEALER: '딜러 카드 공개',
-  RESULT: '라운드 결과',
-};
 const label = (c) => (c ? ({ S: '♠', H: '♥', D: '♦', C: '♣' }[c[0]] || '') + c.slice(1) : '뒷면');
 function rect(c, x, y, w, h, r = 12) {
   c.beginPath();
@@ -85,7 +76,7 @@ export class PlayerMonitor {
   }
   options() {
     const s = this.state || {};
-    if (s.phase === 'BETTING' && s.eligible)
+    if (s.phase === 'BETTING' && s.eligible && !s.confirmed)
       return [
         ...CHIP_DENOMS.map((c, i) => ({ kind: 'unit', value: c.value, x: 160 + i * 320, y: 350 })),
         ...(s.undoCount > 0 ? [{ kind: 'undo', x: 640, y: 485 }] : []),
@@ -121,7 +112,7 @@ export class PlayerMonitor {
     if (!hit?.uv) return null;
     const x = hit.uv.x * 1280,
       y = (1 - hit.uv.y) * 720;
-    if (this.state.phase === 'BETTING' && this.state.eligible) {
+    if (this.state.phase === 'BETTING' && this.state.eligible && !this.state.confirmed) {
       if (y >= 300 && y <= 390)
         return {
           kind: 'unit',
@@ -169,7 +160,8 @@ export class PlayerMonitor {
         ),
       );
     this.focus = Math.min(this.focus, Math.max(0, this.menu.length - 1));
-    this.root.visible = !!state && !['WAITING', 'SHUFFLING'].includes(state.phase);
+    this.root.visible = ['BETTING', 'PLAYER_TURNS'].includes(state?.phase);
+    if (!this.root.visible) return;
     const elapsed = now - (state?.receivedAt || now),
       seconds = Math.max(
         0,
@@ -187,7 +179,10 @@ export class PlayerMonitor {
     this.signature = key;
     const c = this.canvas.getContext('2d');
     c.clearRect(0, 0, 1280, 720);
-    c.fillStyle = 'rgba(10,20,32,.73)';
+    const glass = c.createLinearGradient(0, 0, 0, 720);
+    glass.addColorStop(0, 'rgba(14,34,39,.91)');
+    glass.addColorStop(1, 'rgba(11,25,31,.83)');
+    c.fillStyle = glass;
     rect(c, 4, 4, 1272, 712, 22);
     c.fill();
     c.strokeStyle = '#c8ab70';
@@ -196,27 +191,27 @@ export class PlayerMonitor {
     c.textAlign = 'left';
     c.fillStyle = '#efd8a3';
     c.font = 'bold 30px Georgia';
-    c.fillText('CASH-NO · BLACKJACK', 28, 48);
+    c.fillText('BLACKJACK', 34, 51);
     c.fillStyle = '#a9d2cc';
     c.font = '23px sans-serif';
     c.textAlign = 'right';
-    c.fillText('SEAT ' + (state?.mySeat || '—') + ' · ROUND ' + (state?.roundNo || '—'), 1250, 46);
-    c.textAlign = 'center';
-    c.fillStyle = '#f5e6bd';
-    c.font = 'bold 29px sans-serif';
     c.fillText(
-      (phaseNames[state?.phase] || '연결 중') +
-        (state?.phase === 'PLAYER_TURNS' ? ' · 선택을 기다립니다' : ' · ' + seconds + '초'),
-      640,
-      92,
+      state.phase === 'BETTING' ? '베팅 시간  ·  ' + seconds + '초' : '플레이어 차례',
+      1246, 49,
     );
+    c.strokeStyle = '#c8ab7066';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(34, 74);
+    c.lineTo(1246, 74);
+    c.stroke();
     c.textAlign = 'left';
     c.fillStyle = '#d9c79d';
     c.font = 'bold 24px Georgia';
-    c.fillText('DEALER', 30, 136);
+    c.fillText('딜러', 34, 123);
     c.font = '21px sans-serif';
     c.fillStyle = '#c3d5d5';
-    c.fillText(state?.dealerScore == null ? '뒷면 카드 비공개' : state.dealerScore + '점', 30, 169);
+    c.fillText(state.dealerScore == null ? (state.dealerCards?.length ? '공개 카드만 표시' : '배분 대기') : state.dealerScore + '점', 34, 153);
     (state?.dealerCards || []).forEach((card, i) => {
       c.fillStyle = card ? 'rgba(255,247,225,.94)' : '#70273f';
       rect(c, 28 + i * 90, 188, 78, 105, 6);
@@ -229,7 +224,7 @@ export class PlayerMonitor {
     c.textAlign = 'left';
     c.fillStyle = '#d9c79d';
     c.font = 'bold 24px sans-serif';
-    c.fillText('내 패', 610, 136);
+    c.fillText('내 패', 610, 123);
     const hands = state?.myHands || [];
     if (!hands.length) {
       c.fillStyle = '#a8c5c6';
@@ -274,7 +269,7 @@ export class PlayerMonitor {
       c.font = 'bold 27px sans-serif';
       c.fillText(text, x + w / 2, y + h / 2 + 10);
     };
-    if (state?.phase === 'BETTING' && state.eligible) {
+    if (state?.phase === 'BETTING' && state.eligible && !state.confirmed) {
       CHIP_DENOMS.forEach((chip, i) => {
         const x = 160 + i * 320,
           y = 350 - Math.sin(now / 900 + i * 0.7) * 9,
@@ -326,7 +321,7 @@ export class PlayerMonitor {
       }
       actions.forEach((a, i) =>
         button(
-          a + ' · ' + names[a],
+          names[a],
           15 + i * 317,
           435,
           302,
@@ -350,8 +345,12 @@ export class PlayerMonitor {
     c.textAlign = 'center';
     c.fillStyle = '#afc4c4';
     c.font = '21px sans-serif';
-    c.fillText('검지 좌우 → 이동 · 주먹 → 칩 한 개 · 아래 → 직전 취소', 640, 583);
-    c.fillText('주먹은 바로 1회 베팅 · 2초 유지 후 0.3초마다 추가', 640, 622);
+    if (state.phase === 'BETTING' && state.eligible && !state.confirmed) {
+      c.fillText('검지 좌우로 칩 선택  ·  주먹으로 칩 놓기  ·  V로 베팅 확정', 640, 597);
+      c.fillText('주먹을 2초 유지하면 연속 베팅  ·  검지를 아래로 내려 직전 칩 취소', 640, 634);
+    } else if (state.phase === 'PLAYER_TURNS' && !this.canOpen && state.allowedActions?.length) {
+      c.fillText('검지 좌우로 행동 고르기  ·  주먹으로 선택', 640, 612);
+    }
     c.fillStyle = '#e3c789';
     c.font = '22px sans-serif';
     c.fillText(

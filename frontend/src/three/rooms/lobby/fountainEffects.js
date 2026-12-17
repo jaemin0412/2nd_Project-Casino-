@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { lobbyFountainModels, lobbyFountainScale } from './fountain.js';
+import { createFountainSound } from './fountainSound.js';
 
 // 분수대 중심 및 높이 설정 (fountain.js 배치에 맞게 미세 조정 가능)
-const FOUNTAIN_X = 0;
-const FOUNTAIN_Z = -0.5;
+const [FOUNTAIN_X, , FOUNTAIN_Z] = lobbyFountainModels.fountain1.pos;
 const TOP_Y = 2.05;       // 상단 물줄기 시작 높이
 const BASIN_Y = 0.36;     // 하단 수조 수면 높이
 const TOP_RADIUS = 0.62;  // 상단 물줄기 반경
@@ -71,12 +72,15 @@ export function createLobbyFountainRuntime({ group }) {
   waterLight.position.set(0, BASIN_Y + 0.45, 0);
   fxGroup.add(waterLight);
 
+  fxGroup.scale.setScalar(lobbyFountainScale);
   group.add(fxGroup);
+  const sound = createFountainSound();
 
   let elapsed = 0;
 
   return {
-    update(delta = 0.016) {
+    update(delta = 0.016, { playerPosition } = {}) {
+      if (playerPosition) sound.update(Math.hypot(playerPosition.x - FOUNTAIN_X, playerPosition.z - FOUNTAIN_Z), delta);
       elapsed += delta;
 
       // 물방울 포물선 낙하 갱신
@@ -107,6 +111,7 @@ export function createLobbyFountainRuntime({ group }) {
     },
 
     dispose() {
+      sound.dispose();
       dropGeo.dispose();
       dropMat.dispose();
       ringGeo.dispose();

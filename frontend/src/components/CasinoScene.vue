@@ -51,6 +51,15 @@
   />
   <PokerGuideDialog v-if="showPokerGuide" @close="closePokerGuide" />
   <GClassTestDrive v-if="showTestDrive" @close="closeTestDrive" />
+  <Teleport to="body">
+    <dialog ref="elevatorConfirm" class="elevator-confirm" @cancel.prevent="cancelElevatorExit" @keydown.stop>
+      <h2>로그아웃하시겠습니까?</h2>
+      <p>엘리베이터를 타고 로그인 화면으로 돌아갑니다.</p>
+      <footer><button autofocus type="button" @click="cancelElevatorExit">취소</button>
+      <button type="button" @click="startElevatorExit">로그아웃</button></footer>
+    </dialog>
+    <div v-if="elevatorDeparting" class="elevator-fade" :style="{ opacity: elevatorFade }" aria-hidden="true"></div>
+  </Teleport>
   <ChatOverlay
     v-if="chatSocket"
     :socket="chatSocket"
@@ -61,7 +70,7 @@
 </template>
 
 <script setup>
-import { defineAsyncComponent, ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -69,6 +78,8 @@ import { ROOMS, DEFAULT_ROOM_ID } from '../three/rooms';
 import { disposeRoomGroup } from '../three/common/roomHelpers';
 import { prepareRoomScene } from '../three/common/prepareRoomScene.js';
 import RoomLoadingView from '../views/RoomLoadingView.vue';
+import GClassTestDrive from './entrance/GClassTestDrive.vue';
+import { ELEVATOR_SPAWN_Z, ELEVATOR_THRESHOLD } from '../three/rooms/entrance/rooftopElevator.js';
 import { clearRoomModelCache } from '../three/common/modelLoader';
 import { updateRoomNpcs } from '../three/common/npcMotion.js';
 import { resolvePlayerCollision } from '../three/common/collision.js';
@@ -84,9 +95,10 @@ import { io } from 'socket.io-client';
 import { createRemotePlayersManager } from '../three/common/remotePlayers.js';
 import ChatOverlay from './ChatOverlay.vue';
 import { createChatBubble } from '../three/common/chatBubble.js';
+import { createVendingPurchase } from '../three/common/vendingPurchase.js';
 
 const props = defineProps({ restoreView: Object, hidePlayerHud: Boolean });
-const emit = defineEmits(['open-game', 'hud-updated', 'photowall-open', 'photowall-close']);
+const emit = defineEmits(['open-game', 'hud-updated', 'photowall-open', 'photowall-close', 'elevator-logout']);
 
 const {
   isLoggedIn,
@@ -121,11 +133,12 @@ const loadingProgress = ref(0);
 const loadingLabel = ref('카지노 에셋 로딩 중...');
 const isTransitioning = ref(false);
 const musicRoomId = ref(null);
-const setRoomMusic = useRoomMusic();
+const showTestDrive = ref(false);
+const { setRoomMusic, duckMusic, updateListenerPosition } = useRoomMusic();
 
-watch([musicRoomId, isTransitioning], ([roomId, transitioning]) => {
-  setRoomMusic(transitioning ? null : roomId);
-});
+watch([musicRoomId, isTransitioning, showTestDrive], ([roomId, transitioning, testDrive]) => {
+  setRoomMusic(transitioning || testDrive ? null : roomId);
+}, { flush: 'sync' });
 const transitionLabel = ref('');
 const nearbyZone = ref(null);
 const seatedZone = ref(null);
@@ -133,8 +146,38 @@ const isGameModalOpen = ref(false);
 const currentZoneBanner = ref('MAIN LOBBY');
 const isThirdPersonView = ref(false);
 const showPokerGuide = ref(false);
-const GClassTestDrive = defineAsyncComponent(() => import('./entrance/GClassTestDrive.vue'));
-const showTestDrive = ref(false);
+const elevatorConfirm = ref(null);
+const elevatorPromptOpen = ref(false), elevatorDeparting = ref(false), elevatorFade = ref(0);
+let elevatorDepartureTime = 0;
+const elevatorStart = new THREE.Vector3();
+const elevatorWalkTo = new THREE.Vector3();
+function cancelElevatorExit() {
+  elevatorConfirm.value?.close();
+  elevatorPromptOpen.value = false;
+  resetMoveState();
+}
+function startElevatorExit() {
+  if (elevatorDeparting.value || !currentRoomRuntime?.setElevatorDepartureTime) return;
+  cancelElevatorExit();
+  exitThirdPerson();
+  elevatorStart.copy(playerEyePos);
+  elevatorDepartureTime = 0;
+  elevatorDeparting.value = true;
+  playerAvatar?.setMode('third');
+}
+function updateElevatorExit(delta) {
+  if (!elevatorDeparting.value || elevatorDepartureTime >= 5.65) return;
+  elevatorDepartureTime = Math.min(5.65, elevatorDepartureTime + delta);
+  const time = elevatorDepartureTime;
+  currentRoomRuntime?.setElevatorDepartureTime?.(time);
+  const walk = THREE.MathUtils.smoothstep(time, .6, 3.15);
+  elevatorWalkTo.set(0, EYE_HEIGHT, ELEVATOR_SPAWN_Z);
+  playerEyePos.lerpVectors(elevatorStart, elevatorWalkTo, walk);
+  camera.position.set(.74 * (1 - walk), 2.38, ELEVATOR_THRESHOLD - 2.67 + .35 * walk);
+  camera.lookAt(0, 1.55, ELEVATOR_THRESHOLD + .78);
+  elevatorFade.value = THREE.MathUtils.smoothstep(time, 4.7, 5.55);
+  if (time >= 5.65) emit('elevator-logout');
+}
 function closeTestDrive() {
   showTestDrive.value = false;
   resumeWalk();
@@ -147,6 +190,7 @@ function closePokerGuide() {
 const isOverlayOpen = computed(
   () =>
     showPokerGuide.value ||
+    elevatorPromptOpen.value || elevatorDeparting.value ||
     isGameModalOpen.value ||
     isLoginModalOpen.value ||
     isTransitioning.value,
@@ -304,7 +348,7 @@ const closeLoginModal = () => {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
+const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArrival = false } = {}) => {
   const nextRoom = ROOMS[roomId] || ROOMS[DEFAULT_ROOM_ID];
   if (!nextRoom || !scene || !camera) return;
   stopNpcVoice();
@@ -320,7 +364,8 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
 
   const showRoomAds = import.meta.env.VITE_ROOM_TRANSITION_ADS !== 'false';
 
-  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id
+  const enteringMainLobby = fromRoomId === 'entrance-room' && nextRoom.id === 'lobby-room';
+  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id && !enteringMainLobby
     ? { id: mySeq, roomId: nextRoom.id, ready: false }
     : null;
 
@@ -341,7 +386,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
       disposeRoomGroup(prepared.group);
       return;
     }
-    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders }) || null;
+    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival }) || null;
   } catch (error) {
     if (prepared) disposeRoomGroup(prepared.group);
     if (mySeq === roomLoadSeq) {
@@ -381,7 +426,8 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true } = {}) => {
 
   const returnOverride = fromRoomId ? nextRoom.returnSpawns?.[fromRoomId] : null;
   const spawnPos = returnOverride?.pos || nextRoom.spawnPos || [0, EYE_HEIGHT, 4];
-  const spawnLookAt = returnOverride?.lookAt || nextRoom.spawnLookAt || [0, 1.5, 0];
+  const spawnLookAt = returnOverride?.lookAt || (introArrival && nextRoom.introLookAt)
+    || nextRoom.spawnLookAt || [0, 1.5, 0];
 
   camera.position.set(...spawnPos);
   camera.lookAt(...spawnLookAt);
@@ -609,6 +655,15 @@ const triggerOpenGame = (zone) => {
   emit('open-game', zone.id, zone.pos);
 };
 
+const buyVendingDrink = createVendingPurchase({
+  duckMusic,
+  onPurchase(balance) {
+    onExternalHudSync({ detail: { chipBalance: balance } });
+    showHudNotice('음료가 나왔습니다 · −1 CHIP');
+  },
+  onError: showHudNotice,
+});
+
 const handleInteract = (zone) => {
   if (!zone || isTransitioning.value) return;
   if (zone.type === 'room-guide' && zone.guide === 'poker') {
@@ -626,6 +681,8 @@ const handleInteract = (zone) => {
     sitOnSeat(zone);
   } else if (zone.type === 'portal') {
     loadRoom(zone.id, { fromRoomId: currentRoom?.id || null, useFade: true });
+  } else if (zone.type === 'vending' && zone.id !== 'pool-jacuzzi') {
+    void buyVendingDrink();
   } else if (zone.type === 'vending') {
     const drinks = [
       '아이스 아메리카노 ☕',
@@ -657,6 +714,12 @@ const handleInteract = (zone) => {
     showHudNotice(
       '🛎️ 컨시어지: "오늘의 VIP 랭킹과 잭팟 현황은 2층 라운지 보드에서 실시간 확인 가능합니다."',
     );
+  } else if (zone.type === 'elevator-exit') {
+    if (elevatorPromptOpen.value || elevatorDeparting.value) return;
+    controls?.unlock();
+    resetMoveState();
+    elevatorPromptOpen.value = true;
+    elevatorConfirm.value?.showModal();
   } else if (zone.type === 'test-drive') {
     if (!showTestDrive.value) {
       pauseWalk();
@@ -698,7 +761,7 @@ const onFreeLookMouseMove = (e) => {
 
 const onKeyDown = (e) => {
   if (isTypingInInput()) return;
-  if (isOverlayOpen.value) return;
+  if (isOverlayOpen.value || currentRoomRuntime?.inputBlocked) return;
 
   if ((e.code === 'AltLeft' || e.code === 'AltRight') && !e.repeat) {
     e.preventDefault();
@@ -888,7 +951,7 @@ onMounted(() => {
       ? params.get('room')
       : DEFAULT_ROOM_ID;
 
-  loadRoom(startRoomId, { useFade: false }).then(() => {
+  loadRoom(startRoomId, { useFade: false, introArrival: !props.restoreView }).then(() => {
     if (sceneDisposed || !props.restoreView || currentRoom?.id !== props.restoreView.roomId) return;
     camera.position.fromArray(props.restoreView.position);
     camera.quaternion.fromArray(props.restoreView.quaternion);
@@ -913,7 +976,8 @@ onMounted(() => {
   const animate = () => {
     animationId = requestAnimationFrame(animate);
     const delta = Math.min(clock.getDelta(), 0.05);
-    let isMoving = false;
+    updateElevatorExit(delta);
+    let isMoving = elevatorDeparting.value && elevatorDepartureTime > .6 && elevatorDepartureTime < 3.15;
     let isRunning = false;
     let isClimbingStairs = false;
     const isSeatedNow = Boolean(seatedZone.value);
@@ -932,7 +996,7 @@ onMounted(() => {
       if (!isThirdPerson) {
         camera.position.copy(playerEyePos);
       }
-    } else if (!isOverlayOpen.value && currentRoom) {
+    } else if (!isOverlayOpen.value && currentRoom && !currentRoomRuntime?.inputBlocked) {
       if (controls.isLocked) {
       const moveZ = Number(moveState.forward) - Number(moveState.backward);
       const moveX = Number(moveState.right) - Number(moveState.left);
@@ -973,7 +1037,10 @@ onMounted(() => {
       const halfW = currentRoom.size.width / 2 - wallMargin;
       const halfD = currentRoom.size.depth / 2 - wallMargin;
       playerEyePos.x = THREE.MathUtils.clamp(playerEyePos.x, -halfW, halfW);
-      playerEyePos.z = THREE.MathUtils.clamp(playerEyePos.z, -halfD, halfD);
+      const rearExtension = currentRoom.rearWalkExtension;
+      const maxWalkZ = rearExtension && Math.abs(playerEyePos.x) < rearExtension.halfWidth
+        ? rearExtension.maxZ : halfD;
+      playerEyePos.z = THREE.MathUtils.clamp(playerEyePos.z, -halfD, maxWalkZ);
 
       const prevFeetY = playerEyePos.y - EYE_HEIGHT;
       velocityY -= GRAVITY * delta;
@@ -1019,7 +1086,7 @@ onMounted(() => {
       }
     }
 
-    const yaw = isSeatedNow
+    const yaw = elevatorDeparting.value ? Math.PI : isSeatedNow
       ? seatYaw.value
       : isFreeLookActive.value
         ? lockedAvatarYaw
@@ -1143,6 +1210,7 @@ onMounted(() => {
         });
       }
     }
+    updateListenerPosition(playerEyePos, delta);
     currentRoomRuntime?.update(delta, {
       playerPosition: playerEyePos,
       seatedZone: seatedZone.value,
@@ -1151,7 +1219,7 @@ onMounted(() => {
 
     let closest = null;
     let minDist = Infinity;
-    if (!seatedZone.value && currentRoom && !isTransitioning.value) {
+    if (!seatedZone.value && currentRoom && !isTransitioning.value && !currentRoomRuntime?.inputBlocked) {
       const refX = isThirdPerson ? playerEyePos.x : camera.position.x;
       const refY = isThirdPerson ? playerEyePos.y : camera.position.y;
       const refZ = isThirdPerson ? playerEyePos.z : camera.position.z;
@@ -1323,4 +1391,12 @@ onUnmounted(() => {
   pointer-events: none;
   z-index: 10;
 }
+ .elevator-confirm { width: min(400px, calc(100vw - 36px)); box-sizing: border-box; padding: 24px; background: #151918; color: #f4e3ba; border: 1px solid #c5a66a; border-radius: 13px; box-shadow: 0 15px 64px #0008; }
+.elevator-confirm::backdrop { background: #070905b8; }
+.elevator-confirm h2 { margin: 0 0 10px; }
+.elevator-confirm p { color: #ded8c7; }
+.elevator-confirm footer { display: flex; justify-content: flex-end; gap: 8px; }
+.elevator-confirm button { padding: 8px 12px; border: 1px solid #b99b64; border-radius: 6px; background: #252b24; color: #f4e3ba; cursor: pointer; }
+.elevator-confirm button:last-child { background: #c4a568; color: #1b1b13; }
+.elevator-fade { position: fixed; inset: 0; z-index: 10000; background: #070806; pointer-events: auto; }
 </style>

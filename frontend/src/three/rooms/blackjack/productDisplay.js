@@ -25,7 +25,7 @@ export function addGallerySpot(group, position, aim, intensity, color) {
   group.add(housing);
 }
 
-export function addProductDisplay(room, titles) {
+export function addProductDisplay(room, titles, shiftZ = 0) {
   const gold = new T.MeshStandardMaterial({ color: 0xd9a84f, metalness: 0.66, roughness: 0.32 });
   const leather = new T.MeshStandardMaterial({ color: 0x6a231d, roughness: 0.56 });
   const silk = new T.MeshStandardMaterial({ color: 0xab243e, roughness: 0.32 });
@@ -51,7 +51,7 @@ export function addProductDisplay(room, titles) {
   titles.forEach((title, index) => {
     const booth = new T.Group();
     booth.name = 'blackjack-product-' + index;
-    booth.position.set(-9.65, 0, -8.9 + index * 2.05);
+    booth.position.set(-9.65, 0, -8.9 + index * 2.05 + shiftZ);
     booth.rotation.y = Math.PI / 2 + (index % 2 ? -0.15 : 0.15);
     room.add(booth);
     piece(booth, cylinder, wood, [0, .12, 0], [.73, .24, .70]);

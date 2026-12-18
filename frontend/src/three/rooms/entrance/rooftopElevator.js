@@ -12,6 +12,17 @@ const FLOORS = [
 ];
 const OPEN_AT = FLOORS.at(-1).until;
 const OPEN_SECONDS = 1.55;
+const DOOR_CLEARANCE = .52;
+
+// Keep the capsule on its original side while the elevator is closed.
+export function constrainElevatorWalk(position, previousZ, passageOpen) {
+  if (passageOpen) return;
+  if (previousZ <= ELEVATOR_THRESHOLD) {
+    position.z = Math.min(position.z, ELEVATOR_THRESHOLD - DOOR_CLEARANCE);
+  } else {
+    position.z = Math.max(position.z, ELEVATOR_THRESHOLD + DOOR_CLEARANCE);
+  }
+}
 
 function addBox(group, material, size, position, decoration = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -114,7 +125,8 @@ export function createArrivalElevator(room, introArrival) {
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const duration = reduceMotion ? .2 : OPEN_SECONDS;
   let elapsed = introArrival ? 0 : OPEN_AT + duration;
-  let shownFloor, departureTime, arrivedInside = false;
+  let shownFloor, departureTime;
+  let arrivalPassage = Boolean(introArrival);
   let openness = 0;
   function update(delta, playerPosition) {
     elapsed = Math.min(elapsed + delta, OPEN_AT + duration);
@@ -127,9 +139,10 @@ export function createArrivalElevator(room, introArrival) {
     } else if (elapsed < OPEN_AT + duration) {
       openness = THREE.MathUtils.smootherstep(elapsed, OPEN_AT, OPEN_AT + duration);
     } else {
-      const inside = Boolean(playerPosition && Math.abs(playerPosition.x) < 1.38 && playerPosition.z > ELEVATOR_THRESHOLD - .44);
-      if (inside) arrivedInside = true;
-      const desired = inside || introArrival && !arrivedInside ? 1 : 0;
+      if (arrivalPassage && playerPosition && playerPosition.z <= ELEVATOR_THRESHOLD - DOOR_CLEARANCE) {
+        arrivalPassage = false;
+      }
+      const desired = arrivalPassage ? 1 : 0;
       openness = THREE.MathUtils.damp(openness, desired, 5, delta);
     }
     panels.forEach((panel, index) => { panel.position.x = (index ? 1 : -1) * (.81 + openness * 1.64); });
@@ -139,6 +152,9 @@ export function createArrivalElevator(room, introArrival) {
     get inputBlocked() { return elapsed < OPEN_AT + duration; },
     get arrivalLookProgress() {
       return THREE.MathUtils.smootherstep(elapsed, OPEN_AT, OPEN_AT + duration);
+    },
+    constrainWalk(position, previousZ) {
+      constrainElevatorWalk(position, previousZ, arrivalPassage && openness >= .9);
     },
     setDepartureTime(time) { departureTime = time; },
     update,

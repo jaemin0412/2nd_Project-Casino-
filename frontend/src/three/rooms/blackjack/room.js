@@ -10,6 +10,7 @@ import { buildBlackjackInterior } from './interior.js';
 import { createBlackjackRuntime } from './runtime.js';
 import { withRoomGuide } from '../../common/roomGuideDisplay.js';
 import { createBrandPopup, buildBlackjackPopupInterior } from './brandPopup.js';
+import { productInteractables, resolveShelfProduct } from './productInteractions.js';
 import { BLACKJACK_SIZE } from './layout.js';
 export const blackjackMarvelRoom = {
   id: 'blackjack-room',
@@ -66,9 +67,12 @@ export const blackjackRoom = {
     }),
   buildInterior: buildBlackjackPopupInterior,
   seats: [],
-  interactables: blackjackInteractables
-    .filter(({ id }) => id !== 'bj-reception')
-    .map(zone => zone.id === 'blackjack' ? { ...zone, radius: 3.65 } : zone),
+  interactables: [
+    ...blackjackInteractables.filter(({ id }) => id !== 'bj-reception')
+      .map(zone => zone.id === 'blackjack' ? { ...zone, radius: 3.65 } : zone),
+    ...productInteractables,
+  ],
+  resolveProductInteraction: resolveShelfProduct,
   createRuntime: withRoomGuide(({ group, camera }) => createBrandPopup(group, camera), {
     mountTutorial(host, switchTarget) {
       const app = createApp(BlackjackRoomTutorial, { switchTarget });

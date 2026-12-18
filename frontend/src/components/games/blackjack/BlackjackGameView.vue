@@ -237,7 +237,7 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue';
 import { BlackjackScene } from '../../../three/games/blackjack/scene.js';
-import { BLACKJACK_INDEX_NAVIGATION, MenuGesture } from '../../../three/games/blackjack/menuGesture.js';
+import { BlackjackMenuGesture } from '../../../three/games/blackjack/blackjackMenuGesture.js';
 import { CardGesture, fingers } from '../../../three/games/blackjack/cardGesture.js';
 import { useGameCameraSetting } from '../common/useGameCameraSetting.js';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
@@ -278,7 +278,7 @@ let scene,
   lastHand = 0,
   settledRound = null;
 const gesture = new CardGesture();
-const menuGesture = new MenuGesture({ directFist: true, navigation: BLACKJACK_INDEX_NAVIGATION });
+const menuGesture = new BlackjackMenuGesture();
 const inputHint = ref('검지 좌우로 선택 · 주먹으로 베팅');
 const manualMode = ref(false);
 let victorySince = null;

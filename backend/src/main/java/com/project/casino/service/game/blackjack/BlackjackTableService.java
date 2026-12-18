@@ -77,6 +77,61 @@ public class BlackjackTableService implements InitializingBean,DisposableBean {
         }
     }
     private void seat(Table t,Long user,Integer preferred){if(t.seats.containsKey(user))return;if(preferred!=null&&!t.seats.containsValue(preferred)){t.seats.put(user,preferred);return;}for(int s:new int[]{3,4,2,5,1,6})if(!t.seats.containsValue(s)){t.seats.put(user,s);return;}throw new IllegalStateException("Table seats are occupied");}
+     // 관전 조회는 좌석, 참가 자격, 베팅 상태를 바꾸지 않는다.
+    public List<Map<String, Object>> spectatorTables() {
+        List<Map<String, Object>> result = new ArrayList<>();
+        List<Table> ordered = new ArrayList<>(tables.values());
+        ordered.sort(Comparator.comparing(t -> t.roomId));
+        for (Table t : ordered) {
+            synchronized (t) {
+                if (t.round == null || "WAITING".equals(t.phase)) continue;
+                List<String> names = new ArrayList<>();
+                t.seats.entrySet().stream()
+                    .sorted(Map.Entry.comparingByValue())
+                    .forEach(entry -> names.add(t.names.getOrDefault(entry.getKey(), "PLAYER")));
+                result.add(row("roomId", t.roomId, "names", names));
+            }
+        }
+        return result;
+    }
+
+    public Map<String, Object> spectatorState(Long roomId) {
+        Table t = tables.get(roomId);
+        if (t == null) return row("phase", "WAITING", "roomId", roomId);
+        synchronized (t) {
+            if (t.round == null || "WAITING".equals(t.phase))
+                return row("phase", "WAITING", "roomId", roomId);
+            List<Map<String, Object>> seats = new ArrayList<>();
+            for (Map.Entry<Long, Integer> member : t.seats.entrySet()) {
+                Player p = player(t, member.getKey());
+                List<Map<String, Object>> hands = new ArrayList<>();
+                if (p != null) {
+                    for (int i = 0; i < p.hands.size(); i++) {
+                        Hand h = p.hands.get(i);
+                        if (h.bet.getBetAmount() > 0)
+                            hands.add(handView(t, p, h, null, i));
+                    }
+                }
+                seats.add(row("seatNo", member.getValue(), "nickname",
+                    t.names.getOrDefault(member.getKey(), "PLAYER"), "hands", hands));
+            }
+            return row("roomId", roomId, "roundId", t.round.getRoundId(),
+                "roundNo", t.round.getRoundNo(), "phase", t.phase,
+                "activeSeat", t.seats.get(t.activeUser), "seats", seats,
+                "dealerCards", spectatorDealerCards(t, clock.getAsLong()));
+        }
+    }
+
+    private List<String> spectatorDealerCards(Table t, long now) {
+        boolean revealed = "DEALER".equals(t.phase) || "RESULT".equals(t.phase);
+        List<String> cards = new ArrayList<>();
+        for (int i = 0; i < t.dealer.size(); i++) {
+            if ("DEALING".equals(t.phase) &&
+                now - t.started < (i + 1) * (t.players.size() + 1) * 260L) break;
+            cards.add(i == 1 && !revealed ? null : t.dealer.get(i));
+        }
+        return cards;
+    }
     public Map<String,Object> spectate() {
         List<Table> activeTables = new ArrayList<>(tables.values());
         activeTables.sort(Comparator.comparing(t -> t.roomId));
@@ -85,11 +140,7 @@ public class BlackjackTableService implements InitializingBean,DisposableBean {
                 if ("WAITING".equals(t.phase) || t.round == null) continue;
                 long now = clock.getAsLong();
                 boolean revealed = "DEALER".equals(t.phase) || "RESULT".equals(t.phase);
-                List<String> cards = new ArrayList<>();
-                for (int i = 0; i < t.dealer.size(); i++) {
-                    if ("DEALING".equals(t.phase) && now - t.started < (i + 1) * (t.players.size() + 1) * 260L) break;
-                    cards.add(i == 1 && !revealed ? null : t.dealer.get(i));
-                }
+                List<String> cards = spectatorDealerCards(t, now);
                 return row("phase", t.phase, "roundNo", t.round.getRoundNo(),
                     "participants", t.seen.size(), "activeSeat", t.seats.get(t.activeUser),
                     "remainingMs", t.deadline > 0 ? Math.max(0, t.deadline - now) : null,

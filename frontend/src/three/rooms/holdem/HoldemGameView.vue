@@ -7,6 +7,7 @@ import HoldemSeatCard from './HoldemSeatCard.vue';
 import HoldemActionDock from './HoldemActionDock.vue';
 import HoldemRulesModal from './HoldemRulesModal.vue';
 import SevenCardGameView from './SevenCardGameView.vue';
+import SeotdaGameView from './SeotdaGameView.vue';
 
 const props = defineProps({ chipBalance: { type: Number, default: 0 } });
 const emit = defineEmits(['settle', 'sync-balance', 'exit', 'change-mode']);
@@ -173,6 +174,15 @@ onBeforeUnmount(() => {
     @change-mode="(m) => { pokerVariant = m; }"
     @exit="onExit"
   />
+  <SeotdaGameView
+  v-else-if="pokerVariant === 'SEOTDA'"
+  :mode="'seotda'"
+  :chip-balance="displayBalance"
+  @settle="(payload) => emit('settle', payload)"
+  @sync-balance="(val) => { displayBalance = val; emit('sync-balance', val); }"
+  @change-mode="(m) => { pokerVariant = m === 'seotda' ? 'SEOTDA' : m === 'sevencard' ? 'SEVEN_CARD' : 'HOLDEM'; }"
+  @exit="onExit"
+  />
 
   <div v-else class="holdem-view">
     <header class="top">
@@ -182,6 +192,7 @@ onBeforeUnmount(() => {
           <select v-model="pokerVariant" class="mode-dropdown" aria-label="포커 게임 모드 선택">
             <option value="HOLDEM">텍사스 홀덤</option>
             <option value="SEVEN_CARD">세븐 포커</option>
+            <option value="SEOTDA">섯다🎴</option>
           </select>
         </div>
         <span class="round-pill">ROUND {{ roundNumber }}/4 · {{ street }}</span>

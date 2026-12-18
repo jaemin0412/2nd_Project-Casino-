@@ -459,7 +459,7 @@ async function handleOpenZone(zoneId, zonePosition) {
       <button @click="handleOpenZone('slot-left-1')">🎰 슬롯</button>
       <button @click="openCardGame('BLACKJACK')">🂡 블랙잭</button>
       <button @click="openCardGame('DICE')">🎲 주사위</button>
-      <button @click="openHoldem()">♠ 홀덤</button>
+      <button @click="openHoldem()">♠ 홀덤/섯다🎴</button>
       <div class="warp-divider"></div>
       <button
         v-if="auth.user?.role === 'ADMIN'"

@@ -681,6 +681,12 @@ const handleInteract = (zone) => {
     sitOnSeat(zone);
   } else if (zone.type === 'portal') {
     loadRoom(zone.id, { fromRoomId: currentRoom?.id || null, useFade: true });
+  } else if (zone.type === 'product-sale') {
+    resetMoveState();
+    controls?.unlock();
+    const url = new URL(import.meta.env.BASE_URL + 'salepage/index.html', window.location.origin);
+    url.searchParams.set('product', zone.productId);
+    window.open(url.href, '_blank', 'noopener,noreferrer');
   } else if (zone.type === 'vending' && zone.id !== 'pool-jacuzzi') {
     void buyVendingDrink();
   } else if (zone.type === 'vending') {
@@ -997,6 +1003,7 @@ onMounted(() => {
         camera.position.copy(playerEyePos);
       }
     } else if (!isOverlayOpen.value && currentRoom && !currentRoomRuntime?.inputBlocked) {
+      const previousWalkZ = playerEyePos.z;
       if (controls.isLocked) {
       const moveZ = Number(moveState.forward) - Number(moveState.backward);
       const moveX = Number(moveState.right) - Number(moveState.left);
@@ -1041,6 +1048,7 @@ onMounted(() => {
       const maxWalkZ = rearExtension && Math.abs(playerEyePos.x) < rearExtension.halfWidth
         ? rearExtension.maxZ : halfD;
       playerEyePos.z = THREE.MathUtils.clamp(playerEyePos.z, -halfD, maxWalkZ);
+      currentRoomRuntime?.constrainWalk?.(playerEyePos, previousWalkZ);
 
       const prevFeetY = playerEyePos.y - EYE_HEIGHT;
       velocityY -= GRAVITY * delta;
@@ -1236,6 +1244,10 @@ onMounted(() => {
           closest = zone;
         }
       }
+    }
+    if (!seatedZone.value && currentRoom && !isTransitioning.value && !isOverlayOpen.value) {
+      const productZone = currentRoom.resolveProductInteraction?.(camera, playerEyePos);
+      if (productZone && (!closest || closest.type === 'product-sale')) closest = productZone;
     }
     nearbyZone.value = closest;
 

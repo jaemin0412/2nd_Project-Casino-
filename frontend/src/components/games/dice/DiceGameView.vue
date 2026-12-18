@@ -58,6 +58,7 @@
         </div>
         <div v-if="verdict" class="verdict" :class="verdict" :style="{ '--verdict-delay': verdictDelay }">
           <span v-if="verdict === 'success'">Success</span>
+          <span v-else-if="verdict === 'push'">PUSH</span>
           <template v-else>
             <span>FAIL</span>
             <i v-for="drop in 5" :key="drop" class="tear-drop" aria-hidden="true"
@@ -149,8 +150,8 @@
             </div>
             <div class="dice-result-detail"><span>주사위 판정 <strong>{{ outcome }}</strong></span><span>내 선택 <strong>{{ label(state.choice) }}</strong></span></div>
             <dl class="dice-wallet-receipt">
-              <div><dt>베팅 차감</dt><dd>−{{ format(state.amount) }}</dd></div>
-              <div><dt>돌려받은 칩</dt><dd>{{ format(state.amount + state.net) }}</dd></div>
+              <div><dt>베팅 차감</dt><dd class="receipt-debit">−{{ format(state.amount) }}</dd></div>
+              <div><dt>돌려받은 칩</dt><dd :class="{ 'receipt-credit': state.amount + state.net > 0 }">{{ state.amount + state.net > 0 ? '+' : '' }}{{ format(state.amount + state.net) }}</dd></div>
               <div><dt>정산 후 잔액</dt><dd>{{ format(state.balance) }}</dd></div>
             </dl>
           </div>
@@ -230,8 +231,8 @@ const showLower = computed(() => !['SHUFFLE', 'ROLL'].includes(state.value.phase
 const total = computed(() => state.value.dice?.reduce((sum, die) => sum + die, 0));
 const revealDelay = computed(() => state.value.game === 'CRAPS' ? 120 : 850);
 const verdict = computed(() => {
-  if (state.value.phase !== 'RESULT' || !state.value.amount || !state.value.net) return '';
-  return state.value.net > 0 ? 'success' : 'fail';
+  if (state.value.phase !== 'RESULT' || !state.value.amount || state.value.net == null) return '';
+  return state.value.net > 0 ? 'success' : state.value.net < 0 ? 'fail' : 'push';
 });
 const canReturnByGesture = computed(() => state.value.phase === 'BETTING' && !state.value.amount);
 const inputHint = computed(() => {
@@ -628,6 +629,10 @@ footer { position: absolute; bottom: 0; width: 100%; text-align: center; padding
 .dice-wallet-receipt div { display: grid; justify-items: center; min-width: 0; }
 .dice-wallet-receipt dt { color: #d9cba8; font-size: .75rem; }
 .dice-wallet-receipt dd { margin: 0; color: #fff3d3; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.verdict.push{color:#f7e1b6;font:900 clamp(2.2rem,6vw,3.8rem)/1 Arial,sans-serif;letter-spacing:.06em;text-shadow:0 3px #73582d,0 0 15px #e6c38470;animation:fail-fall .66s both;animation-delay:var(--verdict-delay)}
+.receipt-debit{color:#a8d5fe!important}.receipt-credit,.settled-win .dice-result-net strong{color:#ff737d!important}
+@media(prefers-reduced-motion:reduce){.verdict.push{animation:none;opacity:1}}
 </style>
 
 <style scoped src="./diceSelection.css"></style>

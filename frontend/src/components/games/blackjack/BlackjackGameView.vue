@@ -121,7 +121,7 @@
         </div>
         <section v-if="cameraState !== 'on' && state?.phase === 'BETTING' && state.eligible && !state.confirmed"
           class="mouse-bet" aria-label="마우스 베팅">
-          <div class="mouse-bet-heading"><b>마우스 베팅</b><span>칩을 눌러 담고 베팅을 확정하세요.</span></div>
+          <div class="mouse-bet-heading"><b>BETTING · 베팅 금액</b><span>칩을 눌러 담고 BAT!로 확정하세요.</span></div>
           <div class="chips">
             <button
               v-for="c in CHIP_DENOMS"
@@ -139,7 +139,7 @@
           <div class="mouse-bet-actions">
             <strong>{{ (state.myHands?.reduce((n, h) => n + h.wager, 0) || 0).toLocaleString() }} 칩</strong>
             <button :disabled="!canConfirm" @click="undo()">직전 칩 취소</button>
-            <button class="primary" :disabled="!canConfirm" @click="confirmBet">베팅 확정</button>
+            <button class="primary" :disabled="!canConfirm" @click="confirmBet">BAT!</button>
           </div>
         </section>
         <small v-else-if="state?.phase === 'BETTING' && state.eligible && !state.confirmed">
@@ -167,7 +167,7 @@
               :disabled="busy || !allowed.includes(a) || showHelp"
               @click="act(a)"
             >
-              {{ actionNames[a] }}
+              <b>{{ actionNames[a].split(' · ')[1] }}</b><small>{{ actionNames[a].split(' · ')[0] }}</small>
             </button>
           </div>
           <small>{{
@@ -192,25 +192,7 @@
           >
         </div>
       </footer>
-      <section
-        v-if="state?.phase === 'RESULT' && state.result"
-        :key="state.roundId"
-        class="result-overlay"
-      >
-        <div class="result-card" :class="{ win: resultNet > 0, loss: resultNet < 0 }" role="status">
-          <span class="result-round">라운드 {{ state.roundNo }}</span>
-          <strong>{{ resultTitle }}</strong>
-          <b v-if="state.myHands?.length" class="result-net">
-            {{ resultNet > 0 ? '+' : '' }}{{ resultNet.toLocaleString() }} 칩
-          </b>
-          <div v-if="state.dealerScore != null" class="result-scores">
-            <span>딜러 <b>{{ state.dealerScore }}점</b></span>
-            <span v-for="(h, i) in state.myHands" :key="h.id">
-              {{ h.split ? '내 패 ' + (i + 1) : '내 패' }} <b>{{ h.score }}점</b>
-            </span>
-          </div>
-        </div>
-      </section>
+      <BlackjackRoundResult v-if="state?.phase === 'RESULT' && state.result" :key="state.roundId" :state="state"/>
     </template>
 
     <dialog v-if="showHelp" open class="help">
@@ -262,6 +244,7 @@ import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { useBlackjackTable } from '../../../composables/games/blackjack/useBlackjackTable.js';
 import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
+import BlackjackRoundResult from './BlackjackRoundResult.vue';
 import '../common/chipVisual.css';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
 const props = defineProps({ roomId: { type: Number, required: true } }),
@@ -353,15 +336,6 @@ const turnText = computed(() =>
       : state.value.activeSeat + '번 좌석 차례'
     : '모두 같은 딜러와 플레이합니다',
 );
-const resultNet = computed(() => (state.value?.myHands || []).reduce((total, hand) => total + (hand.netProfit || 0), 0));
-const resultTitle = computed(() => {
-  if (state.value?.result?.cancelled) return '베팅 없이 종료';
-  const hands = state.value?.myHands || [];
-  if (!hands.length) return '관전 라운드 종료';
-  if (resultNet.value > 0) return '승리';
-  if (resultNet.value < 0) return hands.every(hand => hand.status === 'BUST') ? '버스트' : '패배';
-  return hands.every(hand => !hand.netProfit) ? '무승부 · 원금 반환' : '정산 차액 없음';
-});
 watch(
   () => openHand.value ? [openHand.value.id, openHand.value.peekIndex ?? 1].join(':') : null,
   () => {
@@ -1168,4 +1142,12 @@ button:disabled {
   font-size: 12px;
   pointer-events: none;
 }
+
+.mouse-bet{padding:10px 16px;gap:10px 16px;background:linear-gradient(145deg,#24483b,#10271f);box-shadow:inset 0 0 0 3px #c4a56916}
+.mouse-bet-heading b{color:#f5d99b;font-size:.9rem;letter-spacing:.04em}
+.mouse-bet-actions .primary{min-width:92px;font-size:1.15rem;font-weight:900;background:linear-gradient(#ffe5a3,#dca546);border-color:#fce4a1;color:#2a1d08;box-shadow:0 3px 0 #916321}
+.actions button{display:grid;gap:4px;justify-items:center;min-width:94px;background:linear-gradient(#2c5041,#142d26);border-color:#b69b61;color:#f3e4c4}
+.actions button small{font-size:.7rem;color:#d6c394}.actions button.primary{background:linear-gradient(#f5d88a,#bd8b3b);color:#1e170b}.actions button.primary small{color:#402d0c}.actions button:disabled{opacity:.48}
+.bj-controls{background:linear-gradient(180deg,#152922f7,#0b1518fa)}
+@media(max-width:1050px){.actions button{min-width:70px}.mouse-bet{flex-wrap:nowrap;min-width:max-content}}
 </style>

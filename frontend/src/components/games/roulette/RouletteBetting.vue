@@ -4,13 +4,7 @@
     @look="emit('look', $event)" @dwell="activate" @hover="hover = $event" @command="handleFist" @unlock="unlockControl" />
 
   <button v-if="!practice" type="button" class="exit" @click="emit('exit')">방으로 돌아가기</button>
-  <div v-if="showResult && lastResult?.parsed" class="roulette-result-monitor"
-    :class="lastResult.isWin ? 'is-win' : 'is-loss'" role="status">
-    <span class="result-pocket" aria-hidden="true">당첨 번호</span>
-    <span class="roulette-tile outcome-tile" :class="resultTone"
-      :aria-label="'당첨 번호 ' + lastResult.parsed.winningNumber">{{ lastResult.parsed.winningNumber }}</span>
-    <strong :class="lastResult.isWin ? 'success' : 'fail'">{{ lastResult.isWin ? 'SUCCESS' : 'FAIL' }}</strong>
-  </div>
+  <RouletteRoundResult v-if="showResult && lastResult?.parsed" :result="lastResult" :tone="resultTone"/>
 
   <section v-else-if="!pending" ref="board" class="roulette-monitor" :class="{ 'practice-board': practice }" aria-label="룰렛 베팅판">
     <header>
@@ -91,6 +85,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue';
 import RouletteHandPointer from './RouletteHandPointer.vue';
+import RouletteRoundResult from './RouletteRoundResult.vue';
 import '../common/chipVisual.css';
 import { playNpcVoice, stopNpcVoice } from '../../../utils/npcVoice.js';
 import { playRouletteChip } from '../../../utils/rouletteSfx.js';
@@ -284,11 +279,11 @@ watch(() => props.lastResult, (result) => {
   showResult.value = Boolean(result?.parsed);
   if (!showResult.value) return;
 
-  playNpcVoice(result.isWin ? 'roulette-bet-success' : 'roulette-bet-failed');
+  if (result.rouletteSettlement?.net !== 0) playNpcVoice(result.isWin ? 'roulette-bet-success' : 'roulette-bet-failed');
 
   resultTimer = setTimeout(() => {
     showResult.value = false;
-  }, 3200);
+  }, 5200);
 });
 
 watch(() => props.playing, (playing, wasPlaying) => {

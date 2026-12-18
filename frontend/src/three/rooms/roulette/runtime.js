@@ -4,10 +4,13 @@ import { createRouletteDealer, RELEASE_ANGLE, RELEASE_DURATION } from '../../gam
 import { WHEEL_X } from '../../games/roulette/rouletteTable.js';
 import { makeLanding, sampleLanding } from '../../games/roulette/rouletteLanding.js';
 
+import { createOceanRuntime } from './ocean/oceanRuntime.js';
+
 const TRACK_RADIUS = 2.33;
 const TRACK_HEIGHT = 0.205;
 
 export function createRouletteRuntime({ group }) {
+  const ocean = createOceanRuntime({ group });
   const table = group.getObjectByName('roulette-live-table');
   const rotor = group.getObjectByName('roulette-live-rotor');
   const pod = group.getObjectByName('roulette-dealer-pod');
@@ -85,7 +88,8 @@ export function createRouletteRuntime({ group }) {
       lookMatrix.lookAt(camera.position, wheelTarget, camera.up);
       camera.quaternion.slerp(headOn.setFromRotationMatrix(lookMatrix), cameraMix);
     },
-    update(dt) {
+    update(dt, context) {
+      ocean?.update(dt, context);
       elapsed += dt;
       phaseTime += dt;
       const overheadActive = ['rolling', 'landing', 'hold'].includes(phase);
@@ -146,6 +150,7 @@ export function createRouletteRuntime({ group }) {
       }
     },
     dispose() {
+      ocean?.dispose();
       alive = false;
       dealer?.model.traverse((node) => node.skeleton?.dispose());
       finish(true);

@@ -15,7 +15,14 @@ export const vipLoungeRoom = {
   },
   spawnPos: [0, 1.7, 13.8],
   spawnRotY: 0,
+  
 
+  returnSpawns: {
+    'vip-pool-room': {
+    pos: [13.5, 1.7, -14.5],
+    lookAt: [0, 1.7, 17.85],
+    },
+  },
   models: vipLoungeModels,
   interactables: vipLoungeInteractions,
   seats: vipLoungeSeats,

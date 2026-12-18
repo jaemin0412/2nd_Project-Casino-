@@ -7,6 +7,8 @@ const props = defineProps({
   chips: { type: Number, default: 0 },
   nickname: { type: String, default: '' },
   vipTierName: { type: String, default: 'Bronze Lounge' },
+  bonusClaimed: { type: Boolean, default: false },
+  bonusBusy: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(['close', 'change-tab', 'claim-bonus']);
@@ -26,6 +28,7 @@ function onKeyDown(e) {
 
 onMounted(() => window.addEventListener('keydown', onKeyDown));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
+
 </script>
 
 <template>
@@ -63,10 +66,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
 
             <div class="sidebar-spacer"></div>
 
-            <button class="bonus-app" @click="$emit('claim-bonus')">
-              <span>🎁</span>
-              <span>일일 보너스</span>
-            </button>
+            <button
+  type="button"
+  class="bonus-app"
+  :disabled="bonusClaimed || bonusBusy"
+  @click="$emit('claim-bonus')"
+>
+  <span>🎁</span>
+  <span>{{ bonusClaimed ? '오늘 보너스 수령 완료' : bonusBusy ? '확인 중…' : '일일 보너스' }}</span>
+</button>
           </aside>
 
           <main class="tablet-content">
@@ -237,7 +245,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown));
   font-weight: 800;
   cursor: pointer;
 }
-.bonus-app:hover {
+.bonus-app:disabled {
+  opacity: .45;
+  cursor: default;
+}
+.bonus-app:not(:disabled):hover {
   background: rgba(22, 163, 74, 0.28);
 }
 

@@ -93,6 +93,7 @@ public class ChipService {
 
         Map<String, Object> policy = new LinkedHashMap<>();
         policy.put("chipBalance", balance);
+        policy.put("dailyBonusClaimed", chipMapper.countTodayDailyBonus(userId) > 0);
         policy.put("vipTierLevel", tierLevel);
         policy.put("bankruptcyThreshold", BANKRUPTCY_THRESHOLD);
         policy.put("reliefAmount", BANKRUPTCY_RELIEF_AMOUNT);

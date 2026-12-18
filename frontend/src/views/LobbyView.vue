@@ -71,9 +71,10 @@ const chipPolicy = ref({
 
 async function refreshChipPolicy() {
   if (!auth.isLoggedIn) return;
+  const requestedDay = seoulDay();
   try {
     const policy = await auth.fetchChipPolicy();
-    if (policy) {
+    if (policy && requestedDay === seoulDay()) {
       chipPolicy.value = { ...chipPolicy.value, ...policy };
     }
   } catch {
@@ -152,6 +153,34 @@ const statusToast = ref('');
 const tabletVisible = ref(false);
 const tabletTab = ref('RANKING');
 const exchangeAmount = ref(10000);
+const claimingDailyBonus = ref(false);
+const checkingDailyBonus = ref(false);
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
+let dailyResetTimer;
+let dailyViewDisposed = false;
+
+function seoulDay() {
+  return Math.floor((Date.now() + SEOUL_OFFSET_MS) / DAY_MS);
+}
+
+function refreshTabletDaily() {
+  if (dailyViewDisposed) return;
+
+  checkingDailyBonus.value = true;
+  void refreshChipPolicy().finally(() => {
+    checkingDailyBonus.value = false;
+  });
+  if (tabletTab.value === 'MISSIONS') void loadMissions();
+
+  clearTimeout(dailyResetTimer);
+  const untilMidnight = DAY_MS - ((Date.now() + SEOUL_OFFSET_MS) % DAY_MS);
+  dailyResetTimer = setTimeout(() => {
+    chipPolicy.value.dailyBonusClaimed = false;
+    missions.value = [];
+    if (tabletVisible.value) refreshTabletDaily();
+  }, untilMidnight + 100);
+}
 
 const ZONE_TO_GAME = {
   baccarat: 'BACCARAT',
@@ -186,6 +215,7 @@ function openTablet(tab = 'RANKING') {
   tabletTab.value = tab === 'SHOP' ? 'RANKING' : tab;
   tabletVisible.value = true;
   sceneRef.value?.pauseWalk();
+  refreshTabletDaily();
 }
 
 function closeTablet() {
@@ -219,6 +249,10 @@ function onGlobalKeyDown(e) {
 
 onMounted(() => window.addEventListener('keydown', onGlobalKeyDown));
 onBeforeUnmount(() => { clearTimeout(bootTimer);baccarat.leave();window.removeEventListener('keydown', onGlobalKeyDown); });
+onBeforeUnmount(() => {
+  dailyViewDisposed = true;
+  clearTimeout(dailyResetTimer);
+});
 
 function notify(msg) {
   statusToast.value = msg;
@@ -228,12 +262,18 @@ function notify(msg) {
 }
 
 async function handleDailyBonus() {
+  if (checkingDailyBonus.value || claimingDailyBonus.value || chipPolicy.value.dailyBonusClaimed) return;
+  claimingDailyBonus.value = true;
   try {
     const res = await auth.claimDailyBonus();
+    chipPolicy.value.dailyBonusClaimed = true;
     dispatchHudSync(auth.user?.chipBalance);
     notify(res.message || '일일 보너스를 수령했습니다.');
   } catch (err) {
     notify(err.response?.data?.message || '보너스 수령에 실패했습니다.');
+  } finally {
+    await refreshChipPolicy();
+    claimingDailyBonus.value = false;
   }
 }
 
@@ -247,51 +287,29 @@ async function handleCharge() {
   }
 }
 
-const missions = ref([
-  {
-    code: 'PLAY_3',
-    title: '오늘의 테이블 3판 참여',
-    desc: '어떤 게임이든 오늘 3판 플레이하기',
-    progress: 0,
-    target: 3,
-    reward: 3000,
-    claimed: false,
-  },
-  {
-    code: 'WIN_1',
-    title: '승리의 한 수',
-    desc: '오늘 게임에서 1회 이상 승리하기',
-    progress: 0,
-    target: 1,
-    reward: 5000,
-    claimed: false,
-  },
-  {
-    code: 'WAGER_10K',
-    title: '오늘의 베팅 10,000 CHIPS 달성',
-    desc: '오늘 누적 베팅 금액 10,000 CHIPS 채우기',
-    progress: 0,
-    target: 10000,
-    reward: 7000,
-    claimed: false,
-  },
-]);
+const missions = ref([]);
+const missionError = ref(false);
 const loadingMissions = ref(false);
 const claimingMissionCode = ref('');
 
 async function loadMissions() {
-  if (!auth.isLoggedIn || loadingMissions.value) return;
+  if (dailyViewDisposed || !auth.isLoggedIn || loadingMissions.value) return;
+  const requestedDay = seoulDay();
   loadingMissions.value = true;
+  missionError.value = false;
   try {
     const res = await api.get('/chips/missions');
     const list = res.data?.data;
-    if (Array.isArray(list) && list.length > 0) {
-      missions.value = list;
-    }
+    if (!Array.isArray(list)) throw new Error('Invalid missions response');
+    if (requestedDay === seoulDay()) missions.value = list;
   } catch {
-    // 백엔드 미션 API 연결 전에는 기본 카드 UI 유지
+    if (requestedDay === seoulDay()) missionError.value = true;
   } finally {
     loadingMissions.value = false;
+    if (!dailyViewDisposed && requestedDay !== seoulDay() &&
+        tabletVisible.value && tabletTab.value === 'MISSIONS') {
+      void loadMissions();
+    }
   }
 }
 
@@ -396,6 +414,10 @@ async function handleCardSettle({ delta, memo, done }) {
 }
 
 async function handleOpenZone(zoneId, zonePosition) {
+  if (zoneId === 'slot-coin-exchange') {
+    openTablet('EXCHANGE');
+    return;
+  }
   if (zoneId === 'holdem-table' || zoneId === 'holdem') {
     openHoldem();
     return;
@@ -519,6 +541,8 @@ async function handleOpenZone(zoneId, zonePosition) {
       :nickname="auth.user?.nickname || ''"
       @close="closeTablet"
       @change-tab="(tab) => { tabletTab = tab; if (tab === 'MISSIONS') loadMissions(); }"
+      :bonus-claimed="chipPolicy.dailyBonusClaimed === true"
+      :bonus-busy="checkingDailyBonus || claimingDailyBonus"
       @claim-bonus="handleDailyBonus"
     >
       <template #ranking>
@@ -591,7 +615,11 @@ async function handleOpenZone(zoneId, zonePosition) {
             </button>
           </div>
 
-          <div class="mission-list">
+          
+<p v-if="missionError" role="alert">미션을 불러오지 못했어요. 진행도 새로고침을 눌러 주세요.</p>
+<p v-else-if="loadingMissions && !missions.length" role="status">미션을 불러오는 중…</p>
+<p v-else-if="!missions.length">표시할 미션이 없어요.</p>
+<div v-else class="mission-list">
             <div v-for="m in missions" :key="m.code" class="mission-card">
               <div class="mission-info">
                 <div class="mission-title">{{ m.title }}</div>
@@ -616,7 +644,7 @@ async function handleOpenZone(zoneId, zonePosition) {
                         ? '지급 중...'
                         : Number(m.progress) >= Number(m.target)
                           ? '보상 받기'
-                          : '진행 중'
+                          : Number(m.progress) === 0 ? '미시작' : '진행 중'
                   }}
                 </button>
               </div>

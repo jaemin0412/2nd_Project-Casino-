@@ -3,7 +3,6 @@ import { WHEEL_NUMBERS } from '../../../games/roulette/wheelNumbers.js';
 import { createRouletteDealer, RELEASE_ANGLE, RELEASE_DURATION } from '../../games/roulette/rouletteDealer.js';
 import { WHEEL_X } from '../../games/roulette/rouletteTable.js';
 import { makeLanding, sampleLanding } from '../../games/roulette/rouletteLanding.js';
-import { createRouletteBallSfx } from '../../../utils/rouletteSfx.js';
 
 const TRACK_RADIUS = 2.33;
 const TRACK_HEIGHT = 0.205;
@@ -21,8 +20,6 @@ export function createRouletteRuntime({ group }) {
   table.add(ball);
 
   let alive = true;
-  const ballSfx = createRouletteBallSfx();
-  let rattled = false;
   let dealer;
   let phase = 'idle';
   let elapsed = 0;
@@ -48,7 +45,6 @@ export function createRouletteRuntime({ group }) {
   }
 
   function finish(hide) {
-    ballSfx.stop();
     phase = 'idle';
     if (hide) ball.visible = false;
     cameraMix = 0;
@@ -117,7 +113,6 @@ export function createRouletteRuntime({ group }) {
         idleStep = 0;
         ball.visible = true;
         phase = 'rolling';
-        ballSfx.startRoll();
       } else if (idleStep >= 1 / 24) {
         dealer?.update('WAITING', 0, idleStep);
         idleStep = 0;
@@ -136,22 +131,13 @@ export function createRouletteRuntime({ group }) {
           elapsed * 1000, angle, rotor.rotation.y, true,
         );
         phase = 'landing';
-        ballSfx.slowRoll();
       }
       if (phase === 'landing') {
         const frame = sampleLanding(landing, elapsed * 1000);
         rotor.rotation.y = frame.wheel;
         angle = frame.angle;
         placeBall(frame.radius, frame.height);
-
-const landingTime = (elapsed * 1000 - landing.startedAt) / 1000;
-if (!rattled && !frame.done && landingTime >= landing.approachTime) {
-  rattled = true;
-  ballSfx.rattle();
-}
-
-if (frame.done) {
-  ballSfx.land();
+        if (frame.done) {
           phase = 'hold';
           onPocket?.();
           onPocket = null;

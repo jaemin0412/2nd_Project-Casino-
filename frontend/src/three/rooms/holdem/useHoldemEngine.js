@@ -5,6 +5,7 @@ import { HOLDEM_BOTS, decideBotAction } from './botAi.js';
 
 const SB = 500;
 const BB = 1000;
+const MAX_RAISES_PER_STREET = 3;
 
 export function useHoldemEngine(getChipBalance, emit) {
   const seats = ref([]);
@@ -26,6 +27,7 @@ export function useHoldemEngine(getChipBalance, emit) {
   const potChipStacks = ref([]);
 
   let currentBotCount = HOLDEM_BOTS.length;
+  let raiseCount = 0;
   let botTimer = null;
   let streetTimer = null;
   let chipSeq = 1;
@@ -275,13 +277,18 @@ export function useHoldemEngine(getChipBalance, emit) {
 
     botTimer = setTimeout(() => {
       if (activeTurnIdx.value !== idx || isSettling.value) return;
-      const act = decideBotAction(actor, communityCards.value, currentBet.value, BB);
+      const act = decideBotAction(actor, communityCards.value, currentBet.value, BB, {
+        raiseCount,
+        maxRaises: MAX_RAISES_PER_STREET,
+      });
       applyTurn(idx, act.type, act.amount);
     }, 550);
   }
 
   function nextStreet() {
     clearTimers();
+    raiseCount = 0;
+
     for (const s of seats.value) {
       s.roundBet = 0;
       s.acted = s.isEmpty || s.folded || s.stack <= 0;
@@ -359,6 +366,7 @@ export function useHoldemEngine(getChipBalance, emit) {
       s.potContribution = (s.potContribution || 0) + diff;
       if (target > currentBet.value) {
         currentBet.value = target;
+        raiseCount += 1;
         seats.value.forEach((other, oIdx) => {
           if (oIdx !== idx && !other.isEmpty && !other.folded && other.stack > 0) other.acted = false;
         });
@@ -437,6 +445,7 @@ export function useHoldemEngine(getChipBalance, emit) {
 
     handNumber.value += 1;
     roundNumber.value = 1;
+    raiseCount = 0;
     handStartBalance.value = humanSeat.value?.stack ?? 0;
     resultBanner.value = null;
     deck.value = createShuffledDeck();

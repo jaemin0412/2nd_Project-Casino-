@@ -5,6 +5,7 @@ import { HOLDEM_BOTS, decideBotAction } from './botAi.js';
 
 const ANTE = 500;
 const BB = 1000;
+const MAX_RAISES_PER_STREET = 3;
 
 export function useSevenCardEngine(getChipBalance, emit) {
   const seats = ref([]);
@@ -25,6 +26,7 @@ export function useSevenCardEngine(getChipBalance, emit) {
   const potChipStacks = ref([]);
 
   let currentBotCount = HOLDEM_BOTS.length;
+  let raiseCount = 0;
   let botTimer = null;
   let streetTimer = null;
   let chipSeq = 1;
@@ -282,11 +284,14 @@ export function useSevenCardEngine(getChipBalance, emit) {
     if (!actor || actor.isHuman || actor.isEmpty) return;
 
     botTimer = setTimeout(() => {
-      if (activeTurnIdx.value !== idx || isSettling.value) return;
-      const act = decideBotAction(actor, [], currentBet.value, BB);
-      applyTurn(idx, act.type, act.amount);
-    }, 550);
-  }
+        if (activeTurnIdx.value !== idx || isSettling.value) return;
+        const act = decideBotAction(actor, [], currentBet.value, BB, {
+            raiseCount,
+            maxRaises: MAX_RAISES_PER_STREET,
+        });
+        applyTurn(idx, act.type, act.amount);
+        }, 550);
+    }
 
   function dealExtraCardToAlive() {
     for (const s of seats.value) {
@@ -298,6 +303,7 @@ export function useSevenCardEngine(getChipBalance, emit) {
 
   function nextStreet() {
     clearTimers();
+    raiseCount = 0;
     for (const s of seats.value) {
       s.roundBet = 0;
       s.acted = s.isEmpty || s.folded || s.stack <= 0;
@@ -376,12 +382,13 @@ export function useSevenCardEngine(getChipBalance, emit) {
       s.stack -= diff;
       s.roundBet = target;
       s.potContribution = (s.potContribution || 0) + diff;
-      if (target > currentBet.value) {
+        if (target > currentBet.value) {
         currentBet.value = target;
+        raiseCount += 1;
         seats.value.forEach((other, oIdx) => {
-          if (oIdx !== idx && !other.isEmpty && !other.folded && other.stack > 0) other.acted = false;
+        if (oIdx !== idx && !other.isEmpty && !other.folded && other.stack > 0) other.acted = false;
         });
-      }
+    }
       s.acted = true;
       s.lastAction = s.stack === 0 ? `ALL-IN ${target.toLocaleString()}` : `레이즈 ${target.toLocaleString()}`;
       if (s.isHuman && diff > 0) syncHumanBalance();
@@ -456,6 +463,7 @@ export function useSevenCardEngine(getChipBalance, emit) {
 
     handNumber.value += 1;
     roundNumber.value = 1;
+    raiseCount += 1;
     handStartBalance.value = humanSeat.value?.stack ?? 0;
     resultBanner.value = null;
     deck.value = createShuffledDeck();

@@ -17,11 +17,12 @@ export function createShuffledDeck() {
   const deck = [];
   for (const suit of SUITS) {
     for (const rank of RANKS) {
+      const label = `${rankLabel(rank)}${suit}`;
       deck.push({
         id: `${rank}-${suit}`,
         suit,
         rank,
-        label: `${rankLabel(rank)}${suit}`,
+        label,
       });
     }
   }
@@ -30,6 +31,89 @@ export function createShuffledDeck() {
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck;
+}
+
+function cardSignature(card) {
+  if (!card) return '';
+  if (card.label) return card.label;
+  if (card.rank && card.suit) return `${rankLabel(card.rank)}${card.suit}`;
+  return String(card.id || '');
+}
+
+function buildRemainingDeck(knownCards = []) {
+  const used = new Set(knownCards.map(cardSignature).filter(Boolean));
+  const pool = [];
+  for (const suit of SUITS) {
+    for (const rank of RANKS) {
+      const label = `${rankLabel(rank)}${suit}`;
+      if (!used.has(label)) {
+        pool.push({
+          id: `${rank}-${suit}`,
+          suit,
+          rank,
+          label,
+        });
+      }
+    }
+  }
+  return pool;
+}
+
+function drawRandomFrom(arr, count) {
+  const copy = arr.slice();
+  const picked = [];
+  for (let i = 0; i < count && copy.length > 0; i++) {
+    const idx = Math.floor(Math.random() * copy.length);
+    picked.push(copy[idx]);
+    copy[idx] = copy[copy.length - 1];
+    copy.pop();
+  }
+  return { picked, rest: copy };
+}
+
+export function estimateWinProbability(myCards, boardCards = [], opponentCount = 1, iterations = 140) {
+  if (!Array.isArray(myCards) || myCards.length < 2) return null;
+  const comm = Array.isArray(boardCards) ? boardCards : [];
+  const oppCount = Math.max(1, Number(opponentCount || 1));
+  const needBoard = Math.max(0, 5 - comm.length);
+  const remaining = buildRemainingDeck([...myCards, ...comm]);
+
+  if (remaining.length < oppCount * 2 + needBoard) return null;
+
+  let totalEquity = 0;
+
+  for (let i = 0; i < iterations; i++) {
+    const boardSample = drawRandomFrom(remaining, needBoard);
+    const fullBoard = [...comm, ...boardSample.picked];
+    const myEval = evaluateBestHand(myCards, fullBoard);
+    const myScore = Number(myEval?.score ?? 0);
+
+    let oppPool = boardSample.rest;
+    let maxOppScore = -Infinity;
+    let equalCount = 0;
+
+    for (let o = 0; o < oppCount; o++) {
+      const oppSample = drawRandomFrom(oppPool, 2);
+      oppPool = oppSample.rest;
+      const oppEval = evaluateBestHand(oppSample.picked, fullBoard);
+      const oppScore = Number(oppEval?.score ?? 0);
+      if (oppScore > maxOppScore) {
+        maxOppScore = oppScore;
+        equalCount = 1;
+      } else if (oppScore === maxOppScore) {
+        equalCount += 1;
+      }
+    }
+
+    if (myScore > maxOppScore) {
+      totalEquity += 1;
+    } else if (myScore === maxOppScore) {
+      totalEquity += 1 / (equalCount + 1);
+    }
+  }
+
+  const pct = Math.round((totalEquity / iterations) * 100);
+  return Math.max(1, Math.min(99, pct));
 }
 
 function scoreFive(cards) {

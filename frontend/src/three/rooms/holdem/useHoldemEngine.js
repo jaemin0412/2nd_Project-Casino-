@@ -1,6 +1,6 @@
 // src/three/rooms/holdem/useHoldemEngine.js
 import { ref, computed, onBeforeUnmount } from 'vue';
-import { createShuffledDeck, evaluateBestHand } from './deckAndEval.js';
+import { createShuffledDeck, evaluateBestHand, estimateWinProbability } from './deckAndEval.js';
 import { HOLDEM_BOTS, decideBotAction } from './botAi.js';
 
 const SB = 500;
@@ -10,7 +10,7 @@ export function useHoldemEngine(getChipBalance, emit) {
   const seats = ref([]);
   const deck = ref([]);
   const communityCards = ref([]);
-  const street = ref('IDLE');
+  const street = ref('IDLE'); // IDLE | PREFLOP | FLOP | TURN | RIVER | SHOWDOWN | FINISHED
   const roundNumber = ref(0);
   const currentBet = ref(0);
   const activeTurnIdx = ref(-1);
@@ -79,21 +79,46 @@ export function useHoldemEngine(getChipBalance, emit) {
   const totalPot = computed(() =>
     seats.value.reduce((acc, s) => acc + (s.potContribution || 0), 0),
   );
+
   const humanSeat = computed(() => seats.value.find((s) => s.isHuman) || null);
+
   const callAmount = computed(() => {
     const me = humanSeat.value;
     if (!me || me.folded || me.isEmpty) return 0;
     return Math.max(0, Math.min(me.stack, currentBet.value - (me.roundBet || 0)));
   });
+
   const isHumanTurn = computed(() => {
     const me = humanSeat.value;
     if (!me || me.folded || me.isEmpty || activeTurnIdx.value < 0 || isSettling.value) return false;
     return seats.value[activeTurnIdx.value]?.id === me.id;
   });
+
   const myHandEval = computed(() => {
     const me = humanSeat.value;
     if (!me || me.isEmpty || !me.cards?.length) return null;
     return evaluateBestHand(me.cards, communityCards.value);
+  });
+
+  const winProbability = computed(() => {
+    const me = humanSeat.value;
+    if (!me || me.isEmpty || me.folded || !Array.isArray(me.cards) || me.cards.length < 2) {
+      return null;
+    }
+    if (street.value === 'IDLE' || street.value === 'FINISHED' || street.value === 'SHOWDOWN') {
+      return null;
+    }
+    const boardSig = (communityCards.value || []).map((c) => c?.label || '').join(',');
+    const mySig = me.cards.map((c) => c?.label || '').join(',');
+    void boardSig;
+    void mySig;
+
+    const opponentsCount = seats.value.filter(
+      (s) => !s.isEmpty && !s.isHuman && !s.folded,
+    ).length;
+    if (opponentsCount <= 0) return 100;
+
+    return estimateWinProbability(me.cards, communityCards.value, opponentsCount, 140);
   });
 
   function initSeats(botCount = currentBotCount) {
@@ -157,21 +182,6 @@ export function useHoldemEngine(getChipBalance, emit) {
     }));
 
     seats.value = [humanSlot, ...botSlots, ...emptySlots];
-  }
-
-  function payBlind(seat, amt, tag) {
-    if (!seat || seat.isEmpty || seat.folded) return;
-    const paid = Math.min(seat.stack, amt);
-    seat.stack -= paid;
-    seat.roundBet = (seat.roundBet || 0) + paid;
-    seat.potContribution = (seat.potContribution || 0) + paid;
-    seat.lastAction = `${tag} ${paid.toLocaleString()}`;
-    if (seat.isHuman && paid > 0) {
-      syncHumanBalance();
-    }
-    if (paid > 0) {
-      spawnThrownChips(seat.id, paid, 'BLIND');
-    }
   }
 
   function findNextActor(fromIdx) {
@@ -281,18 +291,20 @@ export function useHoldemEngine(getChipBalance, emit) {
     if (street.value === 'PREFLOP') {
       street.value = 'FLOP';
       roundNumber.value = 2;
-      communityCards.value.push(deck.value.pop(), deck.value.pop(), deck.value.pop());
-      pushLog(`2라운드(FLOP): ${communityCards.value.map((c) => c.label).join(' ')}`);
+      communityCards.value = [deck.value.pop(), deck.value.pop(), deck.value.pop()];
+      pushLog(`플랍 오픈: ${communityCards.value.map((c) => c.label).join(' ')}`);
     } else if (street.value === 'FLOP') {
       street.value = 'TURN';
       roundNumber.value = 3;
-      communityCards.value.push(deck.value.pop());
-      pushLog(`3라운드(TURN): ${communityCards.value[3].label}`);
+      const c = deck.value.pop();
+      communityCards.value = [...communityCards.value, c];
+      pushLog(`턴 오픈: ${c.label}`);
     } else if (street.value === 'TURN') {
       street.value = 'RIVER';
       roundNumber.value = 4;
-      communityCards.value.push(deck.value.pop());
-      pushLog(`4라운드(RIVER): ${communityCards.value[4].label}`);
+      const c = deck.value.pop();
+      communityCards.value = [...communityCards.value, c];
+      pushLog(`리버 오픈: ${c.label}`);
     } else {
       showdown();
       return;
@@ -442,29 +454,48 @@ export function useHoldemEngine(getChipBalance, emit) {
     }
     dealerIdx.value = dealer;
 
-    const findNextPlayable = (from) => {
-      for (let step = 1; step <= n; step++) {
-        const idx = (from + step) % n;
-        const s = seats.value[idx];
-        if (!s.isEmpty && !s.folded) return idx;
-      }
-      return -1;
-    };
-
-    const sbIdx = findNextPlayable(dealer);
-    const bbIdx = sbIdx >= 0 ? findNextPlayable(sbIdx) : -1;
-    if (sbIdx >= 0) payBlind(seats.value[sbIdx], SB, 'SB');
-    if (bbIdx >= 0) payBlind(seats.value[bbIdx], BB, 'BB');
-    currentBet.value = BB;
-
-    for (const s of seats.value) {
-      if (!s.isEmpty && !s.folded) s.cards = [deck.value.pop(), deck.value.pop()];
+    const activeOrder = [];
+    for (let step = 1; step <= n; step++) {
+      const idx = (dealer + step) % n;
+      const s = seats.value[idx];
+      if (!s.isEmpty && !s.folded) activeOrder.push(idx);
     }
 
-    const firstActor = findNextActor(bbIdx >= 0 ? bbIdx : dealer);
+    const postBlind = (seatIdx, blindAmt, labelText) => {
+      const s = seats.value[seatIdx];
+      const pay = Math.min(s.stack, blindAmt);
+      s.stack -= pay;
+      s.roundBet = pay;
+      s.potContribution = pay;
+      s.lastAction = `${labelText} ${pay.toLocaleString()}`;
+      if (s.isHuman && pay > 0) syncHumanBalance();
+      if (pay > 0) spawnThrownChips(s.id, pay, 'BLIND');
+      return pay;
+    };
+
+    if (activeOrder.length === 2) {
+      postBlind(activeOrder[0], SB, 'SB');
+      postBlind(activeOrder[1], BB, 'BB');
+      currentBet.value = BB;
+    } else if (activeOrder.length > 2) {
+      postBlind(activeOrder[0], SB, 'SB');
+      postBlind(activeOrder[1], BB, 'BB');
+      currentBet.value = BB;
+    } else {
+      currentBet.value = 0;
+    }
+
+    for (const s of seats.value) {
+      if (!s.isEmpty && !s.folded) {
+        s.cards = [deck.value.pop(), deck.value.pop()];
+      }
+    }
+
+    const bbPos = activeOrder.length >= 2 ? activeOrder[1] : dealer;
+    const firstActor = findNextActor(bbPos);
     firstActorIdx.value = firstActor;
     const leaderName = firstActor >= 0 ? seats.value[firstActor]?.name : '없음';
-    pushLog(`--- 핸드 #${handNumber.value} (1R PREFLOP) · AI ${currentBotCount}명 · 선: ${leaderName} ---`);
+    pushLog(`--- 핸드 #${handNumber.value} (PREFLOP) · AI ${currentBotCount}명 · 선: ${leaderName} ---`);
 
     if (firstActor === -1) {
       nextStreet();
@@ -497,6 +528,7 @@ export function useHoldemEngine(getChipBalance, emit) {
 
   return {
     seats,
+    deck,
     communityCards,
     street,
     roundNumber,
@@ -516,6 +548,7 @@ export function useHoldemEngine(getChipBalance, emit) {
     callAmount,
     isHumanTurn,
     myHandEval,
+    winProbability,
     startHand,
     actHuman,
     cleanup: clearTimers,

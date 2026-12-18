@@ -1,12 +1,22 @@
 <script setup>
 import { isRedSuit } from './deckAndEval.js';
 
-defineProps({
+const props = defineProps({
   seat: { type: Object, required: true },
   isTurn: { type: Boolean, default: false },
   isFirst: { type: Boolean, default: false },
   revealCards: { type: Boolean, default: false },
+  sevenCardMode: { type: Boolean, default: false },
 });
+
+function isCardFaceUp(idx) {
+  if (props.seat.folded) return false;
+  if (props.revealCards) return true;
+  if (props.sevenCardMode) {
+    return idx >= 2 && idx <= 5;
+  }
+  return false;
+}
 </script>
 
 <template>
@@ -39,19 +49,19 @@ defineProps({
 
     <div class="hand-panel">
       <div class="fanned-cards">
-        <div
-          v-for="(c, idx) in seat.cards"
-          :key="c.id"
-          class="mini-card"
-          :class="{
-            back: !(revealCards && !seat.folded),
-            red: revealCards && !seat.folded && isRedSuit(c.suit),
-          }"
-          :style="{ transform: `translateX(${idx * -8}px)` }"
-        >
-          {{ revealCards && !seat.folded ? c.label : '✦' }}
+          <div
+            v-for="(c, idx) in seat.cards"
+            :key="c.id"
+            class="mini-card"
+            :class="{
+              back: !isCardFaceUp(idx),
+              red: isCardFaceUp(idx) && isRedSuit(c.suit),
+            }"
+            :style="{ transform: `translateX(${idx * -8}px)` }"
+          >
+            {{ isCardFaceUp(idx) ? c.label : '✦' }}
+          </div>
         </div>
-      </div>
 
       <div class="hand-info">
         <span class="hand-tag">
@@ -71,8 +81,8 @@ defineProps({
   display: flex;
   align-items: stretch;
   gap: 14px;
-  min-height: 132px;
-  padding: 14px 16px;
+  min-height: 152px;
+  padding: 16px 16px;
   border-radius: 16px;
   background: linear-gradient(180deg, rgba(28, 36, 52, 0.95), rgba(13, 18, 28, 0.97));
   border: 1.5px solid rgba(148, 163, 184, 0.28);
@@ -93,7 +103,7 @@ defineProps({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 104px;
+  min-width: 98px;
   gap: 6px;
   padding-right: 4px;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
@@ -191,17 +201,17 @@ defineProps({
 .fanned-cards {
   display: flex;
   align-items: center;
-  padding-left: 8px;
-  min-height: 54px;
+  padding-left: 10px;
+  min-height: 68px;
 }
 .mini-card {
-  width: 40px;
-  height: 54px;
-  border-radius: 7px;
+  width: 48px;
+  height: 66px;
+  border-radius: 8px;
   background: #f8fafc;
   color: #0f172a;
   border: 1.5px solid #cbd5e1;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 900;
   display: grid;
   place-items: center;

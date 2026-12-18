@@ -1,3 +1,4 @@
+<!-- src/three/rooms/holdem/HoldemGameView.vue -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
@@ -5,13 +6,18 @@ import { useHoldemEngine } from './useHoldemEngine.js';
 import HoldemSeatCard from './HoldemSeatCard.vue';
 import HoldemActionDock from './HoldemActionDock.vue';
 import HoldemRulesModal from './HoldemRulesModal.vue';
+import SevenCardGameView from './SevenCardGameView.vue';
 
 const props = defineProps({ chipBalance: { type: Number, default: 0 } });
-const emit = defineEmits(['settle', 'sync-balance', 'exit']);
+const emit = defineEmits(['settle', 'sync-balance', 'exit', 'change-mode']);
 
+const pokerVariant = ref('HOLDEM'); // 'HOLDEM' | 'SEVEN_CARD'
 const showHandGuide = ref(false);
 const showRules = ref(false);
+const selectedBotCount = ref(4);
+const autoNextHand = ref(false);
 const displayBalance = ref(Number(props.chipBalance || 0));
+let autoNextTimer = null;
 
 watch(
   () => props.chipBalance,
@@ -54,6 +60,7 @@ const {
   callAmount,
   isHumanTurn,
   myHandEval,
+  winProbability,
   startHand,
   actHuman,
   cleanup,
@@ -78,19 +85,6 @@ const firstActorName = computed(() =>
   firstActorIdx.value >= 0 ? seats.value[firstActorIdx.value]?.name || '-' : '-',
 );
 
-onMounted(() => {
-  startHand();
-});
-
-function onExit() {
-  cleanup();
-  emit('exit');
-}
-
-// <script setup> 내부 상태 및 단축키/자동진행 로직 추가
-const autoNextHand = ref(false);
-let autoNextTimer = null;
-
 const expectedPotAfterCall = computed(() => {
   const basePot = Number(totalPot.value || 0);
   const need = Number(callAmount.value || 0);
@@ -103,14 +97,24 @@ watch(
     clearTimeout(autoNextTimer);
     if (!banner || !autoNextHand.value || isSettling.value) return;
     autoNextTimer = setTimeout(() => {
-      if (!isSettling.value && resultBanner.value) {
-        startHand();
+      if (!isSettling.value && resultBanner.value && pokerVariant.value === 'HOLDEM') {
+        startHand(Number(selectedBotCount.value));
       }
     }, 1800);
   },
 );
 
+function onChangeBotCount() {
+  startHand(Number(selectedBotCount.value));
+}
+
+function onExit() {
+  cleanup();
+  emit('exit');
+}
+
 function handleKeydown(e) {
+  if (pokerVariant.value !== 'HOLDEM') return;
   const tag = e.target?.tagName?.toUpperCase();
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
     return;
@@ -126,7 +130,7 @@ function handleKeydown(e) {
   const key = e.key.toLowerCase();
   if (e.code === 'Space' && resultBanner.value && !isSettling.value) {
     e.preventDefault();
-    startHand();
+    startHand(Number(selectedBotCount.value));
     return;
   }
 
@@ -150,35 +154,43 @@ function handleKeydown(e) {
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown);
-  startHand();
+  startHand(Number(selectedBotCount.value));
 });
 
 onBeforeUnmount(() => {
   clearTimeout(autoNextTimer);
   window.removeEventListener('keydown', handleKeydown);
-});
-
-const selectedBotCount = ref(4);
-
-function onChangeBotCount() {
-  startHand(Number(selectedBotCount.value));
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeydown);
-  startHand(Number(selectedBotCount.value));
+  cleanup();
 });
 </script>
 
 <template>
-  <div class="holdem-view">
+  <SevenCardGameView
+    v-if="pokerVariant === 'SEVEN_CARD'"
+    :chip-balance="displayBalance"
+    @settle="(payload) => emit('settle', payload)"
+    @sync-balance="(val) => { displayBalance = val; emit('sync-balance', val); }"
+    @change-mode="(m) => { pokerVariant = m; }"
+    @exit="onExit"
+  />
+
+  <div v-else class="holdem-view">
     <header class="top">
       <div class="left">
-        <span class="tag">HOLD'EM POKER</span>
+        <div class="title-col">
+          <span class="tag">HOLD'EM POKER</span>
+          <select v-model="pokerVariant" class="mode-dropdown" aria-label="포커 게임 모드 선택">
+            <option value="HOLDEM">텍사스 홀덤</option>
+            <option value="SEVEN_CARD">세븐 포커</option>
+          </select>
+        </div>
         <span class="round-pill">ROUND {{ roundNumber }}/4 · {{ street }}</span>
         <span class="meta">HAND #{{ handNumber }}</span>
-        <span class="turn-info">턴: <strong>{{ currentTurnName }}</strong> · 선: <strong>{{ firstActorName }}</strong></span>
+        <span class="turn-info">
+          턴: <strong>{{ currentTurnName }}</strong> · 선: <strong>{{ firstActorName }}</strong>
+        </span>
       </div>
+
       <div class="right">
         <label class="ai-select-wrap">
           <span>AI</span>
@@ -227,7 +239,6 @@ onMounted(() => {
             <span class="pot-label">선(FIRST)</span>
             <span class="pot-first">{{ firstActorName }}</span>
           </div>
-          <!-- 중앙 .pot-box 안에 예상 팟 줄 추가 -->
           <div class="pot-row sub">
             <span class="pot-label">예상 팟</span>
             <span class="pot-expected">{{ expectedPotAfterCall.toLocaleString() }} 칩</span>
@@ -286,6 +297,13 @@ onMounted(() => {
           </span>
         </div>
 
+        <div class="street-caption">
+          <span v-if="communityCards.length === 0">커뮤니티 카드 대기 (FLOP 3장 오픈 예정)</span>
+          <span v-else-if="communityCards.length === 3">FLOP (3 / 5장 오픈)</span>
+          <span v-else-if="communityCards.length === 4">TURN (4 / 5장 오픈)</span>
+          <span v-else>RIVER (5 / 5장 오픈)</span>
+        </div>
+
         <div class="comm">
           <div
             v-for="n in 5"
@@ -319,7 +337,7 @@ onMounted(() => {
           <div class="b-delta" :class="{ up: resultBanner.delta > 0, dn: resultBanner.delta < 0 }">
             {{ resultBanner.delta > 0 ? '+' : '' }}{{ Number(resultBanner.delta).toLocaleString() }} CHIPS
           </div>
-          <button class="b-btn" :disabled="isSettling" @click="startHand">
+          <button class="b-btn" :disabled="isSettling" @click="startHand(Number(selectedBotCount))">
             {{ isSettling ? '정산 중...' : '다음 핸드 시작' }}
           </button>
         </div>
@@ -341,8 +359,11 @@ onMounted(() => {
       :logs="logs"
       :seat="humanSeat"
       :hand-eval="myHandEval"
+      :win-probability="winProbability"
       :is-turn="isHumanTurn"
       :call-amount="callAmount"
+      :current-bet="currentBet"
+      :big-blind="1000"
       @action="actHuman"
     />
 
@@ -411,6 +432,12 @@ onMounted(() => {
   gap: 10px;
   flex-wrap: wrap;
 }
+.title-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
 .tag {
   padding: 4px 10px;
   border-radius: 6px;
@@ -419,6 +446,21 @@ onMounted(() => {
   color: #fde047;
   font-size: 13px;
   font-weight: 900;
+}
+.mode-dropdown {
+  background: rgba(15, 23, 42, 0.94);
+  color: #fde047;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  outline: none;
+}
+.mode-dropdown:hover,
+.mode-dropdown:focus {
+  border-color: #fde047;
 }
 .round-pill {
   padding: 3px 10px;
@@ -473,10 +515,10 @@ onMounted(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 365px 1fr 365px;
-  gap: 18px;
+  grid-template-columns: minmax(430px, 1.15fr) minmax(420px, 0.9fr) minmax(430px, 1.15fr);
+  gap: 16px;
   align-items: center;
-  max-width: 1560px;
+  max-width: 1620px;
   width: 100%;
   margin: 0 auto;
 }
@@ -487,9 +529,9 @@ onMounted(() => {
 }
 .felt {
   position: relative;
-  min-height: 280px;
-  max-height: 325px;
-  border-radius: 130px;
+  min-height: 290px;
+  max-height: 340px;
+  border-radius: 120px;
   background: radial-gradient(ellipse at center, #29364a 0%, #1b2433 78%, #121824 100%);
   border: 5px solid rgba(251, 191, 36, 0.45);
   box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.65);
@@ -498,7 +540,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 16px 26px;
+  padding: 16px 20px;
 }
 .pot-box {
   min-width: 230px;
@@ -525,6 +567,7 @@ onMounted(() => {
 .pot-val { color: #fde047; font-size: 16px; font-weight: 900; }
 .pot-call { color: #7dd3fc; }
 .pot-first { color: #fde047; font-weight: 800; }
+.pot-expected { color: #86efac; font-weight: 800; }
 
 .pot-chips-area {
   min-height: 54px;
@@ -636,6 +679,13 @@ onMounted(() => {
   100% { opacity: 0; transform: translate(0px, 0px) scale(0.9); }
 }
 
+.street-caption {
+  font-size: 11px;
+  font-weight: 800;
+  color: #cbd5e1;
+  letter-spacing: 0.4px;
+  z-index: 2;
+}
 .comm { display: flex; gap: 10px; z-index: 2; }
 .ccard {
   width: 62px;
@@ -774,6 +824,7 @@ onMounted(() => {
 .g-body { display: flex; flex-direction: column; gap: 2px; }
 .g-name { font-size: 13px; font-weight: 800; color: #f8fafc; }
 .g-desc { font-size: 11px; color: #94a3b8; }
+
 .auto-toggle {
   display: inline-flex;
   align-items: center;
@@ -788,14 +839,7 @@ onMounted(() => {
   cursor: pointer;
   user-select: none;
 }
-.auto-toggle input {
-  accent-color: #fde047;
-  cursor: pointer;
-}
-.pot-expected {
-  color: #86efac;
-  font-weight: 800;
-}
+.auto-toggle input { accent-color: #fde047; cursor: pointer; }
 .ai-select-wrap {
   display: inline-flex;
   align-items: center;

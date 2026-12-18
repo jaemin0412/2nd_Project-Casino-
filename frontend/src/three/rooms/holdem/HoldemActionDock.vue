@@ -6,12 +6,27 @@ const props = defineProps({
   logs: { type: Array, default: () => [] },
   seat: { type: Object, default: null },
   handEval: { type: Object, default: null },
+  winProbability: { type: Number, default: null },
   isTurn: { type: Boolean, default: false },
   callAmount: { type: Number, default: 0 },
+  currentBet: { type: Number, default: 0 },
+  bigBlind: { type: Number, default: 1000 },
 });
 const emit = defineEmits(['action']);
 
 const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
+
+const calcRaiseTarget = (mult) => {
+  const me = props.seat;
+  if (!me) return 0;
+  const maxBet = Number(me.roundBet || 0) + Math.max(0, Number(me.stack || 0));
+  const base = Math.max(Number(props.currentBet || 0), Number(props.bigBlind || 1000));
+  const rawTarget = Number(me.roundBet || 0) + Math.max(Number(props.bigBlind || 1000), Math.round(base * mult));
+  return Math.min(maxBet, rawTarget);
+};
+
+const raise2Amount = computed(() => calcRaiseTarget(2));
+const raise3Amount = computed(() => calcRaiseTarget(3));
 </script>
 
 <template>
@@ -19,7 +34,14 @@ const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
     <div class="logs">
       <div class="logs-title">진행 로그</div>
       <div class="logs-body">
-        <div v-for="(line, i) in logs" :key="i">{{ line }}</div>
+        <div
+          v-for="(line, i) in logs"
+          :key="i"
+          class="log-line"
+          :class="{ latest: i === 0 }"
+        >
+          {{ line }}
+        </div>
       </div>
     </div>
 
@@ -27,6 +49,17 @@ const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
       <div class="mine-head">
         <span>{{ seat?.folded ? '내 핸드 (폴드)' : '내 핸드' }}</span>
         <span v-if="handEval && !seat?.folded" class="eval">{{ handEval.name }}</span>
+        <span
+          v-if="typeof winProbability === 'number' && !seat?.folded"
+          class="win-prob"
+          :class="{
+            high: winProbability >= 70,
+            mid: winProbability >= 45 && winProbability < 70,
+            low: winProbability < 45,
+          }"
+        >
+          승률 {{ winProbability }}%
+        </span>
       </div>
       <div class="hole">
         <div
@@ -39,22 +72,28 @@ const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
         </div>
       </div>
       <div class="mine-sub">
-      스택 {{ Number(seat?.stack || 0).toLocaleString() }} · 내 투입 {{ Number(seat?.potContribution || 0).toLocaleString() }} · {{ seat?.lastAction }}
+        스택 {{ Number(seat?.stack || 0).toLocaleString() }} · 내 투입 {{ Number(seat?.potContribution || 0).toLocaleString() }} · {{ seat?.lastAction }}
       </div>
     </div>
 
     <div class="action-panel">
+      <div class="shortcut-hint">단축키: <b>F</b> 폴드 · <b>C</b> 체크/콜 · <b>R</b> 레이즈 2x · <b>Space</b> 다음 핸드</div>
+
       <div class="base-btns">
-        <button class="b fold" :disabled="!isTurn" @click="emit('action', 'FOLD')">폴드</button>
-        <button class="b check" :disabled="!isTurn || callAmount > 0" @click="emit('action', 'CHECK')">체크</button>
+        <button class="b fold" :disabled="!isTurn" @click="emit('action', 'FOLD')">폴드 (F)</button>
+        <button class="b check" :disabled="!isTurn || callAmount > 0" @click="emit('action', 'CHECK')">체크 (C)</button>
         <button class="b call" :disabled="!isTurn || callAmount <= 0" @click="emit('action', 'CALL')">
-          콜 {{ callAmount > 0 ? `(${callAmount.toLocaleString()})` : '' }}
+          콜 {{ callAmount > 0 ? `(${callAmount.toLocaleString()})` : '(C)' }}
         </button>
       </div>
 
       <div class="raise-btns">
-        <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 2)">레이즈 2x</button>
-        <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 3)">레이즈 3x</button>
+        <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 2)">
+          2x ({{ raise2Amount.toLocaleString() }})
+        </button>
+        <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 3)">
+          3x ({{ raise3Amount.toLocaleString() }})
+        </button>
         <button class="b allin" :disabled="!isTurn || !canAllIn" @click="emit('action', 'RAISE', 'ALLIN')">
           ALL-IN
         </button>
@@ -66,7 +105,7 @@ const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
 <style scoped>
 .dock {
   display: grid;
-  grid-template-columns: 280px 1fr 370px;
+  grid-template-columns: 280px 1fr 385px;
   gap: 16px;
   padding: 14px 18px;
   border-radius: 16px;
@@ -77,13 +116,20 @@ const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
   background: rgba(10, 14, 22, 0.78);
   border-radius: 10px;
   padding: 8px 10px;
-  max-height: 116px;
+  max-height: 122px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .logs-title { font-size: 11px; font-weight: 800; color: #fde047; }
-.logs-body { overflow-y: auto; font-size: 11px; color: #cbd5e1; display: flex; flex-direction: column; gap: 2px; }
+.logs-body { overflow-y: auto; font-size: 11px; color: #94a3b8; display: flex; flex-direction: column; gap: 3px; }
+.log-line.latest {
+  color: #fde047;
+  font-weight: 800;
+  background: rgba(251, 191, 36, 0.1);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
 
 .mine {
   display: flex;
@@ -120,13 +166,21 @@ const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
 }
 .hcard.red { color: #dc2626; }
-.mine-sub { font-size: 13px; color: #cbd5e1; }
+.mine-sub { font-size: 12px; color: #cbd5e1; }
 
 .action-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   justify-content: center;
+}
+.shortcut-hint {
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: right;
+}
+.shortcut-hint b {
+  color: #fde047;
 }
 .base-btns {
   display: grid;
@@ -139,7 +193,7 @@ const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
   gap: 8px;
 }
 .b {
-  padding: 10px 8px;
+  padding: 9px 6px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   font-size: 12px;
@@ -157,5 +211,27 @@ const canAllIn = computed(() => Number(props.seat?.stack || 0) > 0);
   border-color: #fed7aa;
   color: #ffffff;
   font-weight: 900;
+}
+.win-prob {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.win-prob.high {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #86efac;
+}
+.win-prob.mid {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(125, 211, 252, 0.55);
+  color: #7dd3fc;
+}
+.win-prob.low {
+  background: rgba(248, 113, 113, 0.2);
+  border-color: rgba(252, 165, 165, 0.55);
+  color: #fca5a5;
 }
 </style>

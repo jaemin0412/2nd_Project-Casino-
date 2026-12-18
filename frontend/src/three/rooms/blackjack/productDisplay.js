@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createLuxuryProduct } from './luxuryProducts.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export function addGallerySpot(group, position, aim, intensity, color) {
@@ -25,20 +26,11 @@ export function addGallerySpot(group, position, aim, intensity, color) {
   group.add(housing);
 }
 
-export function addProductDisplay(room, titles, shiftZ = 0) {
+export function addProductDisplay(room, titles, shiftZ, materials) {
   const gold = new T.MeshStandardMaterial({ color: 0xd9a84f, metalness: 0.66, roughness: 0.32 });
-  const leather = new T.MeshStandardMaterial({ color: 0x6a231d, roughness: 0.56 });
-  const silk = new T.MeshStandardMaterial({ color: 0xab243e, roughness: 0.32 });
-  const ceramic = new T.MeshStandardMaterial({ color: 0xe7c68d, roughness: 0.27 });
-  const wood = new T.MeshStandardMaterial({ color: 0x31211c, roughness: 0.55 });
-  const sphere = new T.SphereGeometry(1, 16, 12);
-  const cube = new T.BoxGeometry(1, 1, 1);
-  const rounded = new RoundedBoxGeometry(1, 1, 1, 3, 0.12);
-  const ceramicProfile = [[0,0],[.20,0],[.27,.012],[.31,.04],[.31,.06],[.295,.065],
-    [.27,.037],[.22,.023],[0,.023]];
-  const trayGeometry = new T.LatheGeometry(ceramicProfile.map(([r,y]) => new T.Vector2(r,y)),32);
-  const glass = new T.MeshPhysicalMaterial({ color: 0x793416, roughness: .22, clearcoat: 1, metalness: .12 });
-  const cylinder = new T.CylinderGeometry(1, 1, 1, 24);
+  const wood = new T.MeshStandardMaterial({ color: 0x31211c, roughness: .55 });
+  const rounded = new RoundedBoxGeometry(1, 1, 1, 3, .12);
+  const cylinder = new T.CylinderGeometry(1, 1, 1, 32);
 
   function piece(group, geometry, material, position, scale) {
     const mesh = new T.Mesh(geometry, material);
@@ -59,45 +51,24 @@ export function addProductDisplay(room, titles, shiftZ = 0) {
     const product = new T.Group();
     product.name = 'showcase-product';
     booth.add(product);
+    const item = createLuxuryProduct(index, materials);
+    product.add(item);
+    // Preserve the model-to-hand anchor coordinates used by the existing poses.
     if (index === 0) {
-      piece(product, rounded, leather, [-.26,.79,.38], [.32,.24,.145]);
-      const flap = piece(product, rounded, leather, [-.26,.85,.445], [.318,.14,.035]);
-      flap.material = leather.clone();
-      flap.material.color.setHex(0x7f3527);
-      for (const x of [-.396,-.124]) {
-        piece(product, sphere, gold, [x,.91,.422], [.016,.021,.012]);
-        for (let i=0;i<7;i++) piece(product, cube, gold, [x,.704+i*.018,.454], [.005,.008,.003]);
-      }
-      const handle = new T.Mesh(new T.TorusGeometry(.088,.011,8,20,Math.PI), leather);
-      handle.position.set(-.26,.94,.39);
-      product.add(handle);
-      piece(product, sphere, gold, [-.26,.81,.445], [.035,.021,.009]);
+      item.scale.setScalar(.68);
+      item.position.set(-.26,.695,.38);
     } else if (index === 1) {
-      piece(product, sphere, silk, [0,1.66,.035], [.15,.059,.13]);
-      for (let i=0;i<5;i++) {
-        const fold = piece(product, sphere, silk, [-.14+i*.021,1.40+i*.01,.151+i*.004], [.025,.24-i*.014,.021]);
-        fold.rotation.z = -.19 - i*.035;
-      }
-      piece(product, cube, gold, [-.14,1.24,.16], [.11,.022,.009]).rotation.z = -.25;
+      item.scale.setScalar(.66);
+      item.rotation.set(.95,0,.22);
+      item.position.set(0,1.52,.10);
     } else if (index === 2) {
-      for (const y of [1.91,1.95,1.99]) {
-        const cuff = new T.Mesh(new T.TorusGeometry(.044,.009,8,18,Math.PI*1.55), gold);
-        cuff.position.set(-.116,y,.064);
-        cuff.rotation.y = -.35;
-        product.add(cuff);
-      }
+      item.scale.setScalar(.75);
+      item.position.set(-.116,1.90,.064);
+      item.rotation.y=-.35;
     } else if (index === 3) {
-      piece(product, trayGeometry, ceramic, [0,1.24,.48], [1,1,.67]);
-      const rim = new T.Mesh(new T.TorusGeometry(.28,.013,8,28), gold);
-      rim.position.set(0,1.284,.48);
-      rim.rotation.x = -Math.PI/2;
-      rim.scale.y = .68;
-      product.add(rim);
+      item.position.set(0,1.24,.48);
     } else {
-      piece(product, cylinder, glass, [0,1.43,.42], [.11,.16,.11]);
-      piece(product, rounded, gold, [0,1.43,.527], [.12,.078,.007]);
-      piece(product, cylinder, ceramic, [0,1.514,.42], [.096,.015,.096]);
-      piece(product, sphere, gold, [0,1.56,.42], [.015,.034,.015]);
+      item.position.set(0,1.35,.42);
     }
 
     const canvas = document.createElement('canvas');

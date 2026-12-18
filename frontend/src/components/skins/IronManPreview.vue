@@ -5,8 +5,9 @@
     <p v-else-if="!ready" class="status">3D 스킨 준비 중…</p>
     <div v-if="ready" class="preview-actions">
       <button @click="play('idle')">기본 자세</button>
-      <button @click="play('fly')">비행</button>
-      <button @click="play('beam')">빔</button>
+      <button v-if="skinCode==='SASUKE'" @click="play('run')">달리기</button>
+      <button v-else @click="play('fly')">비행</button>
+      <button @click="play('beam')">{{ skinCode==='SASUKE' ? '치도리' : '빔' }}</button>
     </div>
   </div>
 </template>
@@ -17,6 +18,8 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { IronManSkin } from '../../three/skins/ironman/IronManSkin.js';
 
+import { SasukeSkin } from '../../three/skins/sasuke/SasukeSkin.js';
+const props=defineProps({skinCode:{type:String,default:'IRONMAN'}});
 const host = ref(null), ready = ref(false), error = ref('');
 let renderer, scene, camera, model, environment, pmrem, observer, frame, disposed = false;
 let mode = 'idle', yaw = Math.PI + 0.28, time = 0;
@@ -34,7 +37,7 @@ function play(next) {
   if (!ready.value) return;
   mode = next;
   model.stopEffects();
-  if (next === 'beam') model.triggerAction('beam', 1);
+  if (next === 'beam') model.triggerAction('punch', 1);
   else model.play(next);
 }
 
@@ -64,7 +67,7 @@ onMounted(async () => {
     observer = new ResizeObserver(resize);
     observer.observe(host.value);
     resize();
-    model = new IronManSkin(scene);
+    model = props.skinCode==='SASUKE' ? new SasukeSkin(scene) : new IronManSkin(scene);
     await model.load();
     if (disposed) return;
     model.setMode('third');
@@ -81,7 +84,7 @@ onMounted(async () => {
       if (mode !== 'beam') yaw += delta * 0.21;
       model.syncTransform(position.set(0, mode === 'fly' ? 0.22 + Math.sin(time * 2) * 0.035 : 0, 0), yaw);
       model.flying = mode === 'fly';
-      model.update(delta, {});
+      model.update(delta, {isRunning:mode==='run'});
       renderer.render(scene, camera);
     };
     render();

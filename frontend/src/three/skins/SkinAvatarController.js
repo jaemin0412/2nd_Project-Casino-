@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { createPlayerAvatarController } from '../common/playerAvatar.js';
 import { IronManSkin } from './ironman/IronManSkin.js';
 
-const SKINS = { IRONMAN: IronManSkin };
+import { SasukeSkin } from './sasuke/SasukeSkin.js';
+
+const SKINS = { IRONMAN: IronManSkin, SASUKE: SasukeSkin };
 
 export class SkinAvatarController {
   constructor({ scene }) {
@@ -95,6 +97,7 @@ export class SkinAvatarController {
 
   isFlying() { return this.flight; }
   get speed() { return this.flight ? 6.2 : null; }
+  get jumpMultiplier() { return this.code === 'SASUKE' ? 1.18 : 1; }
 
   handleKeyUp(code) {
     if (code === 'Space') this.up = false;

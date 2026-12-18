@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RepulsorBeam } from './RepulsorBeam.js';
+import { IronManSound } from './IronManSound.js';
 
 export const IRONMAN_ASSET = '/models/skins/ironman.glb';
 const ONESHOTS = new Set(['jump', 'kick', 'beam', 'dance', 'hiphop', 'talk']);
@@ -31,6 +32,7 @@ export class IronManSkin {
     this.model = null;
     this.mixer = null;
     this.actions = new Map();
+    this.sounds = new IronManSound();
     this.beam = beam ? new RepulsorBeam(scene) : null;
     this.direction = new THREE.Vector3();
     this.origin = new THREE.Vector3();
@@ -117,6 +119,8 @@ export class IronManSkin {
 
   update(delta, state = {}) {
     if (!this.mixer) return;
+
+    this.sounds.setFlying(this.flying);
     if (state.isSeated) {
       this.oneShot = null;
       this.beamPending = false;
@@ -138,6 +142,7 @@ export class IronManSkin {
       this.direction.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
       this.origin.addScaledVector(this.direction, 0.07);
       this.beam?.fire(this.origin, this.direction);
+      this.sounds.fireBeam();
     }
     this.beam?.update(delta);
   }
@@ -146,11 +151,13 @@ export class IronManSkin {
     this.oneShot = null;
     this.beamPending = false;
     this.beam?.stop();
+    this.sounds.stop();
   }
 
   dispose() {
     this.disposed = true;
     this.mixer?.stopAllAction();
+    this.sounds.stop();
     if (this.model) {
       this.mixer?.uncacheRoot(this.model);
       releaseModel(this.model);

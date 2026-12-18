@@ -45,6 +45,7 @@ export const entranceRoom = {
           options.camera.lookAt(0, start[1] + (end[1] - start[1]) * progress, end[2] + .13 * (1 - progress));
         }
       },
+      constrainWalk(position, previousZ) { elevator.constrainWalk(position, previousZ); },
       setElevatorDepartureTime(time) { elevator.setDepartureTime(time); },
       dispose() { fire?.dispose(); },
     };

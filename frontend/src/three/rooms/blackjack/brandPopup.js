@@ -4,6 +4,8 @@ import { buildBlackjackPortals } from './portals.js';
 import { startProductMannequins } from './mannequinPoses.js';
 import { addProductDisplay, addGallerySpot } from './productDisplay.js';
 import { addBoutique, startBoutiquePhotos } from './boutique.js';
+import { addBlackjackShelfStock } from './shelfStock.js';
+import { createLuxuryMaterials } from './luxuryProducts.js';
 import { createBlackjackScoreboard } from './scoreboard.js';
 
 const DISPLAY_SHIFT_Z = 2.5;
@@ -17,7 +19,7 @@ const products = [
 
 export function createBrandPopup(group, camera, { live = true } = {}) {
   const scoreboard = live ? createBlackjackScoreboard(group) : null;
-  const stopPhotos = startBoutiquePhotos(group, products);
+  const photos = startBoutiquePhotos(group, products);
   const stopMannequins = startProductMannequins(group);
   const display = new THREE.Group();
   display.name = 'blackjack-aguccim-popup';
@@ -81,8 +83,8 @@ export function createBrandPopup(group, camera, { live = true } = {}) {
     ctx.font = '27px sans-serif';
     ctx.fillText(name + '   ·   ' + (index + 1) + ' / ' + products.length, 28, 83);
     labelMap.needsUpdate = true;
-    screenMaterial.map = null;
-    screenMaterial.color.setHex(0x161215);
+    screenMaterial.map = photos.poster(index);
+    screenMaterial.color.setHex(screenMaterial.map ? 0xffffff : 0x161215);
     screenMaterial.needsUpdate = true;
     if (active) {
       video.src = import.meta.env.BASE_URL + 'brands/aguccim/' + file + '.mp4';
@@ -118,6 +120,15 @@ export function createBrandPopup(group, camera, { live = true } = {}) {
   return {
     update(dt) {
       scoreboard?.update(dt);
+      photos.update(dt);
+      if (!screenMaterial.map) {
+        const poster = photos.poster(index);
+        if (poster) {
+          screenMaterial.map = poster;
+          screenMaterial.color.setHex(0xffffff);
+          screenMaterial.needsUpdate = true;
+        }
+      }
       elapsed += dt;
       if (elapsed < 0.2) return;
       elapsed = 0;
@@ -135,7 +146,12 @@ export function createBrandPopup(group, camera, { live = true } = {}) {
     dispose() {
       disposed = true;
       scoreboard?.dispose();
-      stopPhotos();
+      photos.dispose();
+      for (const material of Object.values(group.userData.luxuryProductMaterials || {})) {
+        material.normalMap?.dispose();
+        material.roughnessMap?.dispose();
+        material.aoMap?.dispose();
+      }
       stopMannequins();
       window.removeEventListener('pointerdown', unlockPlayback);
       video.removeEventListener('ended', next);
@@ -177,8 +193,11 @@ export function buildBlackjackPopupInterior(group, { includeGuide = true } = {})
     new THREE.MeshStandardMaterial({ color: 0x50212b, roughness: 0.8 }));
   backWall.userData.forceCollider = true;
   box([24, 0.055, 0.05], [0, 2.85, -11.74 + DISPLAY_SHIFT_Z], brass);
-  addProductDisplay(group, products.map(([, title]) => title), DISPLAY_SHIFT_Z);
-  addBoutique(group, products.map(([, title]) => title), DISPLAY_SHIFT_Z);
+  const productMaterials = createLuxuryMaterials();
+  group.userData.luxuryProductMaterials = productMaterials;
+  addProductDisplay(group, products.map(([, title]) => title), DISPLAY_SHIFT_Z, productMaterials);
+  addBoutique(group, products.map(([, title]) => title), DISPLAY_SHIFT_Z, productMaterials);
+  addBlackjackShelfStock(group, DISPLAY_SHIFT_Z, productMaterials);
   for (const side of [-1, 1]) {
     box([3.8, 4.9, 0.16], [side * 7.55, 2.45, -11.58 + DISPLAY_SHIFT_Z], walnut);
     for (const level of [0.65, 1.7, 2.75, 3.8]) {

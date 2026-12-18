@@ -117,7 +117,7 @@
           ? '앉기'
           : nearbyZone.type === 'portal'
             ? '이동'
-            : ['vending', 'billiards', 'test-drive', 'elevator-exit'].includes(nearbyZone.type)
+            : ['vending', 'billiards', 'test-drive', 'elevator-exit', 'product-sale'].includes(nearbyZone.type)
               ? ''
               : '입장'
       }}
@@ -136,6 +136,8 @@
               ? '시승하기'
               : nearbyZone.type === 'elevator-exit'
                 ? '호출'
+                : nearbyZone.type === 'product-sale'
+                  ? '상품 보기'
                 : nearbyZone.type === 'vending' || nearbyZone.type === 'billiards'
               ? '사용'
               : '열기'

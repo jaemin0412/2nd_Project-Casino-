@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#241519">
+  <title>aGUCCIm | Cash-No Collection</title>
+  <link rel="stylesheet" href="./sale.css">
+</head>
+<body>
+  <header class="masthead">
+    <a href="./" class="wordmark" aria-label="aGUCCIm 컬렉션">aGUCCIm<span>CASH-NO POP-UP</span></a>
+    <a href="#collection">컬렉션 보기</a>
+    <button id="cart-open" type="button">장바구니 <span id="cart-count">0</span></button>
+  </header>
+  <main>
+    <section id="collection" class="product">
+      <div class="product-image">
+        <img id="hero" alt="" fetchpriority="high">
+        <span class="image-tag">THE aGUCCIm COLLECTION</span>
+      </div>
+      <div class="product-copy">
+        <span id="category" class="kicker"></span>
+        <h1 id="name"></h1>
+        <p id="subtitle" class="subtitle"></p>
+        <p id="description"></p>
+        <div class="price" id="price"></div>
+        <p class="price-note">가상 전시 상품 · 표시 가격은 예시입니다.</p>
+        <fieldset>
+          <legend>색상 <strong id="color-name"></strong></legend>
+          <div id="colors" class="swatches"></div>
+        </fieldset>
+        <div class="quantity"><label for="quantity">수량</label><select id="quantity"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+        <div class="purchase">
+          <button class="outline" id="add" type="button">장바구니 담기</button>
+          <button id="buy" type="button">구매하기</button>
+        </div>
+        <p class="feedback" id="feedback" role="status"></p>
+        <div class="details">
+          <h2>제품 상세</h2>
+          <dl id="specs"></dl>
+        </div>
+      </div>
+    </section>
+    <section class="related" aria-labelledby="related-label">
+      <div class="section-heading"><h2 id="related-label">컬렉션 전체</h2><span>5 PRODUCTS</span></div>
+      <div id="catalog" class="catalog"></div>
+    </section>
+  </main>
+  <footer>aGUCCIm · CASH-NO POP-UP COLLECTION <span>가상 전시 및 구매 체험</span></footer>
+  <dialog id="cart-dialog">
+    <div class="dialog-heading"><h2 id="cart-title">장바구니</h2><button id="cart-close" class="close" type="button" aria-label="닫기">×</button></div>
+    <div id="cart-items"></div>
+    <div class="cart-total"><span>예시 주문 합계</span><b id="total"></b></div>
+    <p class="price-note">이 페이지에서는 실제 결제가 이루어지지 않습니다.</p>
+    <button id="order" type="button">가상 주문 확인</button>
+    <p id="order-feedback" role="status"></p>
+  </dialog>
+  <script type="module" src="./sale.js"></script>
+</body>
+</html>

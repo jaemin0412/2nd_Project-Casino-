@@ -3,6 +3,7 @@ import { drawChipFace } from '../../common/chips/chipFace.js';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
 const actions = ['HIT', 'STAND', 'DOUBLE', 'SPLIT'];
 const names = { HIT: '한 장 더', STAND: '멈추기', DOUBLE: '두 배', SPLIT: '패 나누기' };
+const descriptions = { HIT: '카드 1장 받기', STAND: '현재 점수 유지', DOUBLE: '베팅 2배 · 카드 1장', SPLIT: '같은 카드 두 패로 나누기' };
 const label = (c) => (c ? ({ S: '♠', H: '♥', D: '♦', C: '♣' }[c[0]] || '') + c.slice(1) : '뒷면');
 function rect(c, x, y, w, h, r = 12) {
   c.beginPath();
@@ -180,8 +181,8 @@ export class PlayerMonitor {
     const c = this.canvas.getContext('2d');
     c.clearRect(0, 0, 1280, 720);
     const glass = c.createLinearGradient(0, 0, 0, 720);
-    glass.addColorStop(0, 'rgba(14,34,39,.91)');
-    glass.addColorStop(1, 'rgba(11,25,31,.83)');
+    glass.addColorStop(0, 'rgba(24,63,51,.94)');
+    glass.addColorStop(1, 'rgba(11,27,25,.92)');
     c.fillStyle = glass;
     rect(c, 4, 4, 1272, 712, 22);
     c.fill();
@@ -191,7 +192,7 @@ export class PlayerMonitor {
     c.textAlign = 'left';
     c.fillStyle = '#efd8a3';
     c.font = 'bold 30px Georgia';
-    c.fillText('BLACKJACK', 34, 51);
+    c.fillText('CASH-NO · BLACKJACK', 34, 51);
     c.fillStyle = '#a9d2cc';
     c.font = '23px sans-serif';
     c.textAlign = 'right';
@@ -253,7 +254,7 @@ export class PlayerMonitor {
       c.fillStyle = '#e5c58c';
       c.fillText(h.wager.toLocaleString() + ' 칩', 1230, y + 28);
     });
-    const button = (text, x, y, w, h, enabled = true, selected = false) => {
+    const button = (text, x, y, w, h, enabled = true, selected = false, description = '') => {
       c.fillStyle = selected
         ? 'rgba(160,123,54,.95)'
         : enabled
@@ -267,7 +268,12 @@ export class PlayerMonitor {
       c.textAlign = 'center';
       c.fillStyle = enabled ? '#fff2d2' : '#8d9b9e';
       c.font = 'bold 27px sans-serif';
-      c.fillText(text, x + w / 2, y + h / 2 + 10);
+      c.fillText(text, x + w / 2, y + h / 2 + (description ? -4 : 10));
+      if (description) {
+        c.font = '19px sans-serif';
+        c.fillStyle = enabled ? '#e1d2a8' : '#8d9b9e';
+        c.fillText(description, x + w / 2, y + h / 2 + 26);
+      }
     };
     if (state?.phase === 'BETTING' && state.eligible && !state.confirmed) {
       CHIP_DENOMS.forEach((chip, i) => {
@@ -282,7 +288,7 @@ export class PlayerMonitor {
       });
       const total = state.myHands?.reduce((n, h) => n + h.wager, 0) || 0;
       button(
-        total.toLocaleString() + ' 칩 · 직전 칩 취소 ↓',
+        '베팅 금액 $' + total.toLocaleString() + ' · 직전 칩 취소 ↓',
         25,
         435,
         1230,
@@ -328,6 +334,7 @@ export class PlayerMonitor {
           95,
           !blocked && state.allowedActions?.includes(a),
           this.focused()?.action === a,
+          descriptions[a],
         ),
       );
     } else {

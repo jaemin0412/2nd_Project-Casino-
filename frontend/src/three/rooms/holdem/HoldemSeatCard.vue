@@ -1,19 +1,42 @@
 <script setup>
 import { isRedSuit } from './deckAndEval.js';
 
-defineProps({
+const props = defineProps({
   seat: { type: Object, required: true },
   isTurn: { type: Boolean, default: false },
+  isFirst: { type: Boolean, default: false },
   revealCards: { type: Boolean, default: false },
+  sevenCardMode: { type: Boolean, default: false },
 });
+
+function isCardFaceUp(idx) {
+  if (props.seat.folded) return false;
+  if (props.revealCards) return true;
+  if (props.sevenCardMode) {
+    return idx >= 2 && idx <= 5;
+  }
+  return false;
+}
 </script>
 
 <template>
-  <div class="seat-slot" :class="{ active: isTurn, folded: seat.folded }">
+  <div v-if="seat.isEmpty" class="seat-slot empty-slot">
+    <div class="empty-inner">
+      <span class="empty-plus">+</span>
+      <div class="empty-title">빈 좌석</div>
+      <div class="empty-sub">멀티플레이 유저 또는 AI 대기</div>
+    </div>
+  </div>
+
+  <div v-else class="seat-slot" :class="{ active: isTurn, folded: seat.folded }">
     <div class="profile">
       <div class="avatar-box">
         <span class="avatar-glyph">{{ seat.avatar }}</span>
         <span class="role-pill">{{ seat.isHuman ? 'YOU' : (seat.isBot === false ? 'USER' : 'BOT') }}</span>
+      </div>
+      <div class="badges-row">
+        <span v-if="isFirst" class="first-badge">선</span>
+        <span v-if="isTurn" class="turn-badge">턴</span>
       </div>
       <div class="meta">
         <div class="name" :title="seat.name">{{ seat.name }}</div>
@@ -26,19 +49,19 @@ defineProps({
 
     <div class="hand-panel">
       <div class="fanned-cards">
-        <div
-          v-for="(c, idx) in seat.cards"
-          :key="c.id"
-          class="mini-card"
-          :class="{
-            back: !(revealCards && !seat.folded),
-            red: revealCards && !seat.folded && isRedSuit(c.suit),
-          }"
-          :style="{ transform: `translateX(${idx * -8}px)` }"
-        >
-          {{ revealCards && !seat.folded ? c.label : '✦' }}
+          <div
+            v-for="(c, idx) in seat.cards"
+            :key="c.id"
+            class="mini-card"
+            :class="{
+              back: !isCardFaceUp(idx),
+              red: isCardFaceUp(idx) && isRedSuit(c.suit),
+            }"
+            :style="{ transform: `translateX(${idx * -8}px)` }"
+          >
+            {{ isCardFaceUp(idx) ? c.label : '✦' }}
+          </div>
         </div>
-      </div>
 
       <div class="hand-info">
         <span class="hand-tag">
@@ -58,37 +81,33 @@ defineProps({
   display: flex;
   align-items: stretch;
   gap: 14px;
-  min-height: 132px;
-  padding: 14px 16px;
+  min-height: 152px;
+  padding: 16px 16px;
   border-radius: 16px;
   background: linear-gradient(180deg, rgba(28, 36, 52, 0.95), rgba(13, 18, 28, 0.97));
   border: 1.5px solid rgba(148, 163, 184, 0.28);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
   transition: transform 0.2s ease, border-color 0.2s ease, filter 0.25s ease, opacity 0.25s ease;
 }
-
 .seat-slot.active {
   border-color: #fde047;
   box-shadow: 0 0 20px rgba(253, 224, 71, 0.35);
   transform: translateY(-2px);
 }
-
 .seat-slot.folded {
   filter: grayscale(100%);
   opacity: 0.45;
 }
-
 .profile {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 104px;
+  min-width: 98px;
   gap: 6px;
   padding-right: 4px;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
-
 .avatar-box {
   position: relative;
   width: 64px;
@@ -100,13 +119,11 @@ defineProps({
   place-items: center;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
-
 .avatar-glyph {
   font-size: 28px;
   font-weight: 900;
   color: #fde047;
 }
-
 .role-pill {
   position: absolute;
   bottom: -7px;
@@ -119,7 +136,29 @@ defineProps({
   font-weight: 900;
   letter-spacing: 0.6px;
 }
-
+.badges-row {
+  display: flex;
+  gap: 4px;
+  min-height: 18px;
+}
+.first-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.22);
+  border: 1px solid #38bdf8;
+  color: #bae6fd;
+  font-size: 10px;
+  font-weight: 900;
+}
+.turn-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.25);
+  border: 1px solid #fde047;
+  color: #fde047;
+  font-size: 10px;
+  font-weight: 900;
+}
 .meta {
   display: flex;
   flex-direction: column;
@@ -127,7 +166,6 @@ defineProps({
   gap: 2px;
   text-align: center;
 }
-
 .name {
   max-width: 104px;
   overflow: hidden;
@@ -137,26 +175,17 @@ defineProps({
   font-weight: 800;
   color: #f8fafc;
 }
-
 .stack {
   font-size: 13px;
   font-weight: 700;
   color: #cbd5e1;
 }
-
 .delta {
   font-size: 12px;
   font-weight: 800;
 }
-
-.delta.pos {
-  color: #86efac;
-}
-
-.delta.neg {
-  color: #fca5a5;
-}
-
+.delta.pos { color: #86efac; }
+.delta.neg { color: #fca5a5; }
 .hand-panel {
   flex: 1;
   min-width: 0;
@@ -169,44 +198,38 @@ defineProps({
   justify-content: space-between;
   gap: 8px;
 }
-
 .fanned-cards {
   display: flex;
   align-items: center;
-  padding-left: 8px;
-  min-height: 54px;
+  padding-left: 10px;
+  min-height: 68px;
 }
-
 .mini-card {
-  width: 40px;
-  height: 54px;
-  border-radius: 7px;
+  width: 48px;
+  height: 66px;
+  border-radius: 8px;
   background: #f8fafc;
   color: #0f172a;
   border: 1.5px solid #cbd5e1;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 900;
   display: grid;
   place-items: center;
   box-shadow: -3px 3px 8px rgba(0, 0, 0, 0.45);
 }
-
 .mini-card.back {
   background: linear-gradient(135deg, #2563eb, #1e3a8a);
   color: #bfdbfe;
   border-color: #60a5fa;
 }
-
 .mini-card.red {
   color: #dc2626;
 }
-
 .hand-info {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
-
 .hand-tag {
   font-size: 13px;
   font-weight: 800;
@@ -215,23 +238,48 @@ defineProps({
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .bet-line {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 6px;
 }
-
 .bet-caption {
   font-size: 11px;
   color: #94a3b8;
   font-weight: 700;
 }
-
 .bet-amt {
   font-size: 14px;
   font-weight: 900;
   color: #f8fafc;
+}
+.seat-slot.empty-slot {
+  justify-content: center;
+  align-items: center;
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.45);
+  box-shadow: none;
+}
+.empty-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #94a3b8;
+}
+.empty-plus {
+  font-size: 24px;
+  font-weight: 900;
+  color: #64748b;
+}
+.empty-title {
+  font-size: 13px;
+  font-weight: 800;
+}
+.empty-sub {
+  font-size: 11px;
+  color: #64748b;
 }
 </style>

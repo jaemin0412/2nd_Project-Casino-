@@ -122,6 +122,10 @@
               : '입장'
       }}
     </span>
+    <button v-if="nearbyZone.id === 'blackjack'" type="button" class="open-btn"
+      @click.stop="$emit('interact', { ...nearbyZone, id: 'blackjack-spectate' })">
+      관전하기
+    </button>
     <button type="button" class="open-btn" @click.stop="$emit('interact', nearbyZone)">
       {{
         nearbyZone.type === 'seat'

@@ -838,7 +838,7 @@ const onKeyDown = (e) => {
     return;
   }
   if (e.code === 'Space' && !e.repeat && isGrounded && controls?.isLocked) {
-    velocityY = JUMP_FORCE;
+    velocityY = JUMP_FORCE * (playerAvatar?.jumpMultiplier ?? 1);
     isGrounded = false;
   }
 

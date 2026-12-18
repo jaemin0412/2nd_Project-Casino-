@@ -14,6 +14,17 @@ public class BlackjackController {
     @Autowired private BlackjackTableService tables;
     private long number(Map<String,Object> body,String key){Object value=body.get(key);if(!(value instanceof Number)||((Number)value).doubleValue()!=((Number)value).longValue())throw new IllegalArgumentException("Integer "+key+" required");return ((Number)value).longValue();}
     private String text(Map<String,Object> body,String key){Object value=body.get(key);if(!(value instanceof String))throw new IllegalArgumentException(key+" required");return (String)value;}
+    @GetMapping("/spectator/tables")
+    public ApiResponse<Object> spectatorTables(HttpSession session) {
+        AuthHelper.getLoginUserId(session);
+        return ApiResponse.ok(tables.spectatorTables());
+    }
+
+    @GetMapping("/rooms/{roomId}/spectator")
+    public ApiResponse<Object> spectatorState(@PathVariable("roomId") Long roomId, HttpSession session) {
+        AuthHelper.getLoginUserId(session);
+        return ApiResponse.ok(tables.spectatorState(roomId));
+    }
     @GetMapping("/spectate") public ApiResponse<Object> spectate(HttpSession session){AuthHelper.getLoginUserId(session);return ApiResponse.ok(tables.spectate());}
     @PostMapping("/join") public ApiResponse<Object> join(HttpSession session,@RequestBody(required=false) Map<String,Object> body){Integer seat=null;if(body!=null&&body.containsKey("preferredSeat")){long n=number(body,"preferredSeat");if(n<1||n>6)throw new IllegalArgumentException("Seat must be 1 through 6");seat=(int)n;}return ApiResponse.ok(tables.join(AuthHelper.getLoginUserId(session),seat));}
     @GetMapping("/rooms/{roomId}/state") public ApiResponse<Object> state(@PathVariable("roomId") Long roomId,HttpSession session){return ApiResponse.ok(tables.state(roomId,AuthHelper.getLoginUserId(session)));}

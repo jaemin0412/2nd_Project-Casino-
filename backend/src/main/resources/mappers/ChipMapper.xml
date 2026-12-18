@@ -36,12 +36,26 @@
         ORDER BY tx_id DESC
     </select>
 
+
+<sql id="seoulDayStart">
+        TIMESTAMPADD(
+            MINUTE, TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), CURRENT_TIMESTAMP()) - 540,
+            CAST(DATE(TIMESTAMPADD(HOUR, 9, UTC_TIMESTAMP())) AS DATETIME)
+        )
+    </sql>
+    <sql id="seoulDayEnd">
+        DATE_ADD(<include refid="seoulDayStart"/>, INTERVAL 1 DAY)
+    </sql>
+
     <select id="countTodayDailyBonus" parameterType="long" resultType="int">
         SELECT COUNT(*)
         FROM chip_transactions
         WHERE user_id = #{userId}
           AND tx_type = 'VIP_BONUS'
-          AND DATE(created_at) = CURDATE()
+          AND (ref_type = 'VIP_BONUS'
+               OR (ref_type IS NULL AND COALESCE(memo, '') NOT LIKE '%[MISSION:%'))
+          AND created_at &gt;= <include refid="seoulDayStart"/>
+          AND created_at &lt; <include refid="seoulDayEnd"/>
     </select>
 
     <select id="countTodayCharge" parameterType="long" resultType="int">
@@ -60,20 +74,41 @@
           AND DATE(created_at) = CURDATE()
     </select>
 	<select id="selectTodayMissionStats" parameterType="long" resultType="map">
-        SELECT
-            COUNT(*) AS play_count,
-            COALESCE(SUM(CASE WHEN status = 'WON' OR payout_amount &gt; bet_amount THEN 1 ELSE 0 END), 0) AS win_count,
-            COALESCE(SUM(bet_amount), 0) AS total_wagered
-        FROM bets
-        WHERE user_id = #{userId}
-          AND DATE(created_at) = CURDATE()
+        SELECT COUNT(*) AS play_count,
+               COALESCE(SUM(won), 0) AS win_count,
+               COALESCE(SUM(wager), 0) AS total_wagered
+        FROM (
+            SELECT MAX(CASE WHEN bet.status = 'WON' THEN 1 ELSE 0 END) AS won,
+                   SUM(bet.bet_amount) AS wager
+            FROM bets bet
+            JOIN game_rounds game_round ON game_round.round_id = bet.round_id
+            WHERE bet.user_id = #{userId}
+              AND bet.status IN ('WON', 'LOST', 'PUSH')
+              AND game_round.status = 'SETTLED'
+              AND game_round.settled_at &gt;= <include refid="seoulDayStart"/>
+              AND game_round.settled_at &lt; <include refid="seoulDayEnd"/>
+            GROUP BY bet.round_id
+            UNION ALL
+            SELECT CASE WHEN settled.tx_type = 'WIN' THEN 1 ELSE 0 END AS won,
+                   -stake.amount AS wager
+            FROM chip_transactions settled
+            JOIN chip_transactions stake ON stake.tx_id = settled.ref_id
+              AND stake.ref_type = 'DICE_STAKE' AND stake.user_id = settled.user_id
+            WHERE settled.user_id = #{userId}
+              AND settled.ref_type = 'DICE_SETTLEMENT'
+              AND settled.tx_type IN ('WIN', 'LOSS')
+              AND settled.created_at &gt;= <include refid="seoulDayStart"/>
+              AND settled.created_at &lt; <include refid="seoulDayEnd"/>
+        ) completed_games
     </select>
 
     <select id="countTodayClaimedMission" resultType="int">
         SELECT COUNT(*)
         FROM chip_transactions
         WHERE user_id = #{userId}
-          AND DATE(created_at) = CURDATE()
-          AND (ref_type = 'MISSION' OR memo LIKE CONCAT('%[MISSION:', #{missionCode}, ']%'))
+          AND tx_type = 'VIP_BONUS'
+          AND memo LIKE CONCAT('%[MISSION:', #{missionCode}, ']%')
+          AND created_at &gt;= <include refid="seoulDayStart"/>
+          AND created_at &lt; <include refid="seoulDayEnd"/>
     </select>
 </mapper>

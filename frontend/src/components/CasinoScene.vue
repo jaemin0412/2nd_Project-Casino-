@@ -50,6 +50,9 @@
     @interact="handleInteract"
   />
   <PokerGuideDialog v-if="showPokerGuide" @close="closePokerGuide" />
+  <SkinWardrobe v-if="showSkinWardrobe" :items="skinShop.items.value" :balance="skinShop.balance.value"
+    :busy="skinShop.busy.value" :error="skinShop.error.value" :equipped-code="skinShop.equippedCode.value"
+    @purchase="skinShop.purchase" @equip="skinShop.equip" @unequip="skinShop.unequip" @close="closeSkinWardrobe"/>
   <GClassTestDrive v-if="showTestDrive" @close="closeTestDrive" />
   <Teleport to="body">
     <dialog ref="elevatorConfirm" class="elevator-confirm" @cancel.prevent="cancelElevatorExit" @keydown.stop>
@@ -88,7 +91,10 @@ import { useCasinoHud } from '../composables/useCasinoHud.js';
 import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
 import { HeadLook } from '../three/common/tracking/headLook.js';
-import { createPlayerAvatarController } from '../three/common/playerAvatar.js';
+import { SkinAvatarController } from '../three/skins/SkinAvatarController.js';
+import { addSkinWardrobe, wardrobeZone } from '../three/skins/wardrobeDisplay.js';
+import { useSkinShop } from '../composables/skins/useSkinShop.js';
+import SkinWardrobe from './skins/SkinWardrobe.vue';
 import { useRoomMusic } from '../composables/useRoomMusic.js';
 import { playNpcVoice, stopNpcVoice } from '../utils/npcVoice.js';
 import { io } from 'socket.io-client';
@@ -146,6 +152,21 @@ const isGameModalOpen = ref(false);
 const currentZoneBanner = ref('MAIN LOBBY');
 const isThirdPersonView = ref(false);
 const showPokerGuide = ref(false);
+const showSkinWardrobe = ref(false);
+const skinShop = useSkinShop(balance => onExternalHudSync({ detail: { chipBalance: balance } }));
+function openSkinWardrobe() {
+  if (!isLoggedIn.value) { openLoginModal(); return; }
+  resetMoveState();
+  playerAvatar?.stopFlight();
+  controls?.unlock();
+  showSkinWardrobe.value = true;
+  void skinShop.refresh();
+}
+function closeSkinWardrobe() {
+  showSkinWardrobe.value = false;
+  resetMoveState();
+}
+
 const elevatorConfirm = ref(null);
 const elevatorPromptOpen = ref(false), elevatorDeparting = ref(false), elevatorFade = ref(0);
 let elevatorDepartureTime = 0;
@@ -189,7 +210,7 @@ function closePokerGuide() {
 
 const isOverlayOpen = computed(
   () =>
-    showPokerGuide.value ||
+    showPokerGuide.value || showSkinWardrobe.value ||
     elevatorPromptOpen.value || elevatorDeparting.value ||
     isGameModalOpen.value ||
     isLoginModalOpen.value ||
@@ -352,6 +373,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
   const nextRoom = ROOMS[roomId] || ROOMS[DEFAULT_ROOM_ID];
   if (!nextRoom || !scene || !camera) return;
   stopNpcVoice();
+  playerAvatar?.stopFlight();
   isFreeLookActive.value = false;
   const mySeq = ++roomLoadSeq;
   const keepThirdPerson = isThirdPerson;
@@ -386,6 +408,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
       disposeRoomGroup(prepared.group);
       return;
     }
+    if (nextRoom.id === 'lobby-room') addSkinWardrobe(prepared.group, prepared.colliders);
     runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival }) || null;
   } catch (error) {
     if (prepared) disposeRoomGroup(prepared.group);
@@ -666,6 +689,7 @@ const buyVendingDrink = createVendingPurchase({
 
 const handleInteract = (zone) => {
   if (!zone || isTransitioning.value) return;
+  if (zone.type === 'wardrobe') { openSkinWardrobe(); return; }
   if (zone.type === 'room-guide' && zone.guide === 'poker') {
     showPokerGuide.value = true;
     resetMoveState();
@@ -744,6 +768,7 @@ const handleInteract = (zone) => {
 };
 
 const triggerLocalAction = (action, timeScale = 1.0) => {
+  if (action === 'punch' && playerAvatar?.isSkinActive()) enterThirdPerson();
   playerAvatar?.triggerAction(action, timeScale);
   if (lobbySocket?.connected) {
     lobbySocket.emit('lobby:action', {
@@ -806,6 +831,12 @@ const onKeyDown = (e) => {
   if (e.code === 'KeyS') moveState.backward = true;
   if (e.code === 'KeyA') moveState.left = true;
   if (e.code === 'KeyD') moveState.right = true;
+  if (e.code === 'KeyC' && controls?.isLocked && playerAvatar?.handleDescend()) return;
+  if (e.code === 'Space' && !e.repeat && controls?.isLocked && playerAvatar?.handleSpace(performance.now())) {
+    e.preventDefault();
+    if (playerAvatar.isFlying()) enterThirdPerson();
+    return;
+  }
   if (e.code === 'Space' && !e.repeat && isGrounded && controls?.isLocked) {
     velocityY = JUMP_FORCE;
     isGrounded = false;
@@ -833,6 +864,7 @@ const handleTypingChange = (typing) => {
 };
 
 const onKeyUp = (e) => {
+  playerAvatar?.handleKeyUp(e.code);
   if (e.code === 'AltLeft' || e.code === 'AltRight') {
     isFreeLookActive.value = false;
   }
@@ -902,7 +934,16 @@ onMounted(() => {
   containerRef.value.appendChild(renderer.domElement);
 
   controls = new PointerLockControls(camera, renderer.domElement);
-  playerAvatar = createPlayerAvatarController({ scene });
+  playerAvatar = new SkinAvatarController({ scene });
+  watch(() => skinShop.equippedCode.value, code => {
+    playerAvatar?.setSkin(code).catch(() => showHudNotice('스킨 모델을 불러오지 못했습니다.'));
+  });
+  watch(() => isLoggedIn.value ? hudProfile.value?.userId : null, userId => {
+    skinShop.reset();
+    void playerAvatar?.setSkin(null);
+    if (userId) void skinShop.refresh();
+  }, { immediate: true });
+
 
   remotePlayers = createRemotePlayersManager(scene);
   const realtimeUrl = `http://${window.location.hostname}:8081`;
@@ -974,6 +1015,7 @@ onMounted(() => {
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('mousemove', onFreeLookMouseMove);
   window.addEventListener('blur', () => {
+  playerAvatar?.stopFlight();
   isFreeLookActive.value = false;
   exitThirdPerson();
   });
@@ -997,6 +1039,9 @@ onMounted(() => {
         playerEyePos.z <= wz.maxZ,
     );
 
+    if (isSeatedNow || isSwimming || isOverlayOpen.value || !controls.isLocked) {
+      if (playerAvatar?.isFlying()) playerAvatar.stopFlight();
+    }
     if (isSeatedNow) {
       playerEyePos.lerp(seatTargetPos, Math.min(1, delta * 12));
       if (!isThirdPerson) {
@@ -1010,7 +1055,7 @@ onMounted(() => {
       isMoving = moveZ !== 0 || moveX !== 0;
       isRunning = isMoving && moveState.sprint && isGrounded;
       const isOnClimbNow = climbHoldTimer > 0 && isMoving;
-      const moveSpeed = isSwimming
+      const moveSpeed = playerAvatar?.speed ?? (isSwimming
         ? isRunning
           ? SWIM_SPEED * 1.35
           : SWIM_SPEED
@@ -1020,7 +1065,7 @@ onMounted(() => {
             : STAIR_SPEED
           : isRunning
             ? RUN_SPEED
-            : WALK_SPEED;
+            : WALK_SPEED);
 
       if (!isThirdPerson && !isFreeLookActive.value) {
         controls.moveForward(moveZ * moveSpeed * delta);
@@ -1051,8 +1096,11 @@ onMounted(() => {
       currentRoomRuntime?.constrainWalk?.(playerEyePos, previousWalkZ);
 
       const prevFeetY = playerEyePos.y - EYE_HEIGHT;
-      velocityY -= GRAVITY * delta;
-      playerEyePos.y += velocityY * delta;
+      const flying = playerAvatar?.isFlying();
+      if (!flying) {
+        velocityY -= GRAVITY * delta;
+        playerEyePos.y += velocityY * delta;
+      }
 
       let groundY = 0;
       if (walkableMeshes.length > 0) {
@@ -1067,7 +1115,11 @@ onMounted(() => {
 
       const targetEyeY = groundY + EYE_HEIGHT;
 
-      if (playerEyePos.y <= targetEyeY && velocityY <= 0) {
+      if (flying) {
+        velocityY = 0;
+        isGrounded = false;
+        playerAvatar.stepFlight(playerEyePos, targetEyeY, currentRoom.size.height, delta, controls.isLocked);
+      } else if (playerEyePos.y <= targetEyeY && velocityY <= 0) {
         playerEyePos.y = targetEyeY;
         velocityY = 0;
         isGrounded = true;
@@ -1232,7 +1284,7 @@ onMounted(() => {
       const refY = isThirdPerson ? playerEyePos.y : camera.position.y;
       const refZ = isThirdPerson ? playerEyePos.z : camera.position.z;
 
-      const allZones = [...(currentRoom.interactables || []), ...(currentRoom.seats || [])];
+      const allZones = [...(currentRoom.interactables || []), ...(currentRoom.seats || []), ...(currentRoom.id === 'lobby-room' ? [wardrobeZone] : [])];
       for (const zone of allZones) {
         const dx = refX - zone.pos[0];
         const dy = refY - EYE_HEIGHT - (zone.pos[1] || 0);

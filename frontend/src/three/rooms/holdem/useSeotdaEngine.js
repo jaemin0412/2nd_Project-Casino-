@@ -12,10 +12,30 @@ const ANTE = 500;
 const BB = 1000;
 const MAX_RAISES_PER_STREET = 3;
 
+function getBestPairFromThree(cards = []) {
+  if (!Array.isArray(cards) || cards.length < 2) {
+    return { ...evaluateSeotdaHand(cards), pair: cards };
+  }
+  if (cards.length === 2) {
+    return { ...evaluateSeotdaHand(cards), pair: cards };
+  }
+  const combos = [
+    [cards[0], cards[1]],
+    [cards[0], cards[2]],
+    [cards[1], cards[2]],
+  ];
+  let best = null;
+  for (const pair of combos) {
+    const ev = evaluateSeotdaHand(pair);
+    if (!best || ev.score > best.ev.score) best = { ev, pair };
+  }
+  return { ...best.ev, pair: best.pair };
+}
+
 export function useSeotdaEngine(getChipBalance, emit) {
   const seats = ref([]);
   const deck = ref([]);
-  const street = ref('IDLE'); // IDLE | 1ST | 2ND | SHOWDOWN | FINISHED
+  const street = ref('IDLE'); // IDLE | BETTING_1 | PICK_PAIR | PICK_OPEN | BETTING_FINAL | SHOWDOWN | FINISHED
   const roundNumber = ref(0);
   const currentBet = ref(0);
   const activeTurnIdx = ref(-1);
@@ -24,6 +44,12 @@ export function useSeotdaEngine(getChipBalance, emit) {
   const handNumber = ref(0);
   const handStartBalance = ref(0);
   const isSettling = ref(false);
+
+  const needsHandPick = ref(false);
+  const needsOpenPick = ref(false);
+  const pickedPairIndices = ref([]);
+  const openCardIndex = ref(0);
+
   const resultBanner = ref(null);
   const winnerShowcase = ref(null);
   const logs = ref([]);
@@ -52,16 +78,10 @@ export function useSeotdaEngine(getChipBalance, emit) {
     if (me) emit('sync-balance', Math.max(0, Number(me.stack || 0)));
   };
 
-  function getChipTier(amount, kind) {
-    if (kind === 'RAISE' || amount >= 3000) return 'gold';
-    if (kind === 'CALL' || amount >= 1000) return 'blue';
-    return 'red';
-  }
-
   function spawnThrownChips(fromSeatId, amount, kind = 'CALL') {
     if (!amount || amount <= 0) return;
     const id = chipSeq++;
-    const tier = getChipTier(amount, kind);
+    const tier = kind === 'RAISE' || amount >= 3000 ? 'gold' : kind === 'CALL' || amount >= 1000 ? 'blue' : 'red';
     const baseDiscs = Math.max(1, Math.ceil(amount / 1000));
     const chipCount = Math.min(9, kind === 'RAISE' ? baseDiscs + 2 : baseDiscs);
     const stackCount = Math.min(8, kind === 'RAISE' ? Math.max(3, baseDiscs + 1) : Math.max(1, baseDiscs));
@@ -85,13 +105,25 @@ export function useSeotdaEngine(getChipBalance, emit) {
   });
   const isHumanTurn = computed(() => {
     const me = humanSeat.value;
-    if (!me || me.folded || me.isEmpty || activeTurnIdx.value < 0 || isSettling.value) return false;
+    if (
+      !me ||
+      me.folded ||
+      me.isEmpty ||
+      activeTurnIdx.value < 0 ||
+      isSettling.value ||
+      needsHandPick.value ||
+      needsOpenPick.value
+    ) {
+      return false;
+    }
     return seats.value[activeTurnIdx.value]?.id === me.id;
   });
+
   const myHandEval = computed(() => {
     const me = humanSeat.value;
     if (!me || me.isEmpty || !me.cards?.length) return null;
-    return evaluateSeotdaHand(me.cards);
+    if (me.selectedCards?.length === 2) return evaluateSeotdaHand(me.selectedCards);
+    return getBestPairFromThree(me.cards);
   });
 
   function initSeats(botCount = currentBotCount) {
@@ -107,6 +139,8 @@ export function useSeotdaEngine(getChipBalance, emit) {
       avatar: '★',
       stack: startChips,
       cards: [],
+      selectedCards: [],
+      openCardIdx: 0,
       folded: false,
       acted: false,
       roundBet: 0,
@@ -126,6 +160,8 @@ export function useSeotdaEngine(getChipBalance, emit) {
       avatar: b.avatar,
       stack: b.baseStack,
       cards: [],
+      selectedCards: [],
+      openCardIdx: 0,
       folded: false,
       acted: false,
       roundBet: 0,
@@ -145,6 +181,8 @@ export function useSeotdaEngine(getChipBalance, emit) {
       avatar: '+',
       stack: 0,
       cards: [],
+      selectedCards: [],
+      openCardIdx: 0,
       folded: true,
       acted: true,
       roundBet: 0,
@@ -184,20 +222,23 @@ export function useSeotdaEngine(getChipBalance, emit) {
 
     const me = humanSeat.value;
     const delta = (me?.stack ?? 0) - handStartBalance.value;
-    if (me && delta !== 0) {
-      me.deltaText = `${delta > 0 ? '+' : ''}${delta.toLocaleString()}`;
-    }
+    if (me && delta !== 0) me.deltaText = `${delta > 0 ? '+' : ''}${delta.toLocaleString()}`;
+
+    const winnerCards = revealAll && primaryWinner
+      ? (primaryWinner.selectedCards?.length === 2 ? primaryWinner.selectedCards : primaryWinner.cards.slice(0, 2))
+      : [];
 
     winnerShowcase.value = {
+      winnerIds: winners.map((w) => w.id),
       winnerName: winners.map((w) => w.name).join(' & '),
-      handLabel: primaryWinner?.handLabel || '폴드 승리',
+      handLabel: primaryWinner?.handLabel || '다이 승리',
       pot,
-      cards: revealAll && primaryWinner ? primaryWinner.cards : [],
+      cards: winnerCards,
       delta,
     };
 
     resultBanner.value = {
-      title: delta > 0 ? '🎉 축하합니다! 팟 획득' : delta < 0 ? '아쉬운 패배' : '무승부 / 변동 없음',
+      title: delta > 0 ? '🎉 축하합니다! 판돈 획득' : delta < 0 ? '아쉬운 패배' : '무승부 / 변동 없음',
       subtitle: summary,
       delta,
     };
@@ -206,7 +247,7 @@ export function useSeotdaEngine(getChipBalance, emit) {
       isSettling.value = true;
       emit('settle', {
         delta,
-        memo: `SEOTDA ${delta > 0 ? 'WIN' : 'LOSE'}: ${summary}`,
+        memo: `SEOTDA3 ${delta > 0 ? 'WIN' : 'LOSE'}: ${summary}`,
         skipLocalSync: true,
         done: () => {
           isSettling.value = false;
@@ -222,9 +263,11 @@ export function useSeotdaEngine(getChipBalance, emit) {
 
     const alive = seats.value.filter((s) => !s.isEmpty && !s.folded);
     const rankedRaw = alive.map((s) => {
-      const ev = evaluateSeotdaHand(s.cards);
-      return { seat: s, ev };
+      const pair = s.selectedCards?.length === 2 ? s.selectedCards : getBestPairFromThree(s.cards).pair;
+      s.selectedCards = pair;
+      return { seat: s, ev: evaluateSeotdaHand(pair) };
     });
+
     const resolved = resolveSeotdaShowdown(rankedRaw);
     resolved.forEach((r) => {
       r.seat.handLabel = r.finalLabel;
@@ -234,20 +277,22 @@ export function useSeotdaEngine(getChipBalance, emit) {
     const winners = resolved.filter((r) => r.finalScore === topScore).map((r) => r.seat);
     const pot = totalPot.value;
     const label = winners.map((w) => `${w.name} [${w.handLabel}]`).join(', ');
-    pushLog(`쇼다운 승자: ${label} · 팟 ${pot.toLocaleString()}`);
+    pushLog(`쇼다운 승자: ${label} · 판돈 ${pot.toLocaleString()}`);
     finishWithWinner(winners, pot, label, true);
   }
 
   function queueBotTurn() {
     clearTimeout(botTimer);
+    if (needsHandPick.value || needsOpenPick.value) return;
     const idx = activeTurnIdx.value;
     if (idx < 0 || isSettling.value || street.value === 'FINISHED' || street.value === 'SHOWDOWN') return;
     const actor = seats.value[idx];
     if (!actor || actor.isHuman || actor.isEmpty) return;
 
     botTimer = setTimeout(() => {
-      if (activeTurnIdx.value !== idx || isSettling.value) return;
-      const act = decideSeotdaBotAction(actor, currentBet.value, BB, {
+      if (activeTurnIdx.value !== idx || isSettling.value || needsHandPick.value || needsOpenPick.value) return;
+      const pair = actor.selectedCards?.length === 2 ? actor.selectedCards : getBestPairFromThree(actor.cards).pair;
+      const act = decideSeotdaBotAction({ ...actor, cards: pair }, currentBet.value, BB, {
         raiseCount,
         maxRaises: MAX_RAISES_PER_STREET,
       });
@@ -255,43 +300,62 @@ export function useSeotdaEngine(getChipBalance, emit) {
     }, 550);
   }
 
-  function nextStreet() {
+  function advanceAfterFirstBetting() {
     clearTimers();
     raiseCount = 0;
+    currentBet.value = 0;
 
     for (const s of seats.value) {
       s.roundBet = 0;
       s.acted = s.isEmpty || s.folded || s.stack <= 0;
-    }
-    currentBet.value = 0;
-
-    if (street.value === '1ST') {
-      street.value = '2ND';
-      roundNumber.value = 2;
-      for (const s of seats.value) {
-        if (!s.isEmpty && !s.folded && s.cards.length < 2 && deck.value.length > 0) {
-          s.cards.push(deck.value.pop());
-        }
+      if (!s.isEmpty && !s.folded && s.cards.length < 3 && deck.value.length > 0) {
+        s.cards.push(deck.value.pop());
       }
-      pushLog('2라운드: 두 번째 패 배분 완료 (총 2장)');
-    } else {
-      showdown();
+      if (!s.isEmpty && !s.folded) {
+        const best = getBestPairFromThree(s.cards);
+        s.selectedCards = best.pair;
+        s.openCardIdx = best.pair[1]?.isKwang || best.pair[1]?.isYul ? 1 : 0;
+      }
+    }
+
+    roundNumber.value = 2;
+    pushLog('3번째 패 배분 완료 · 3장 중 유리한 2장을 선택하세요');
+
+    const humanPlayable = Boolean(humanSeat.value && !humanSeat.value.folded && !humanSeat.value.isEmpty);
+    if (humanPlayable) {
+      pickedPairIndices.value = [];
+      needsHandPick.value = true;
+      needsOpenPick.value = false;
+      street.value = 'PICK_PAIR';
       return;
+    }
+
+    startFinalBettingRound();
+  }
+
+  function startFinalBettingRound() {
+    raiseCount = 0;
+    currentBet.value = 0;
+    for (const s of seats.value) {
+      s.roundBet = 0;
+      s.acted = s.isEmpty || s.folded || s.stack <= 0;
     }
 
     const activeActors = seats.value.filter((s) => !s.isEmpty && !s.folded && s.stack > 0).length;
     if (activeActors < 2) {
-      streetTimer = setTimeout(nextStreet, 450);
+      streetTimer = setTimeout(showdown, 450);
       return;
     }
 
+    street.value = 'BETTING_FINAL';
     const nextIdx = findNextActor(dealerIdx.value);
     firstActorIdx.value = nextIdx;
+    activeTurnIdx.value = nextIdx;
+    pushLog('최종 베팅 라운드 시작');
     if (nextIdx === -1) {
-      nextStreet();
+      showdown();
       return;
     }
-    activeTurnIdx.value = nextIdx;
     queueBotTurn();
   }
 
@@ -302,7 +366,7 @@ export function useSeotdaEngine(getChipBalance, emit) {
     if (type === 'FOLD') {
       s.folded = true;
       s.acted = true;
-      s.lastAction = '폴드(다이)';
+      s.lastAction = '다이';
       pushLog(`${s.name} 다이`);
     } else if (type === 'CHECK') {
       s.acted = true;
@@ -315,7 +379,7 @@ export function useSeotdaEngine(getChipBalance, emit) {
       s.roundBet = (s.roundBet || 0) + pay;
       s.potContribution = (s.potContribution || 0) + pay;
       s.acted = true;
-      s.lastAction = s.stack === 0 ? `ALL-IN ${pay.toLocaleString()}` : `콜 ${pay.toLocaleString()}`;
+      s.lastAction = s.stack === 0 ? `올인 ${pay.toLocaleString()}` : `콜 ${pay.toLocaleString()}`;
       if (s.isHuman && pay > 0) syncHumanBalance();
       if (pay > 0) spawnThrownChips(s.id, pay, 'CALL');
       pushLog(`${s.name} ${s.lastAction}`);
@@ -334,7 +398,7 @@ export function useSeotdaEngine(getChipBalance, emit) {
         });
       }
       s.acted = true;
-      s.lastAction = s.stack === 0 ? `ALL-IN ${target.toLocaleString()}` : `레이즈 ${target.toLocaleString()}`;
+      s.lastAction = s.stack === 0 ? `올인 ${target.toLocaleString()}` : `레이즈 ${target.toLocaleString()}`;
       if (s.isHuman && diff > 0) syncHumanBalance();
       if (diff > 0) spawnThrownChips(s.id, diff, 'RAISE');
       pushLog(`${s.name} ${s.lastAction}`);
@@ -347,7 +411,7 @@ export function useSeotdaEngine(getChipBalance, emit) {
       const pot = totalPot.value;
       street.value = 'FINISHED';
       activeTurnIdx.value = -1;
-      pushLog(`${win.name} 다이 승리로 ${pot.toLocaleString()} 칩 획득`);
+      pushLog(`${win.name} 다이 승리로 ${pot.toLocaleString()} 획득`);
       finishWithWinner([win], pot, `${win.name} 승리`, false);
       return;
     }
@@ -356,9 +420,37 @@ export function useSeotdaEngine(getChipBalance, emit) {
     if (nextIdx !== -1) {
       activeTurnIdx.value = nextIdx;
       queueBotTurn();
+    } else if (street.value === 'BETTING_1') {
+      advanceAfterFirstBetting();
     } else {
-      nextStreet();
+      showdown();
     }
+  }
+
+  // 3장 중 유리한 2장 선택
+  function confirmPairSelection(indices) {
+    const me = humanSeat.value;
+    if (!me || !Array.isArray(me.cards) || indices.length !== 2) return;
+    const [a, b] = indices;
+    if (a === b || a < 0 || b < 0 || a >= me.cards.length || b >= me.cards.length) return;
+
+    pickedPairIndices.value = [a, b];
+    me.selectedCards = [me.cards[a], me.cards[b]];
+    needsHandPick.value = false;
+    needsOpenPick.value = true;
+    street.value = 'PICK_OPEN';
+    pushLog(`2장 선택: ${me.selectedCards.map((c) => c.short).join(' + ')}`);
+  }
+
+  // 선택한 2장 중 오픈패 1장 선택 후 최종 베팅 진입
+  function selectOpenCard(idx) {
+    const me = humanSeat.value;
+    if (!me || !Array.isArray(me.selectedCards) || idx < 0 || idx >= me.selectedCards.length) return;
+    me.openCardIdx = idx;
+    openCardIndex.value = idx;
+    needsOpenPick.value = false;
+    pushLog(`오픈패 공개: ${me.selectedCards[idx].label}`);
+    startFinalBettingRound();
   }
 
   function startHand(botCount) {
@@ -366,6 +458,9 @@ export function useSeotdaEngine(getChipBalance, emit) {
     thrownChips.value = [];
     potChipStacks.value = [];
     winnerShowcase.value = null;
+    pickedPairIndices.value = [];
+    openCardIndex.value = 0;
+    raiseCount = 0;
 
     if (typeof botCount === 'number' || seats.value.length === 0) {
       initSeats(botCount ?? currentBotCount);
@@ -374,6 +469,7 @@ export function useSeotdaEngine(getChipBalance, emit) {
     for (const s of seats.value) {
       if (s.isEmpty) {
         s.cards = [];
+        s.selectedCards = [];
         s.folded = true;
         s.acted = true;
         s.roundBet = 0;
@@ -389,6 +485,8 @@ export function useSeotdaEngine(getChipBalance, emit) {
         s.stack = s.baseStack || 5000000;
       }
       s.cards = [];
+      s.selectedCards = [];
+      s.openCardIdx = 0;
       s.folded = s.stack <= 0;
       s.acted = s.folded;
       s.roundBet = 0;
@@ -407,11 +505,10 @@ export function useSeotdaEngine(getChipBalance, emit) {
 
     handNumber.value += 1;
     roundNumber.value = 1;
-    raiseCount = 0;
     handStartBalance.value = humanSeat.value?.stack ?? 0;
     resultBanner.value = null;
     deck.value = createShuffledHwatuDeck();
-    street.value = '1ST';
+    street.value = 'BETTING_1';
 
     const n = seats.value.length;
     let dealer = (handNumber.value - 1) % n;
@@ -433,21 +530,24 @@ export function useSeotdaEngine(getChipBalance, emit) {
         s.lastAction = `기본 ${paid.toLocaleString()}`;
         if (s.isHuman && paid > 0) syncHumanBalance();
         if (paid > 0) spawnThrownChips(s.id, paid, 'BLIND');
-        s.cards = [deck.value.pop()];
+        s.cards = [deck.value.pop(), deck.value.pop()];
+        s.selectedCards = [...s.cards];
+        s.openCardIdx = 0;
       }
     }
 
     currentBet.value = 0;
     const firstActor = findNextActor(dealer);
     firstActorIdx.value = firstActor;
-    const leaderName = firstActor >= 0 ? seats.value[firstActor]?.name : '없음';
-    pushLog(`--- 섯다 핸드 #${handNumber.value} (1R) · AI ${currentBotCount}명 · 선: ${leaderName} ---`);
+    activeTurnIdx.value = firstActor;
+    needsHandPick.value = false;
+    needsOpenPick.value = false;
+    pushLog(`--- 3장 섯다 핸드 #${handNumber.value} · 2장 배분 후 1차 베팅 ---`);
 
     if (firstActor === -1) {
-      nextStreet();
+      advanceAfterFirstBetting();
       return;
     }
-    activeTurnIdx.value = firstActor;
     queueBotTurn();
   }
 
@@ -456,18 +556,27 @@ export function useSeotdaEngine(getChipBalance, emit) {
     const idx = seats.value.findIndex((s) => s.isHuman);
     const me = seats.value[idx];
     if (!me) return;
+
+    if (type === 'DDANDANG') {
+      const base = Math.max(BB, Number(currentBet.value || 0));
+      applyTurn(idx, 'RAISE', (me.roundBet || 0) + base * 2);
+      return;
+    }
+    if (type === 'HALF') {
+      const halfAmt = Math.max(BB, Math.floor(totalPot.value / 2));
+      applyTurn(idx, 'RAISE', (me.roundBet || 0) + halfAmt);
+      return;
+    }
     if (type === 'RAISE') {
       if (mult === 'ALLIN') {
-        const allInTarget = (me.roundBet || 0) + Math.max(0, Number(me.stack || 0));
-        applyTurn(idx, 'RAISE', allInTarget);
+        applyTurn(idx, 'RAISE', (me.roundBet || 0) + Math.max(0, Number(me.stack || 0)));
         return;
       }
       const base = Math.max(currentBet.value, BB);
-      const target = (me.roundBet || 0) + Math.max(BB, Math.round(base * Number(mult || 2)));
-      applyTurn(idx, 'RAISE', target);
-    } else {
-      applyTurn(idx, type);
+      applyTurn(idx, 'RAISE', (me.roundBet || 0) + Math.max(BB, Math.round(base * Number(mult || 2))));
+      return;
     }
+    applyTurn(idx, type);
   }
 
   onBeforeUnmount(clearTimers);
@@ -482,6 +591,10 @@ export function useSeotdaEngine(getChipBalance, emit) {
     firstActorIdx,
     handNumber,
     isSettling,
+    needsHandPick,
+    needsOpenPick,
+    pickedPairIndices,
+    openCardIndex,
     resultBanner,
     winnerShowcase,
     logs,
@@ -493,6 +606,8 @@ export function useSeotdaEngine(getChipBalance, emit) {
     isHumanTurn,
     myHandEval,
     startHand,
+    confirmPairSelection,
+    selectOpenCard,
     actHuman,
     cleanup: clearTimers,
   };

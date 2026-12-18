@@ -171,10 +171,12 @@ onBeforeUnmount(() => {
           <select
             class="mode-dropdown"
             aria-label="포커 게임 모드 선택"
+            :value="'SEVEN_CARD'"
             @change="emit('change-mode', $event.target.value)"
           >
-            <option value="SEVEN_CARD" selected>세븐 포커</option>
+            <option value="SEVEN_CARD">세븐 포커</option>
             <option value="HOLDEM">텍사스 홀덤</option>
+            <option value="SEOTDA">섯다🎴</option>
           </select>
         </div>
         <span class="round-pill">ROUND {{ roundNumber }}/5 · {{ street }}</span>
@@ -209,14 +211,14 @@ onBeforeUnmount(() => {
     <main class="stage">
       <div class="col">
         <HoldemSeatCard
-            v-for="s in leftBots"
-            :key="s.id"
-            :seat="s"
-            :is-turn="seats[activeTurnIdx]?.id === s.id"
-            :is-first="seats[firstActorIdx]?.id === s.id"
-            :reveal-cards="street === 'SHOWDOWN'"
-            :seven-card-mode="true"
-          />
+          v-for="s in leftBots"
+          :key="s.id"
+          :seat="s"
+          :is-turn="seats[activeTurnIdx]?.id === s.id"
+          :is-first="seats[firstActorIdx]?.id === s.id"
+          :reveal-cards="street === 'SHOWDOWN'"
+          :seven-card-mode="true"
+        />
       </div>
 
       <section class="felt">
@@ -337,14 +339,14 @@ onBeforeUnmount(() => {
 
       <div class="col">
         <HoldemSeatCard
-            v-for="s in rightBots"
-            :key="s.id"
-            :seat="s"
-            :is-turn="seats[activeTurnIdx]?.id === s.id"
-            :is-first="seats[firstActorIdx]?.id === s.id"
-            :reveal-cards="street === 'SHOWDOWN'"
-            :seven-card-mode="true"
-          />
+          v-for="s in rightBots"
+          :key="s.id"
+          :seat="s"
+          :is-turn="seats[activeTurnIdx]?.id === s.id"
+          :is-first="seats[firstActorIdx]?.id === s.id"
+          :reveal-cards="street === 'SHOWDOWN'"
+          :seven-card-mode="true"
+        />
       </div>
     </main>
 

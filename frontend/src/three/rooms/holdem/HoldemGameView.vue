@@ -179,7 +179,7 @@ onBeforeUnmount(() => {
   :mode="'seotda'"
   :chip-balance="displayBalance"
   @settle="(payload) => emit('settle', payload)"
-  @sync-balance="(val) => { displayBalance = val; emit('sync-balance', val); }"
+  @sync-balance="(val) => { displayBalance = Math.max(0, Number(val || 0)); emit('sync-balance', displayBalance); }"
   @change-mode="(m) => { pokerVariant = m === 'seotda' ? 'SEOTDA' : m === 'sevencard' ? 'SEVEN_CARD' : 'HOLDEM'; }"
   @exit="onExit"
   />

@@ -1307,7 +1307,7 @@ onBeforeUnmount(() => {
   background: #eab308;
   color: #0f172a;
   font-weight: 900;
-  font-size: 12px;
+  font-size: 12px; 
 }
 .rule-step p {
   margin: 0;

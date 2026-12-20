@@ -25,6 +25,17 @@ public class BaccaratController {
         if(value!=null){if(!(value instanceof Number)||((Number)value).doubleValue()!=((Number)value).intValue())throw new IllegalArgumentException("Integer seat required");seat=((Number)value).intValue();if(seat<1||seat>10)throw new IllegalArgumentException("Seat out of range");}
         return ApiResponse.ok(tables.join(AuthHelper.getLoginUserId(session),seat));
     }
+    @GetMapping("/spectator/tables")
+    public ApiResponse<Object> spectatorTables(HttpSession session) {
+        AuthHelper.getLoginUserId(session);
+        return ApiResponse.ok(tables.spectatorTables());
+    }
+
+    @GetMapping("/rooms/{roomId}/spectator")
+    public ApiResponse<Object> spectatorState(@PathVariable("roomId") Long roomId, HttpSession session) {
+        AuthHelper.getLoginUserId(session);
+        return ApiResponse.ok(tables.spectatorState(roomId));
+    }
     @GetMapping("/spectate") public ApiResponse<Object> spectate(HttpSession session){AuthHelper.getLoginUserId(session);return ApiResponse.ok(tables.spectate());}
     @GetMapping("/rooms/{roomId}/state") public ApiResponse<Object> state(@PathVariable("roomId") Long roomId,HttpSession session){Long userId=AuthHelper.getLoginUserId(session);return withBalance(userId,tables.state(roomId,userId));}
     @PostMapping("/rooms/{roomId}/bets") public ApiResponse<Object> bet(@PathVariable("roomId") Long roomId,@RequestBody Map<String,Object> body,HttpSession session){

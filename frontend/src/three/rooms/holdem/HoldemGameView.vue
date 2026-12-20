@@ -9,10 +9,13 @@ import HoldemRulesModal from './HoldemRulesModal.vue';
 import SevenCardGameView from './SevenCardGameView.vue';
 import SeotdaGameView from './SeotdaGameView.vue';
 
-const props = defineProps({ chipBalance: { type: Number, default: 0 } });
+const props = defineProps({
+  chipBalance: { type: Number, default: 0 },
+  initialVariant: { type: String, default: 'HOLDEM' }, // 'HOLDEM' | 'SEVEN_CARD' | 'SEOTDA'
+});
 const emit = defineEmits(['settle', 'sync-balance', 'exit', 'change-mode']);
 
-const pokerVariant = ref('HOLDEM'); // 'HOLDEM' | 'SEVEN_CARD'
+const pokerVariant = ref(props.initialVariant);
 const showHandGuide = ref(false);
 const showRules = ref(false);
 const selectedBotCount = ref(4);
@@ -21,11 +24,10 @@ const displayBalance = ref(Number(props.chipBalance || 0));
 let autoNextTimer = null;
 
 watch(
-  () => props.chipBalance,
+  () => props.initialVariant,
   (val) => {
-    displayBalance.value = Number(val || 0);
+    if (val) pokerVariant.value = val;
   },
-  { immediate: true },
 );
 
 const HAND_RANKINGS = [

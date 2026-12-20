@@ -428,7 +428,7 @@ async function handleOpenZone(zoneId, zonePosition) {
     openTablet('EXCHANGE');
     return;
   }
-  if (zoneId === 'holdem-table' || zoneId === 'holdem') {
+  if (zoneId === 'holdem-table' || zoneId === 'holdem' || zoneId === 'seotda') {
     openHoldem();
     return;
   }

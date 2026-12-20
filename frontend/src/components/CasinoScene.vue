@@ -762,6 +762,8 @@ const handleInteract = (zone) => {
       '제로백 2.8초 · 최고 속도 355km/h 하이퍼카 🏁',
     ];
     showHudNotice(specs[Math.floor(Math.random() * specs.length)]);
+  } else if (zone.type === 'seotda' || zone.id === 'seotda-zone') {
+  triggerOpenGame({ ...zone, id: 'seotda' });
   } else {
     triggerOpenGame(zone);
   }

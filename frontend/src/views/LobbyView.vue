@@ -125,6 +125,8 @@ function closeHoldem() {
   activeHoldem.value = false;
   sceneRef.value?.resumeWalk?.();
 }
+const BaccaratSpectator = defineAsyncComponent(() => import('../components/games/baccarat/BaccaratSpectator.vue'));
+const watchingBaccarat = ref(false);
 const BlackjackSpectator = defineAsyncComponent(() => import('../components/games/blackjack/BlackjackSpectator.vue'));
 const watchingBlackjack = ref(false);
 const BlackjackGameView=defineAsyncComponent(()=>import('../components/games/blackjack/BlackjackGameView.vue'));
@@ -240,7 +242,7 @@ function closeCardGame() {
 }
 
 function onGlobalKeyDown(e) {
-  if (watchingBlackjack.value) return;
+  if (watchingBlackjack.value || watchingBaccarat.value) return;
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Tab') {
     e.preventDefault();
@@ -432,6 +434,12 @@ async function handleOpenZone(zoneId, zonePosition) {
     openHoldem();
     return;
   }
+  if (zoneId === 'baccarat-spectate') {
+    roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
+    sceneRef.value?.prepareForGameExit();
+    watchingBaccarat.value = true;
+    return;
+  }
 if (zoneId === 'blackjack-spectate') {
     roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
     sceneRef.value?.prepareForGameExit();
@@ -467,7 +475,7 @@ if (zoneId === 'blackjack-spectate') {
     </div>
 
     <CasinoScene
-      v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack"
+      v-if="activeGame !== 'BACCARAT' && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack && !watchingBaccarat"
       :restore-view="roomRestore"
       :hide-player-hud="Boolean(activeGame || activeCardGame || activeBlackjack || activeDice || activeHoldem)"
       ref="sceneRef"
@@ -476,14 +484,14 @@ if (zoneId === 'blackjack-spectate') {
       @elevator-logout="exitByElevator"
     />
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack" class="controls-guide">
+    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack && !watchingBaccarat" class="controls-guide">
       <span><strong>V키</strong> 시점 변경</span>
       <span><strong>WASD</strong> 이동</span>
       <span><strong>TAB</strong> 전적/자산</span>
       <span><strong>ESC</strong> 커서 해제</span>
     </div>
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack" class="quick-warp">
+    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack && !watchingBaccarat" class="quick-warp">
       <span class="warp-title">QUICK JUMP</span>
       <button @click="handleSelectTable('BACCARAT')">🃏 바카라</button>
       <button @click="handleSelectTable('ROULETTE')">🎡 룰렛</button>
@@ -530,6 +538,7 @@ if (zoneId === 'blackjack-spectate') {
         @stand-up="handleStandUp"
       />
     </div>
+    <BaccaratSpectator v-if="watchingBaccarat" @exit="watchingBaccarat = false" />
     <BlackjackSpectator v-if="watchingBlackjack" @exit="watchingBlackjack = false" />
     <BlackjackGameView v-if="activeBlackjack" :room-id="activeBlackjack.roomId" @balance="onBlackjackBalance" @settled="onBlackjackSettled" @exit="closeBlackjack" />
 

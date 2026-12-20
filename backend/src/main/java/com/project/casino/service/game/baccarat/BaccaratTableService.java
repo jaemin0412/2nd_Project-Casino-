@@ -74,6 +74,51 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
         if(preferredSeat!=null){Table t=table(room.getRoomId(),userId);synchronized(t){t.preferredSeats.put(userId,preferredSeat);}}
         return room;
     }
+    private boolean isPublicSpectatorTable(Long roomId) {
+        RoomDto room = rooms.findRoomById(roomId);
+        return room != null && Integer.valueOf(0).equals(room.getIsPrivate())
+            && !"CLOSED".equals(room.getStatus());
+    }
+
+    public List<Map<String, Object>> spectatorTables() {
+        List<Table> ordered = new ArrayList<>(tables.values());
+        ordered.sort(Comparator.comparing(t -> t.roomId));
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Table t : ordered) {
+            synchronized (t) {
+                if (t.seen.isEmpty() || t.round == null || !isPublicSpectatorTable(t.roomId)) continue;
+                List<String> names = new ArrayList<>();
+                for (Long userId : t.seen.keySet()) {
+                    String name = t.names.get(userId);
+                    if (name != null && !name.isEmpty()) names.add(name);
+                }
+                names.sort(String::compareTo);
+                result.add(Map.of("roomId", t.roomId, "names", names));
+            }
+        }
+        return result;
+    }
+
+    public Map<String, Object> spectatorState(Long roomId) {
+        Table t = tables.get(roomId);
+        if (t == null || !isPublicSpectatorTable(roomId)) {
+            return Map.of("roomId", roomId, "live", false, "phase", "WAITING");
+        }
+        synchronized (t) {
+            if (t.seen.isEmpty() || t.round == null) {
+                return Map.of("roomId", roomId, "live", false, "phase", "WAITING");
+            }
+            Map<String, Object> snapshot = snapshot(t, null, clock.getAsLong(), false);
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("roomId", roomId);
+            view.put("live", true);
+            for (String field : List.of("roundId", "roundNo", "phase",
+                    "playerCards", "bankerCards", "participants", "result")) {
+                view.put(field, snapshot.get(field));
+            }
+            return view;
+        }
+    }
     /** Read-only feed: never joins a spectator, advances a round, or exposes a hidden card. */
     public Map<String,Object> spectate(){
         Table chosen=null;int largest=0;
@@ -152,6 +197,10 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
         }
     }
     private Map<String,Object> snapshot(Table t,Long userId,long now){
+        return snapshot(t, userId, now, true);
+    }
+
+    private Map<String,Object> snapshot(Table t,Long userId,long now,boolean includeHistory){
         Map<String,Object> s=new LinkedHashMap<>();s.put("serverTime",now);s.put("phase",t.phase);s.put("phaseStartedAt",t.started);s.put("deadline",t.deadline);
         s.put("roundId",t.round==null?null:t.round.getRoundId());s.put("roundNo",t.round==null?0:t.round.getRoundNo());s.put("shoeSerial",t.shoe.serial());s.put("remainingCards",t.shoe.remaining());s.put("shoeResults",List.copyOf(t.shoeResults));
         s.put("players",t.seen.size());s.put("eligibleCount",t.eligible.size());s.put("confirmedCount",t.bets.size());s.put("eligible",t.eligible.contains(userId));s.put("myBet",t.bets.get(userId));
@@ -167,6 +216,6 @@ public class BaccaratTableService implements InitializingBean,DisposableBean {
         List<String> p=new ArrayList<>(),b=new ArrayList<>();
         for(int i=0;i<t.player.size();i++){boolean open=Arrays.asList("REVEAL","RESULT").contains(t.phase)||i==0&&Arrays.asList("FIRST_OPEN","BETTING").contains(t.phase);p.add(open?t.player.get(i):null);}
         for(int i=0;i<t.banker.size();i++){boolean open=Arrays.asList("REVEAL","RESULT").contains(t.phase)||i==0&&Arrays.asList("FIRST_OPEN","BETTING").contains(t.phase);b.add(open?t.banker.get(i):null);}
-        s.put("playerCards",p);s.put("bankerCards",b);s.put("result","RESULT".equals(t.phase)?t.result:null);s.put("recentRounds",store.history(t.roomId));return s;
+        s.put("playerCards",p);s.put("bankerCards",b);s.put("result","RESULT".equals(t.phase)?t.result:null);if (includeHistory) s.put("recentRounds",store.history(t.roomId));return s;
     }
 }

@@ -12,7 +12,7 @@
           <strong>{{ balance == null ? '잔액 확인 중' : '$' + balance.toLocaleString() }} <small>CHIPS</small></strong>
         </nav>
         <div class="body">
-          <IronManPreview v-if="['IRONMAN','SASUKE'].includes(selected?.itemCode)" :key="selected.itemCode" :skin-code="selected.itemCode"/>
+          <IronManPreview v-if="['IRONMAN','SASUKE','HULK'].includes(selected?.itemCode)" :key="selected.itemCode" :skin-code="selected.itemCode"/>
           <div v-else class="empty-preview">보유한 스킨을 선택해주세요.</div>
           <div class="details">
             <div class="catalog">
@@ -24,6 +24,7 @@
             <template v-if="selected">
               <div class="skin-name"><small>AVATAR SKIN</small><h2>{{selected.itemName}}</h2></div>
               <div v-if="selected.itemCode==='SASUKE'" class="moves"><span><b>RUN</b> 닌자 달리기</span><span><b>CHIDORI</b> F키로 치도리 발동</span></div>
+              <div v-else-if="selected.itemCode==='HULK'" class="moves"><span><b>T</b> 변신 / 복귀</span><span><b>F</b> 펀치 · <b>G</b> 포효</span><span><b>SPACE</b> 강화 점프</span></div>
               <div v-else class="moves"><span><b>FLIGHT</b> 더블 스페이스로 비행</span><span><b>BEAM</b> F키로 에너지 빔</span><span><b>CONTROL</b> 비행 중 Space 상승 · C 하강</span></div>
               <button v-if="!selected.inventoryId && tab==='shop'" class="gold" :disabled="busy || balance===null || balance<selected.priceChips" @click="purchase(selected.itemCode)">구매 · ${{selected.priceChips.toLocaleString()}}</button>
               <p v-if="!selected.inventoryId && balance!==null && balance<selected.priceChips" class="warning">보유 칩이 부족합니다.</p>

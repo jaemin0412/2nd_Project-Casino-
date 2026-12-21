@@ -17,204 +17,31 @@ export const HOLDEM_MODELS = {
 };
 
 const GUN_RACK_LAYOUT = [
-  {
-    key: 'gunRackBackLeft',
-    position: [-5.7, 2.05, -6.85],
-    rotation: [0, 0, 0],
-    lightPos: [-5.7, 2.45, -5.85],
-  },
-  {
-    key: 'gunRackBackRight',
-    position: [5.7, 2.05, -6.85],
-    rotation: [0, 0, 0],
-    lightPos: [5.7, 2.45, -5.85],
-  },
-  {
-    key: 'gunRackLeftRear',
-    position: [-6.9, 1.95, -2.8],
-    rotation: [0, Math.PI / 2, 0],
-    lightPos: [-5.9, 2.35, -2.8],
-  },
-  {
-    key: 'gunRackLeftFront',
-    position: [-6.9, 1.95, 5.7],
-    rotation: [0, Math.PI / 2, 0],
-    lightPos: [-5.9, 2.35, 5.7],
-  },
-  {
-    key: 'gunRackRightRear',
-    position: [6.9, 1.95, -4.4],
-    rotation: [0, -Math.PI / 2, 0],
-    lightPos: [5.9, 2.35, -4.4],
-  },
-  {
-    key: 'gunRackRightFront',
-    position: [6.9, 1.95, 5.7],
-    rotation: [0, -Math.PI / 2, 0],
-    lightPos: [5.9, 2.35, 5.7],
-  },
+  { key: 'gunRackBackLeft', position: [-5.7, 2.05, -6.85], rotation: [0, 0, 0], lightPos: [-5.7, 2.45, -5.85] },
+  { key: 'gunRackBackRight', position: [5.7, 2.05, -6.85], rotation: [0, 0, 0], lightPos: [5.7, 2.45, -5.85] },
+  { key: 'gunRackLeftRear', position: [-6.9, 1.95, -2.8], rotation: [0, Math.PI / 2, 0], lightPos: [-5.9, 2.35, -2.8] },
+  { key: 'gunRackLeftFront', position: [-6.9, 1.95, 5.7], rotation: [0, Math.PI / 2, 0], lightPos: [-5.9, 2.35, 5.7] },
+  { key: 'gunRackRightRear', position: [6.9, 1.95, -4.4], rotation: [0, -Math.PI / 2, 0], lightPos: [5.9, 2.35, -4.4] },
+  { key: 'gunRackRightFront', position: [6.9, 1.95, 5.7], rotation: [0, -Math.PI / 2, 0], lightPos: [5.9, 2.35, 5.7] },
 ];
 
 const HOLDEM_LAYOUT = [
-  // 1. 홀덤 테이블 (안쪽 좌측으로 이동해 간식 바와 거리 확보)
-  {
-    key: 'pokerTable',
-    file: 'poker_table.glb',
-    position: [-3.5, 0, -1.4],
-    rotation: [0, Math.PI, 0],
-    scale: 3.4,
-    snapBottomY: 0,
-    collider: { size: [7.6, 1.35, 5.2] },
-  },
-
-  // 2. 세로 방향 커튼 (높이 3.4 통일 + 빈 공간에 커튼 1개 추가)
-  {
-    key: 'velvetCurtainRear',
-    file: 'velvet_curtain.glb',
-    position: [0.35, 0, -3.75],
-    rotation: [0, Math.PI / 2, 0],
-    scale: 3.4,
-    snapBottomY: 0,
-    collider: { size: [0.8, 3.6, 4.2] },
-  },
-  {
-    key: 'velvetCurtainBack',
-    file: 'velvet_curtain.glb',
-    position: [0.35, 0, -0.35],
-    rotation: [0, Math.PI / 2, 0],
-    scale: 3.4,
-    snapBottomY: 0,
-    collider: { size: [0.8, 3.6, 4.2] },
-  },
-  {
-    key: 'velvetCurtainMid',
-    file: 'velvet_curtain.glb',
-    position: [0.35, 0, 3.05],
-    rotation: [0, Math.PI / 2, 0],
-    scale: 3.4,
-    snapBottomY: 0,
-    collider: { size: [0.8, 3.6, 4.2] },
-  },
-
-  // 3. 입장 기준 왼쪽 / 오른쪽 간식 진열대
-  {
-    key: 'snackBarLeft',
-    file: 'snack_bar.glb',
-    position: [-5.95, 0, 4.35],
-    rotation: [0, Math.PI / 2, 0],
-    scale: 4.1,
-    snapBottomY: 0,
-    collider: { size: [2.7, 2.4, 5.4] },
-  },
-  {
-    key: 'snackBarRight',
-    file: 'snack_bar.glb',
-    position: [5.95, 0, 4.35],
-    rotation: [0, -Math.PI / 2, 0],
-    scale: 4.1,
-    snapBottomY: 0,
-    collider: { size: [2.7, 2.4, 5.4] },
-  },
-
-  // 4. 오른쪽 바닥 섯다판
-  {
-    key: 'seotdaPan',
-    file: 'seotda_pan.glb',
-    position: [4.2, 0, -1.6],
-    rotation: [0, -0.35, 0],
-    scale: 3.1,
-    snapBottomY: 0,
-    collider: null,
-  },
-
-  // 5. 섯다판 주변 돈뭉치
-  {
-    key: 'stackedCash1',
-    file: 'stacked_cash.glb',
-    position: [2.65, 0, -0.75],
-    rotation: [0, 0.25, 0],
-    scale: 0.62,
-    snapBottomY: 0,
-    collider: null,
-  },
-  {
-    key: 'stackedCash2',
-    file: 'stacked_cash.glb',
-    position: [5.65, 0, -0.65],
-    rotation: [0, -0.6, 0],
-    scale: 0.68,
-    snapBottomY: 0,
-    collider: null,
-  },
-  {
-    key: 'stackedCash3',
-    file: 'stacked_cash.glb',
-    position: [2.95, 0, -2.95],
-    rotation: [0, 1.1, 0],
-    scale: 0.58,
-    snapBottomY: 0,
-    collider: null,
-  },
-  {
-    key: 'stackedCash4',
-    file: 'stacked_cash.glb',
-    position: [5.45, 0, -2.85],
-    rotation: [0, -1.05, 0],
-    scale: 0.72,
-    snapBottomY: 0,
-    collider: null,
-  },
-  {
-    key: 'stackedCash5',
-    file: 'stacked_cash.glb',
-    position: [4.25, 0, -3.75],
-    rotation: [0, 0.45, 0],
-    scale: 0.6,
-    snapBottomY: 0,
-    collider: null,
-  },
-
-  // 6. 현금 가방
-  {
-    key: 'cashInBag',
-    file: 'cash_in_bag.glb',
-    position: [2.35, 0, -1.95],
-    rotation: [0, 0.55, 0],
-    scale: 1.15,
-    snapBottomY: 0,
-    collider: { size: [0.9, 0.75, 0.9] },
-  },
-
-  // 7. 뒤편(북쪽 벽) 금고 3개 일렬 배치
-  {
-    key: 'safeLeft',
-    file: 'storage_cabinet.glb',
-    position: [-3.8, 0, -6.55],
-    rotation: [0, 0, 0],
-    scale: 2.0,
-    snapBottomY: 0,
-    collider: { size: [2.3, 2.6, 1.2] },
-  },
-  {
-    key: 'safeCenter',
-    file: 'storage_cabinet.glb',
-    position: [0, 0, -6.55],
-    rotation: [0, 0, 0],
-    scale: 2.0,
-    snapBottomY: 0,
-    collider: { size: [2.3, 2.6, 1.2] },
-  },
-  {
-    key: 'safeRight',
-    file: 'storage_cabinet.glb',
-    position: [3.8, 0, -6.55],
-    rotation: [0, 0, 0],
-    scale: 2.0,
-    snapBottomY: 0,
-    collider: { size: [2.3, 2.6, 1.2] },
-  },
-
-  // 8. 벽면 공중 진열대형 gun_rack
+  { key: 'pokerTable', file: 'poker_table.glb', position: [-3.5, 0, -1.4], rotation: [0, Math.PI, 0], scale: 3.4, snapBottomY: 0, collider: { size: [7.6, 1.35, 5.2] } },
+  { key: 'velvetCurtainRear', file: 'velvet_curtain.glb', position: [0.35, 0, -3.75], rotation: [0, Math.PI / 2, 0], scale: 3.4, snapBottomY: 0, collider: { size: [0.8, 3.6, 4.2] } },
+  { key: 'velvetCurtainBack', file: 'velvet_curtain.glb', position: [0.35, 0, -0.35], rotation: [0, Math.PI / 2, 0], scale: 3.4, snapBottomY: 0, collider: { size: [0.8, 3.6, 4.2] } },
+  { key: 'velvetCurtainMid', file: 'velvet_curtain.glb', position: [0.35, 0, 3.05], rotation: [0, Math.PI / 2, 0], scale: 3.4, snapBottomY: 0, collider: { size: [0.8, 3.6, 4.2] } },
+  { key: 'snackBarLeft', file: 'snack_bar.glb', position: [-5.95, 0, 4.35], rotation: [0, Math.PI / 2, 0], scale: 4.1, snapBottomY: 0, collider: { size: [2.7, 2.4, 5.4] } },
+  { key: 'snackBarRight', file: 'snack_bar.glb', position: [5.95, 0, 4.35], rotation: [0, -Math.PI / 2, 0], scale: 4.1, snapBottomY: 0, collider: { size: [2.7, 2.4, 5.4] } },
+  { key: 'seotdaPan', file: 'seotda_pan.glb', position: [4.2, 0, -1.6], rotation: [0, -0.35, 0], scale: 3.1, snapBottomY: 0, collider: null },
+  { key: 'stackedCash1', file: 'stacked_cash.glb', position: [2.65, 0, -0.75], rotation: [0, 0.25, 0], scale: 0.62, snapBottomY: 0, collider: null },
+  { key: 'stackedCash2', file: 'stacked_cash.glb', position: [5.65, 0, -0.65], rotation: [0, -0.6, 0], scale: 0.68, snapBottomY: 0, collider: null },
+  { key: 'stackedCash3', file: 'stacked_cash.glb', position: [2.95, 0, -2.95], rotation: [0, 1.1, 0], scale: 0.58, snapBottomY: 0, collider: null },
+  { key: 'stackedCash4', file: 'stacked_cash.glb', position: [5.45, 0, -2.85], rotation: [0, -1.05, 0], scale: 0.72, snapBottomY: 0, collider: null },
+  { key: 'stackedCash5', file: 'stacked_cash.glb', position: [4.25, 0, -3.75], rotation: [0, 0.45, 0], scale: 0.6, snapBottomY: 0, collider: null },
+  { key: 'cashInBag', file: 'cash_in_bag.glb', position: [2.35, 0, -1.95], rotation: [0, 0.55, 0], scale: 1.15, snapBottomY: 0, collider: { size: [0.9, 0.75, 0.9] } },
+  { key: 'safeLeft', file: 'storage_cabinet.glb', position: [-3.8, 0, -6.55], rotation: [0, 0, 0], scale: 2.0, snapBottomY: 0, collider: { size: [2.3, 2.6, 1.2] } },
+  { key: 'safeCenter', file: 'storage_cabinet.glb', position: [0, 0, -6.55], rotation: [0, 0, 0], scale: 2.0, snapBottomY: 0, collider: { size: [2.3, 2.6, 1.2] } },
+  { key: 'safeRight', file: 'storage_cabinet.glb', position: [3.8, 0, -6.55], rotation: [0, 0, 0], scale: 2.0, snapBottomY: 0, collider: { size: [2.3, 2.6, 1.2] } },
   ...GUN_RACK_LAYOUT.map((rack) => ({
     key: rack.key,
     file: 'gun_rack.glb',
@@ -225,7 +52,6 @@ const HOLDEM_LAYOUT = [
   })),
 ];
 
-// 카드 든 모델: 홀덤 테이블 1인석 뒤쪽 여백에 배치 (테이블과 비겹침)
 const HOLDEM_CARD_STAFF_MODEL = {
   file: 'reception/receptionist.glb',
   pos: [-6.35, 0, -3.45],
@@ -235,17 +61,7 @@ const HOLDEM_CARD_STAFF_MODEL = {
   noCastShadow: false,
 };
 
-// 안내요원 1명(yuna.glb)만 안내 데스크 뒤편에 배치
-const HOLDEM_RECEPTION_STAFF_MODELS = [
-  {
-    file: 'reception/yuna.glb',
-    pos: [2.0, 0, 7.15],
-    rotY: Math.PI,
-    targetHeight: 1.68,
-    snapBottomY: 0,
-    noCastShadow: false,
-  },
-];
+const HOLDEM_RECEPTION_STAFF_MODELS = [];
 
 export const HOLDEM_MODEL_CONFIGS = [
   ...HOLDEM_LAYOUT.map((item) => ({
@@ -263,11 +79,7 @@ function buildHoldemColliders() {
   return HOLDEM_LAYOUT.filter((item) => item.collider).map((item) => ({
     name: item.key,
     box: new THREE.Box3().setFromCenterAndSize(
-      new THREE.Vector3(
-        item.position[0],
-        item.position[1] + item.collider.size[1] / 2,
-        item.position[2]
-      ),
+      new THREE.Vector3(item.position[0], item.position[1] + item.collider.size[1] / 2, item.position[2]),
       new THREE.Vector3(...item.collider.size)
     ),
   }));
@@ -275,9 +87,7 @@ function buildHoldemColliders() {
 
 function collectAnchorsBySourceFile(group) {
   const anchors = {};
-  const fileToKey = new Map(
-    HOLDEM_LAYOUT.map((item) => [`${BASE}/${item.file}`, item.key])
-  );
+  const fileToKey = new Map(HOLDEM_LAYOUT.map((item) => [`${BASE}/${item.file}`, item.key]));
 
   group.traverse((obj) => {
     const sourceFile = obj.userData?.sourceModelFile;
@@ -297,7 +107,6 @@ function collectAnchorsBySourceFile(group) {
       anchors[item.key] = fallback;
     }
   }
-
   return anchors;
 }
 
@@ -324,8 +133,9 @@ function attachHoldemLighting(group) {
   group.add(backFill);
   lights.push(backFill);
 
-  const deskLight = new THREE.PointLight(0xffdfad, 14, 8, 1.6);
-  deskLight.position.set(2.0, 2.5, 6.2);
+  // 좌측으로 이동한 안내 데스크/요원 조명 (눈부심 완화)
+  const deskLight = new THREE.PointLight(0xffdfad, 2.0, 6, 2.0);
+  deskLight.position.set(-2.55, 2.35, 6.2);
   group.add(deskLight);
   lights.push(deskLight);
 
@@ -336,63 +146,134 @@ function attachHoldemLighting(group) {
     group.add(rackLight);
     lights.push(rackLight);
   }
-
   return lights;
 }
 
+function createDoorEmblemTexture(mode) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#181210';
+  ctx.fillRect(0, 0, 256, 320);
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(12, 12, 232, 296);
+
+  if (mode === 'poker') {
+    ctx.fillStyle = '#f8e3a1';
+    ctx.font = 'bold 74px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('♠  ♥', 128, 118);
+    ctx.fillStyle = '#e5b94c';
+    ctx.fillText('♦  ♣', 128, 206);
+  } else {
+    // 섯다(화투패) 문양 프레임 + 광/별 엠블럼
+    ctx.fillStyle = '#3b121b';
+    ctx.fillRect(46, 54, 164, 212);
+    ctx.strokeStyle = '#f8e3a1';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(46, 54, 164, 212);
+
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(128, 142, 42, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 42px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('光', 128, 144);
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText('섯다', 128, 224);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function buildExitDoorMesh(group) {
-  if (group.userData.holdemExitBuilt) return;
+  const existing = group.getObjectByName('holdem_exit_door');
+  if (existing) group.remove(existing);
   group.userData.holdemExitBuilt = true;
 
   const doorGroup = new THREE.Group();
   doorGroup.name = 'holdem_exit_door';
   doorGroup.position.set(0, 0, 7.55);
 
-  const frameMat = new THREE.MeshStandardMaterial({
-    color: 0xc5a66a,
-    metalness: 0.65,
-    roughness: 0.35,
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a1b14, roughness: 0.45, metalness: 0.4 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.88 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x1e1512, roughness: 0.5, metalness: 0.25 });
+
+  const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.35, 0.34), frameMat);
+  leftPost.position.set(-1.54, 1.675, 0);
+  const rightPost = leftPost.clone();
+  rightPost.position.x = 1.54;
+  const header = new THREE.Mesh(new THREE.BoxGeometry(3.36, 0.32, 0.38), frameMat);
+  header.position.set(0, 3.22, 0.02);
+  const headerTrim = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.07, 0.44), goldMat);
+  headerTrim.position.set(0, 3.05, 0.04);
+  doorGroup.add(leftPost, rightPost, header, headerTrim);
+
+  const modes = ['poker', 'seotda'];
+  [-1, 1].forEach((side, idx) => {
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.36, 2.96, 0.18), leafMat);
+    leaf.position.set(side * 0.7, 1.48, 0);
+
+    const emblemMat = new THREE.MeshBasicMaterial({
+      map: createDoorEmblemTexture(modes[idx]),
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    // 방 안쪽(-Z)과 바깥쪽(+Z) 모두 보이게 배치
+    const emblemFront = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 1.42), emblemMat);
+    emblemFront.position.set(side * 0.7, 1.88, 0.11);
+    const emblemBack = emblemFront.clone();
+    emblemBack.rotation.y = Math.PI;
+    emblemBack.position.z = -0.11;
+
+    const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.44, 12), goldMat);
+    handleBar.position.set(side * 0.18, 1.05, 0.16);
+    const handleBack = handleBar.clone();
+    handleBack.position.z = -0.16;
+
+    doorGroup.add(leaf, emblemFront, emblemBack, handleBar, handleBack);
   });
-  const doorMat = new THREE.MeshStandardMaterial({
-    color: 0x3b121b,
-    roughness: 0.55,
-    metalness: 0.15,
-  });
 
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.3, 0.25), frameMat);
-  frame.position.set(0, 1.65, 0);
-  doorGroup.add(frame);
-
-  const leaf = new THREE.Mesh(new THREE.BoxGeometry(2.75, 3.0, 0.3), doorMat);
-  leaf.position.set(0, 1.5, 0.02);
-  doorGroup.add(leaf);
-
+  // 상단 Card Room 간판 (프레임보다 확실히 앞/뒤로 돌출)
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#0c0d12';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(0, 0, 512, 128);
   ctx.strokeStyle = '#d4af37';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 496, 112);
   ctx.fillStyle = '#f8e3a1';
-  ctx.font = 'bold 44px sans-serif';
+  ctx.font = 'bold 58px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('EXIT TO LOBBY', 256, 64);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '24px sans-serif';
-  ctx.fillText('메인 로비로 이동', 256, 102);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Card Room', 256, 66);
 
   const signTex = new THREE.CanvasTexture(canvas);
   signTex.colorSpace = THREE.SRGBColorSpace;
-  const sign = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.4, 0.85),
-    new THREE.MeshBasicMaterial({ map: signTex })
-  );
-  sign.position.set(0, 3.85, 0.18);
-  doorGroup.add(sign);
+  const signMat = new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide });
 
+  const signBack = new THREE.Mesh(new THREE.BoxGeometry(3.56, 0.96, 0.1), frameMat);
+  signBack.position.set(0, 3.92, 0);
+  const signFront = new THREE.Mesh(new THREE.PlaneGeometry(3.42, 0.84), signMat);
+  signFront.position.set(0, 3.92, 0.07);
+  const signRear = signFront.clone();
+  signRear.rotation.y = Math.PI;
+  signRear.position.z = -0.07;
+
+  doorGroup.add(signBack, signFront, signRear);
   group.add(doorGroup);
 }
 
@@ -409,9 +290,7 @@ export async function createHoldemRoom(options = {}) {
   const anchors = collectAnchorsBySourceFile(roomGroup);
   const colliders = includeColliders ? buildHoldemColliders() : [];
 
-  if (scene) {
-    scene.add(roomGroup);
-  }
+  if (scene) scene.add(roomGroup);
 
   return {
     group: roomGroup,
@@ -439,18 +318,19 @@ function createHoldemBaseRuntime({ group, colliders } = {}) {
     if (!group.userData.holdemGuideBuilt) {
       group.userData.holdemGuideBuilt = true;
       addRoomGuideDisplay(group, {
-        x: 2.0,
+        x: -2.55,
         z: 6.4,
         color: 0x491724,
         title: '홀덤 · 섯다 안내',
         compact: true,
-        staffLight: 13,
-        staffYaw: -Math.PI / 2,
+        staffLight: 2.0,
+        staffOffsetX: -1.15,
+        staffYaw: Math.PI / 2,
         speakingRange: 1.25,
         lines: [
           '왼쪽 테이블에서 텍사스 홀덤에 참가할 수 있습니다.',
           '오른쪽 커튼 안쪽에서 섯다판에 바로 입장할 수 있습니다.',
-          '정면 출구 문(E)을 통해 메인 로비로 돌아갈 수 있습니다.',
+          '정면 Card Room 문(E)을 통해 메인 로비로 돌아갈 수 있습니다.',
         ],
       });
     }
@@ -481,27 +361,9 @@ export const holdemRoom = {
   models: HOLDEM_MODEL_CONFIGS,
   colliders: buildHoldemColliders(),
   interactables: [
-    {
-      id: 'holdem-table',
-      type: 'poker',
-      label: '홀덤 테이블 입장',
-      pos: [-3.5, 0, -1.4],
-      radius: 4.0,
-    },
-    {
-      id: 'seotda',
-      type: 'seotda',
-      label: '섯다판 입장',
-      pos: [4.2, 0, -1.6],
-      radius: 3.4,
-    },
-    {
-      id: 'lobby-room',
-      type: 'portal',
-      label: '메인 로비로 이동',
-      pos: [0, 0, 6.8],
-      radius: 2.3,
-    },
+    { id: 'holdem-table', type: 'poker', label: '홀덤 테이블 입장', pos: [-3.5, 0, -1.4], radius: 4.0 },
+    { id: 'seotda', type: 'seotda', label: '섯다판 입장', pos: [4.2, 0, -1.6], radius: 3.4 },
+    { id: 'lobby-room', type: 'portal', label: '메인 로비로 이동', pos: [0, 0, 6.8], radius: 2.3 },
   ],
   seats: [],
   returnSpawns: {
@@ -512,7 +374,7 @@ export const holdemRoom = {
     guideLines: [
       '왼쪽 테이블에서 텍사스 홀덤에 참가할 수 있습니다.',
       '오른쪽 커튼 안쪽에서 섯다판에 바로 입장할 수 있습니다.',
-      'E키로 출구 문(EXIT TO LOBBY)을 사용하면 메인 로비로 이동합니다.',
+      'E키로 Card Room 문을 사용하면 메인 로비로 이동합니다.',
     ],
   }),
 };

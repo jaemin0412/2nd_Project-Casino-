@@ -338,10 +338,10 @@
       </div>
 
       <div class="action-box">
-        <button type="button" class="act fold" :disabled="!canAct" @click="engine.actHuman('FOLD')">다이</button>
-        <button type="button" class="act raise" :disabled="!canAct" @click="engine.actHuman('DDANDANG')">따당</button>
-        <button type="button" class="act call" :disabled="!canAct" @click="engine.actHuman('HALF')">하프</button>
-        <button type="button" class="act allin" :disabled="!canAct" @click="engine.actHuman('RAISE', 'ALLIN')">올인</button>
+        <button type="button" class="act fold" :disabled="!canAct" @click="onSeotdaAction('FOLD')">다이</button>
+        <button type="button" class="act raise" :disabled="!canAct" @click="onSeotdaAction('DDANDANG')">따당</button>
+        <button type="button" class="act call" :disabled="!canAct" @click="onSeotdaAction('HALF')">하프</button>
+        <button type="button" class="act allin" :disabled="!canAct" @click="onSeotdaAction('RAISE', 'ALLIN')">올인</button>
       </div>
     </footer>
 
@@ -400,6 +400,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useSeotdaEngine } from './useSeotdaEngine';
+import { gameSfx } from '../../../utils/gameSfx.js';
 
 const props = defineProps({
   chipBalance: { type: Number, default: 0 },
@@ -502,6 +503,22 @@ const canAct = computed(
     !engine.needsHandPick?.value &&
     !engine.needsOpenPick?.value,
 );
+
+function onSeotdaAction(type, mult) {
+  const normalized = String(type || '').toUpperCase();
+  if (normalized === 'FOLD' || normalized === 'DIE') {
+    gameSfx.action('DIE');
+  } else if (normalized === 'HALF') {
+    gameSfx.action('HALF');
+  } else if (normalized === 'DDANDANG' || normalized === 'DOUBLE') {
+    gameSfx.action('DOUBLE');
+  } else if (normalized === 'RAISE' && mult === 'ALLIN') {
+    gameSfx.action('ALL_IN');
+  } else {
+    gameSfx.action(normalized);
+  }
+  engine.actHuman(type, mult);
+}
 
 function parseMonthFromId(id = '') {
   return String(id).split('-')[0] || '?';

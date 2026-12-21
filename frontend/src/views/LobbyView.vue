@@ -393,26 +393,40 @@ async function handleWithdraw() {
   }
 }
 
+let settlingInFlight = false;
+
 async function handleCardSettle({ delta, memo, done }) {
+  const numericDelta = Math.round(Number(delta || 0));
+  if (!Number.isFinite(numericDelta) || numericDelta === 0) {
+    done?.();
+    return;
+  }
+  if (settlingInFlight) {
+    done?.();
+    return;
+  }
+
+  settlingInFlight = true;
   try {
-    if (delta > 0) {
-      await api.post('/chips/charge', {
-        userId: auth.user?.userId,
-        amount: delta,
-        memo: memo || 'CARD GAME WIN',
-      });
-    } else if (delta < 0) {
-      await api.post('/chips/withdraw', {
-        userId: auth.user?.userId,
-        amount: Math.abs(delta),
-        memo: memo || 'CARD GAME LOSE',
-      });
+    const res = await api.post('/chips/settle', {
+      userId: auth.user?.userId,
+      delta: numericDelta,
+      memo: memo || (numericDelta > 0 ? 'CARD GAME WIN' : 'CARD GAME LOSE'),
+    });
+    const serverBalance = res.data?.data?.chipBalance;
+    if (typeof serverBalance === 'number' && auth.user) {
+      auth.user.chipBalance = serverBalance;
+    } else {
+      await auth.fetchMe();
     }
-    await auth.fetchMe();
     dispatchHudSync(auth.user?.chipBalance);
   } catch (err) {
-    notify(err.response?.data?.message || '칩 정산 반영에 실패했습니다.');
+    const msg = err?.response?.data?.message || '칩 정산 반영에 실패했습니다.';
+    notify(msg);
+    await auth.fetchMe().catch(() => {});
+    dispatchHudSync(auth.user?.chipBalance);
   } finally {
+    settlingInFlight = false;
     done?.();
   }
 }

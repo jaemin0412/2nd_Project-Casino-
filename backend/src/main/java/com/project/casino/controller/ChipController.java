@@ -119,4 +119,20 @@ public class ChipController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(tx, "일일 미션 보상이 지급되었습니다."));
     }
+    
+    @PostMapping("/settle")
+    public ResponseEntity<ApiResponse<UserDto>> settleGame(
+            @RequestBody Map<String, Object> req,
+            HttpSession session) {
+        Long reqUserId = (req != null && req.get("userId") != null)
+                ? ((Number) req.get("userId")).longValue() : null;
+        Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
+        long delta = (req != null && req.get("delta") != null)
+                ? ((Number) req.get("delta")).longValue() : 0L;
+        String memo = (req != null && req.get("memo") != null)
+                ? String.valueOf(req.get("memo")) : "CARD GAME SETTLE";
+
+        UserDto updated = chipService.settleCardGame(userId, delta, memo);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "게임 칩이 정산되었습니다."));
+    }
 }

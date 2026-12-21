@@ -151,6 +151,48 @@ public class ChipService {
         chipMapper.insertChipTransaction(tx);
         return tx;
     }
+    
+    @Transactional
+    public UserDto settleCardGame(Long userId, long delta, String memo) {
+        if (userId == null) {
+            throw new IllegalArgumentException("회원 ID는 필수입니다.");
+        }
+        if (delta == 0L) {
+            return getBalance(userId);
+        }
+
+        UserDto beforeUser = getBalance(userId);
+        long balanceBefore = (beforeUser.getChipBalance() != null) ? beforeUser.getChipBalance() : 0L;
+        long appliedDelta = delta;
+
+        if (delta > 0L) {
+            chipMapper.addChipBalance(userId, delta);
+        } else {
+            long loss = Math.abs(delta);
+            if (balanceBefore < loss) {
+                loss = balanceBefore; // 음수 잔액 방지(필요 시 예외 처리로 변경 가능)
+            }
+            appliedDelta = -loss;
+            if (loss > 0L) {
+                chipMapper.subtractChipBalance(userId, loss);
+            }
+        }
+
+        UserDto afterUser = getBalance(userId);
+        long balanceAfter = (afterUser.getChipBalance() != null) ? afterUser.getChipBalance() : 0L;
+
+        ChipTransactionDto tx = new ChipTransactionDto();
+        tx.setUserId(userId);
+        tx.setTxType(appliedDelta >= 0L ? "GAME_WIN" : "GAME_LOSE");
+        tx.setRefType("CARD_GAME");
+        tx.setAmount(appliedDelta);
+        tx.setBalanceBefore(balanceBefore);
+        tx.setBalanceAfter(balanceAfter);
+        tx.setMemo((memo == null || memo.trim().isEmpty()) ? "CARD GAME SETTLE" : memo.trim());
+        chipMapper.insertChipTransaction(tx);
+
+        return afterUser;
+    }
 
     @Transactional
     public ChipTransactionDto withdraw(Long userId, Long amount, String memo) {

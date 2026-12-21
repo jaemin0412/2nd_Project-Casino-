@@ -2,6 +2,7 @@
 import { ref, computed, onBeforeUnmount } from 'vue';
 import { createShuffledDeck, evaluateBestHand, estimateWinProbability } from './deckAndEval.js';
 import { HOLDEM_BOTS, decideBotAction } from './botAi.js';
+import { gameSfx } from '../../../utils/gameSfx.js';
 
 const SB = 500;
 const BB = 1000;
@@ -341,10 +342,12 @@ export function useHoldemEngine(getChipBalance, emit) {
       s.folded = true;
       s.acted = true;
       s.lastAction = '폴드';
+      gameSfx.action('FOLD');
       pushLog(`${s.name} 폴드`);
     } else if (type === 'CHECK') {
       s.acted = true;
       s.lastAction = '체크';
+      gameSfx.action('CHECK');
       pushLog(`${s.name} 체크`);
     } else if (type === 'CALL') {
       const need = Math.max(0, currentBet.value - (s.roundBet || 0));
@@ -354,6 +357,7 @@ export function useHoldemEngine(getChipBalance, emit) {
       s.potContribution = (s.potContribution || 0) + pay;
       s.acted = true;
       s.lastAction = s.stack === 0 ? `ALL-IN ${pay.toLocaleString()}` : `콜 ${pay.toLocaleString()}`;
+      gameSfx.action(s.stack === 0 ? 'ALL_IN' : 'CALL');
       if (s.isHuman && pay > 0) syncHumanBalance();
       if (pay > 0) spawnThrownChips(s.id, pay, 'CALL');
       pushLog(`${s.name} ${s.lastAction}`);
@@ -375,6 +379,7 @@ export function useHoldemEngine(getChipBalance, emit) {
       s.lastAction = s.stack === 0 ? `ALL-IN ${target.toLocaleString()}` : `레이즈 ${target.toLocaleString()}`;
       if (s.isHuman && diff > 0) syncHumanBalance();
       if (diff > 0) spawnThrownChips(s.id, diff, 'RAISE');
+      gameSfx.action(s.stack === 0 ? 'ALL_IN' : 'RAISE');
       pushLog(`${s.name} ${s.lastAction}`);
     }
 
@@ -387,6 +392,7 @@ export function useHoldemEngine(getChipBalance, emit) {
       activeTurnIdx.value = -1;
       pushLog(`${win.name} 폴드 승리로 ${pot.toLocaleString()} 칩 획득`);
       finishWithWinner([win], pot, `${win.name} 승리`, false);
+      gameSfx.potCollect();
       return;
     }
 
@@ -400,6 +406,7 @@ export function useHoldemEngine(getChipBalance, emit) {
   }
 
   function startHand(botCount) {
+    gameSfx.deal(2);
     clearTimers();
     thrownChips.value = [];
     potChipStacks.value = [];

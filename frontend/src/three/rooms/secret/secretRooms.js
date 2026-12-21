@@ -19,6 +19,7 @@ function makeRoom(spec){
     lights:[
       {type:'point',color:0xe0bc8d,intensity:17,distance:9,pos:[0,3.8,3]},
       {type:'point',color:spec.color,intensity:42,distance:8,pos:[0,3.2,-2.5]},
+      ...(spec.skin === 'HULK' ? [{type:'point',color:0xe8f4d8,intensity:44,distance:8,pos:[0,3.8,1.0]}] : []),
     ],
     buildInterior(group){
       const stone=new THREE.MeshStandardMaterial({color:0x22272d,roughness:.82});
@@ -56,7 +57,7 @@ function makeRoom(spec){
       if(spec.model)new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/models/skins/'+spec.model).then(gltf=>{
         if(!alive){release(gltf.scene);return;}
         model=gltf.scene;let bounds=new THREE.Box3().setFromObject(model);
-        model.scale.multiplyScalar(1.9/Math.max(.01,bounds.max.y-bounds.min.y));
+        model.scale.multiplyScalar((spec.displayHeight ?? 1.9)/Math.max(.01,bounds.max.y-bounds.min.y));
         model.updateMatrixWorld(true);bounds.setFromObject(model);const c=bounds.getCenter(new THREE.Vector3());
         model.position.set(-c.x,-bounds.min.y,-c.z);pivot.add(model);
         const clip=gltf.animations.find(c=>c.name==='idle');if(clip){mixer=new THREE.AnimationMixer(model);mixer.clipAction(clip).play();}

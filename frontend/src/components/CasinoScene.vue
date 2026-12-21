@@ -96,6 +96,7 @@ import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
 import { HeadLook } from '../three/common/tracking/headLook.js';
 import { SkinAvatarController } from '../three/skins/SkinAvatarController.js';
+import { receiveHulkScream, constrainHulkBody } from '../three/skins/hulk/hulkMovement.js';
 import { addSkinWardrobe, wardrobeZone } from '../three/skins/wardrobeDisplay.js';
 import { useSkinShop } from '../composables/skins/useSkinShop.js';
 import SkinWardrobe from './skins/SkinWardrobe.vue';
@@ -293,6 +294,7 @@ const currentRoomId = ref(DEFAULT_ROOM_ID);
 const currentNickname = computed(() => hudProfile.value?.nickname || 'Guest');
 
 let remotePlayers = null;
+const hulkKnockback = new THREE.Vector3();
 let lastSocketSyncTime = 0;
 const lastSentSocketState = { roomId: '', nickname: '', x: NaN, y: NaN, z: NaN, rotY: NaN };
 let isThirdPerson = false;
@@ -407,6 +409,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
   playerAvatar?.stopFlight();
   isFreeLookActive.value = false;
   const mySeq = ++roomLoadSeq;
+  hulkKnockback.set(0,0,0);
   const keepThirdPerson = isThirdPerson;
   resetMoveState();
   nearbyZone.value = null;
@@ -870,6 +873,11 @@ const onKeyDown = (e) => {
     }
     return;
   }
+  if (e.code === 'KeyT' && !e.repeat && controls?.isLocked && playerAvatar?.toggleHulk(() => lobbySocket?.emit('lobby:action', {roomId: currentRoom?.id, action:'hulk-scream', timeScale:1}))) {
+    enterThirdPerson();
+    e.preventDefault();
+    return;
+  }
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') moveState.sprint = true;
   if (e.code === 'KeyW') moveState.forward = true;
   if (e.code === 'KeyS') moveState.backward = true;
@@ -1018,7 +1026,14 @@ onMounted(() => {
   lobbySocket.on('lobby:playerMoved', (p) => {
     if (p?.socketId && p.socketId !== lobbySocket?.id) remotePlayers?.upsertPlayer(p);
   });
-  lobbySocket.on('lobby:playerAction', ({ socketId, action, timeScale }) => {
+  lobbySocket.on('lobby:playerAction', ({ socketId, action, timeScale, roomId }) => {
+    if (action === 'hulk-scream') {
+      if (socketId === lobbySocket?.id || roomId !== currentRoom?.id || seatedZone.value) return;
+      const source = remotePlayers?.players.get(socketId);
+      if (!source) return;
+      if (source.roomId === currentRoom?.id) receiveHulkScream(hulkKnockback, playerEyePos, source);
+      return;
+    }
     if (socketId && socketId !== lobbySocket?.id) {
       remotePlayers?.triggerPlayerAction(socketId, action, timeScale);
     }
@@ -1133,9 +1148,11 @@ onMounted(() => {
       }
     }
 
+      if (hulkKnockback.lengthSq()>.01) { playerEyePos.addScaledVector(hulkKnockback,delta); hulkKnockback.multiplyScalar(Math.exp(-5*delta)); }
       resolvePlayerCollision(playerEyePos, roomColliders);
+      constrainHulkBody(playerEyePos, roomColliders, playerAvatar?.hulkGrowth ?? 0);
 
-      const wallMargin = 0.6;
+      const wallMargin = 0.6 + (playerAvatar?.hulkGrowth ?? 0)*0.2;
       const halfW = currentRoom.size.width / 2 - wallMargin;
       const halfD = currentRoom.size.depth / 2 - wallMargin;
       playerEyePos.x = THREE.MathUtils.clamp(playerEyePos.x, -halfW, halfW);
@@ -1244,10 +1261,11 @@ onMounted(() => {
       camera.lookAt(freeLookTarget);
     } else if (isThirdPerson && currentRoom) {
       camera.getWorldDirection(camDir);
-      const dist = isSeatedNow ? SEAT_THIRD_PERSON_DIST : THIRD_PERSON_DIST;
+      const hulkGrowth=playerAvatar?.hulkGrowth ?? 0;
+      const dist = isSeatedNow ? SEAT_THIRD_PERSON_DIST : THIRD_PERSON_DIST*(1+hulkGrowth*.55);
       const heightOff = isSeatedNow
         ? THIRD_PERSON_HEIGHT_OFFSET + 0.35
-        : THIRD_PERSON_HEIGHT_OFFSET;
+        : THIRD_PERSON_HEIGHT_OFFSET+hulkGrowth*.75;
       const clampHalfW = currentRoom.size.width / 2 - 0.5;
       const clampHalfD = currentRoom.size.depth / 2 - 0.5;
 

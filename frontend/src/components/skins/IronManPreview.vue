@@ -5,9 +5,9 @@
     <p v-else-if="!ready" class="status">3D 스킨 준비 중…</p>
     <div v-if="ready" class="preview-actions">
       <button @click="play('idle')">기본 자세</button>
-      <button v-if="skinCode==='SASUKE'" @click="play('run')">달리기</button>
+      <button v-if="['SASUKE','HULK'].includes(skinCode)" @click="play('run')">달리기</button>
       <button v-else @click="play('fly')">비행</button>
-      <button @click="play('beam')">{{ skinCode==='SASUKE' ? '치도리' : '빔' }}</button>
+      <button @click="play('beam')">{{ skinCode==='HULK' ? '펀치' : skinCode==='SASUKE' ? '치도리' : '빔' }}</button>
     </div>
   </div>
 </template>
@@ -19,6 +19,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { IronManSkin } from '../../three/skins/ironman/IronManSkin.js';
 
 import { SasukeSkin } from '../../three/skins/sasuke/SasukeSkin.js';
+import { HulkSkin } from '../../three/skins/hulk/HulkSkin.js';
 const props=defineProps({skinCode:{type:String,default:'IRONMAN'}});
 const host = ref(null), ready = ref(false), error = ref('');
 let renderer, scene, camera, model, environment, pmrem, observer, frame, disposed = false;
@@ -67,9 +68,10 @@ onMounted(async () => {
     observer = new ResizeObserver(resize);
     observer.observe(host.value);
     resize();
-    model = props.skinCode==='SASUKE' ? new SasukeSkin(scene) : new IronManSkin(scene);
+    model = props.skinCode==='HULK' ? new HulkSkin(scene,{sound:false}) : props.skinCode==='SASUKE' ? new SasukeSkin(scene) : new IronManSkin(scene);
     await model.load();
     if (disposed) return;
+    if(props.skinCode==='HULK'){model.transformed=true;model.growth=1;camera.position.set(2.2,2.1,6.0);camera.lookAt(0,1.55,0);}
     model.setMode('third');
     ready.value = true;
     let previousTime = performance.now();

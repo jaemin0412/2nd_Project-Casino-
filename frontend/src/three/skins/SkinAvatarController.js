@@ -4,7 +4,8 @@ import { IronManSkin } from './ironman/IronManSkin.js';
 
 import { SasukeSkin } from './sasuke/SasukeSkin.js';
 
-const SKINS = { IRONMAN: IronManSkin, SASUKE: SasukeSkin };
+import { HulkSkin } from './hulk/HulkSkin.js';
+const SKINS = { IRONMAN: IronManSkin, SASUKE: SasukeSkin, HULK: HulkSkin };
 
 export class SkinAvatarController {
   constructor({ scene }) {
@@ -21,13 +22,14 @@ export class SkinAvatarController {
     this.lastSpace = -Infinity;
   }
 
-  get playerRoot() { return this.skin?.group || this.defaultAvatar.playerRoot; }
+  get visibleSkin() { return this.code === 'HULK' && !this.skin?.activeForm ? null : this.skin; }
+  get playerRoot() { return this.visibleSkin?.group || this.defaultAvatar.playerRoot; }
   isSkinActive() { return Boolean(this.skin); }
   getMode() { return this.mode; }
 
   setMode(mode) {
     this.mode = mode;
-    this.defaultAvatar.setMode(this.skin ? 'first' : mode);
+    this.defaultAvatar.setMode(this.visibleSkin ? 'first' : mode);
     this.skin?.setMode(mode);
     return mode;
   }
@@ -72,6 +74,7 @@ export class SkinAvatarController {
     if (this.skin) {
       this.skin.flying = this.flight;
       this.skin.update(delta, state);
+      if (this.code === 'HULK') { this.defaultAvatar.setMode(this.visibleSkin ? 'first' : this.mode); if (!this.visibleSkin) this.defaultAvatar.update(delta, state); }
     } else this.defaultAvatar.update(delta, state);
   }
 
@@ -80,7 +83,7 @@ export class SkinAvatarController {
   }
 
   triggerAction(action, speed) {
-    return this.skin ? this.skin.triggerAction(action, speed) : this.defaultAvatar.triggerAction(action, speed);
+    return this.visibleSkin ? this.visibleSkin.triggerAction(action, speed) : this.defaultAvatar.triggerAction(action, speed);
   }
 
   handleSpace(now) {
@@ -97,7 +100,13 @@ export class SkinAvatarController {
 
   isFlying() { return this.flight; }
   get speed() { return this.flight ? 6.2 : null; }
-  get jumpMultiplier() { return this.code === 'SASUKE' ? 1.18 : 1; }
+  get hulkGrowth() { return this.code === 'HULK' ? this.skin?.growth ?? 0 : 0; }
+  get jumpMultiplier() { return this.code === 'HULK' && this.skin?.transformed ? Math.sqrt(1.6) : this.code === 'SASUKE' ? 1.18 : 1; }
+  toggleHulk(onScream) {
+    if (this.code !== 'HULK' || !this.skin) return false;
+    this.skin.onScream = onScream;
+    return this.skin.toggleTransform();
+  }
 
   handleKeyUp(code) {
     if (code === 'Space') this.up = false;

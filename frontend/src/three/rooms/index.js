@@ -9,6 +9,8 @@ import { slotRoom } from './slotRoom';
 import { vipPoolRoom } from './vipPool/room.js';
 import { holdemRoom } from './holdem/room.js';
 
+import { secretRooms } from './secret/secretRooms.js';
+
 export const DEFAULT_ROOM_ID = 'entrance-room';
 
 export const ROOMS = {
@@ -22,4 +24,5 @@ export const ROOMS = {
   [slotRoom.id]: slotRoom,
   [vipPoolRoom.id]: vipPoolRoom,
   [holdemRoom.id]: holdemRoom,
+  ...Object.fromEntries(secretRooms.map(room => [room.id, room])),
 };

@@ -4,6 +4,8 @@ import { lobbySeats } from './seats.js';
 import { lobbyInteractables } from './interactions.js';
 import { buildLobbyInterior } from './interior.js';
 import { createLobbyFountainRuntime } from './fountainEffects.js';
+import { createLobbySecrets } from '../secret/lobbySecrets.js';
+import { secretReturnSpawns } from '../secret/secretDefinitions.js';
 
 export const lobbyRoom = {
   id: 'lobby-room',
@@ -16,6 +18,7 @@ export const lobbyRoom = {
     accentColor: 0xd4af37,
   },
   ...lobbyMovement,
+  returnSpawns: { ...lobbyMovement.returnSpawns, ...secretReturnSpawns },
   models: lobbyModels,
   interactables: lobbyInteractables,
   seats: lobbySeats,
@@ -28,5 +31,16 @@ export const lobbyRoom = {
     { type: 'point', color: 0xfde047, intensity: 55, distance: 16, pos: [11.5, 4.6, 8.8] },
   ],
   buildInterior: buildLobbyInterior,
-  createRuntime: createLobbyFountainRuntime,
+  createRuntime(options) {
+    const fountain = createLobbyFountainRuntime(options);
+    const secrets = createLobbySecrets(options);
+    return {
+      ...fountain,
+      update(dt, context) { fountain.update(dt, context); secrets.update(dt, context); },
+      constrainWalk: secrets.constrainWalk,
+      interact: secrets.interact,
+      resolveSecretInteraction: secrets.resolveInteraction,
+      dispose() { secrets.dispose(); fountain.dispose(); },
+    };
+  },
 };

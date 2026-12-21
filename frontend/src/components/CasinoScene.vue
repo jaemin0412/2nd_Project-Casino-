@@ -11,6 +11,7 @@
       {{ currentZoneBanner }}
     </div>
     <div v-if="!isThirdPersonView" class="crosshair"></div>
+    <button v-if="isLoggedIn && !hidePlayerHud && !isOverlayOpen" class="inventory-shortcut" @click.stop="openSecretInventory"><kbd>I</kbd> 인벤토리</button>
   </div>
 
   <RoomLoadingView
@@ -53,6 +54,9 @@
   <SkinWardrobe v-if="showSkinWardrobe" :items="skinShop.items.value" :balance="skinShop.balance.value"
     :busy="skinShop.busy.value" :error="skinShop.error.value" :equipped-code="skinShop.equippedCode.value"
     @purchase="skinShop.purchase" @equip="skinShop.equip" @unequip="skinShop.unequip" @close="closeSkinWardrobe"/>
+  <SecretInventory v-if="showSecretInventory" :state="secretInventory.state.value" :busy="secretInventory.busy.value"
+    :error="secretInventory.error.value" :skins="skinShop.items.value.filter(item => item.inventoryId)"
+    @close="closeSecretInventory" @refresh="secretInventory.refresh" @craft="secretInventory.craft" />
   <GClassTestDrive v-if="showTestDrive" @close="closeTestDrive" />
   <Teleport to="body">
     <dialog ref="elevatorConfirm" class="elevator-confirm" @cancel.prevent="cancelElevatorExit" @keydown.stop>
@@ -95,6 +99,8 @@ import { SkinAvatarController } from '../three/skins/SkinAvatarController.js';
 import { addSkinWardrobe, wardrobeZone } from '../three/skins/wardrobeDisplay.js';
 import { useSkinShop } from '../composables/skins/useSkinShop.js';
 import SkinWardrobe from './skins/SkinWardrobe.vue';
+import SecretInventory from './secret/SecretInventory.vue';
+import { useSecretInventory } from '../composables/secret/useSecretInventory.js';
 import { useRoomMusic } from '../composables/useRoomMusic.js';
 import { playNpcVoice, stopNpcVoice } from '../utils/npcVoice.js';
 import { io } from 'socket.io-client';
@@ -152,6 +158,21 @@ const isGameModalOpen = ref(false);
 const currentZoneBanner = ref('MAIN LOBBY');
 const isThirdPersonView = ref(false);
 const showPokerGuide = ref(false);
+const showSecretInventory = ref(false);
+const secretInventory = useSecretInventory();
+function closeSecretInventory() {
+  showSecretInventory.value = false;
+  resetMoveState();
+}
+function openSecretInventory() {
+  if (!isLoggedIn.value) { openLoginModal(); return; }
+  resetMoveState();
+  playerAvatar?.stopFlight();
+  controls?.unlock();
+  showSecretInventory.value = true;
+  void secretInventory.refresh();
+  void skinShop.refresh();
+}
 const showSkinWardrobe = ref(false);
 const skinShop = useSkinShop(balance => onExternalHudSync({ detail: { chipBalance: balance } }));
 function openSkinWardrobe() {
@@ -210,7 +231,7 @@ function closePokerGuide() {
 
 const isOverlayOpen = computed(
   () =>
-    showPokerGuide.value || showSkinWardrobe.value ||
+    showPokerGuide.value || showSkinWardrobe.value || showSecretInventory.value ||
     elevatorPromptOpen.value || elevatorDeparting.value ||
     isGameModalOpen.value ||
     isLoginModalOpen.value ||
@@ -372,6 +393,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArrival = false } = {}) => {
   const nextRoom = ROOMS[roomId] || ROOMS[DEFAULT_ROOM_ID];
   if (!nextRoom || !scene || !camera) return;
+  if (nextRoom.secretKey) {
+    const beforeAccess = roomLoadSeq;
+    const allowed = await secretInventory.authorize(nextRoom.secretKey);
+    if (beforeAccess !== roomLoadSeq) return;
+    if (!allowed) {
+      showHudNotice('비밀방 열쇠가 필요합니다. I 키로 인벤토리를 확인하세요.');
+      if (!currentRoom) return loadRoom(DEFAULT_ROOM_ID, { useFade: false, introArrival: true });
+      return;
+    }
+  }
   stopNpcVoice();
   playerAvatar?.stopFlight();
   isFreeLookActive.value = false;
@@ -387,7 +418,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
   const showRoomAds = import.meta.env.VITE_ROOM_TRANSITION_ADS !== 'false';
 
   const enteringMainLobby = fromRoomId === 'entrance-room' && nextRoom.id === 'lobby-room';
-  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id && !enteringMainLobby
+  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id && !enteringMainLobby && !nextRoom.secretKey && !ROOMS[fromRoomId]?.secretKey
     ? { id: mySeq, roomId: nextRoom.id, ready: false }
     : null;
 
@@ -409,7 +440,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
       return;
     }
     if (nextRoom.id === 'lobby-room') addSkinWardrobe(prepared.group, prepared.colliders);
-    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival }) || null;
+    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival, secretInventory, showNotice: showHudNotice }) || null;
   } catch (error) {
     if (prepared) disposeRoomGroup(prepared.group);
     if (mySeq === roomLoadSeq) {
@@ -794,7 +825,18 @@ const onFreeLookMouseMove = (e) => {
 
 const onKeyDown = (e) => {
   if (isTypingInInput()) return;
-  if (isOverlayOpen.value || currentRoomRuntime?.inputBlocked) return;
+  if (showSecretInventory.value && (e.code === 'Escape' || e.code === 'KeyI')) {
+    e.preventDefault();
+    if (!e.repeat) closeSecretInventory();
+    return;
+  }
+  if (isOverlayOpen.value) return;
+  if ((e.code === 'KeyI' || e.key?.toLowerCase() === 'i') && !e.repeat) {
+    e.preventDefault();
+    openSecretInventory();
+    return;
+  }
+  if (currentRoomRuntime?.inputBlocked) return;
 
   if ((e.code === 'AltLeft' || e.code === 'AltRight') && !e.repeat) {
     e.preventDefault();
@@ -943,7 +985,13 @@ onMounted(() => {
   watch(() => isLoggedIn.value ? hudProfile.value?.userId : null, userId => {
     skinShop.reset();
     void playerAvatar?.setSkin(null);
-    if (userId) void skinShop.refresh();
+    if (userId) {
+      void skinShop.refresh();
+      secretInventory.start();
+    } else {
+      secretInventory.reset();
+      showSecretInventory.value = false;
+    }
   }, { immediate: true });
 
 
@@ -1303,6 +1351,10 @@ onMounted(() => {
       const productZone = currentRoom.resolveProductInteraction?.(camera, playerEyePos);
       if (productZone && (!closest || closest.type === 'product-sale')) closest = productZone;
     }
+    if (!seatedZone.value && !isTransitioning.value && !isOverlayOpen.value) {
+      const secretZone = currentRoomRuntime?.resolveSecretInteraction?.();
+      if (secretZone) closest = secretZone;
+    }
     nearbyZone.value = closest;
 
     if (currentRoom?.stairPortals?.length && !isTransitioning.value && !seatedZone.value) {
@@ -1381,6 +1433,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.inventory-shortcut { position: fixed; top: 78px; left: 18px; z-index: 15; border: 1px solid #9b814b; border-radius: 8px; background: #12191ee8; color: #eed49b; padding: 8px 12px; cursor: pointer; font-weight: 700; }
+.inventory-shortcut kbd { background: #d8b65f; color: #22190c; border-radius: 4px; padding: 2px 6px; margin-right: 6px; }
 .stair-fade-overlay {
   position: fixed;
   inset: 0;

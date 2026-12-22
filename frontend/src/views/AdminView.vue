@@ -349,7 +349,7 @@ function notify(msg, isError = false) {
 }
 
 function initCctvSocket() {
-  const realtimeUrl = `http://${window.location.hostname}:8081`;
+  const realtimeUrl = `http://${window.location.hostname}:3001`;
   cctvSocket = io(realtimeUrl, { transports: ['websocket', 'polling'] });
 
   const upsertLivePlayer = (p) => {

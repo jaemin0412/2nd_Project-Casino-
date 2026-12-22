@@ -1058,7 +1058,7 @@ onMounted(() => {
 
   remotePlayers = createRemotePlayersManager(scene);
   remoteSkillEffects=new RemoteSkillEffects(scene,id=>remotePlayers?.players.get(id),combatContext);
-  const realtimeUrl = `http://${window.location.hostname}:8081`;
+  const realtimeUrl = `http://${window.location.hostname}:3001`;
   lobbySocket = io(realtimeUrl, { transports: ['websocket', 'polling'] });
   chatSocket.value = lobbySocket;
 

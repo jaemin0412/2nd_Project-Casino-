@@ -2,7 +2,8 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 export default defineConfig(() => {
-  const target = 'http://127.0.0.1:8081'
+  const apiTarget = 'http://127.0.0.1:8081'
+  const socketTarget = 'http://127.0.0.1:3001'
 
   return {
     plugins: [vue()],
@@ -10,7 +11,7 @@ export default defineConfig(() => {
       port: 5173,
       proxy: {
         '/casino/api': {
-          target,
+          target: apiTarget,
           changeOrigin: true,
           configure: (proxy) => {
             proxy.on('proxyReq', (proxyReq) => {
@@ -19,13 +20,18 @@ export default defineConfig(() => {
           },
         },
         '/api': {
-          target,
+          target: apiTarget,
           changeOrigin: true,
           configure: (proxy) => {
             proxy.on('proxyReq', (proxyReq) => {
               proxyReq.removeHeader('origin')
             })
           },
+        },
+        '/socket.io': {
+          target: socketTarget,
+          ws: true,
+          changeOrigin: true,
         },
       },
     },

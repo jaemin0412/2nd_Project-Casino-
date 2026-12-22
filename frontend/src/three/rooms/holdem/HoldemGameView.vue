@@ -12,7 +12,11 @@ import SeotdaGameView from './SeotdaGameView.vue';
 const props = defineProps({
   chipBalance: { type: Number, default: 0 },
   initialVariant: { type: String, default: 'HOLDEM' }, // 'HOLDEM' | 'SEVEN_CARD' | 'SEOTDA'
+  roomId: { type: String, default: 'holdem-room-1' },
+  socket: { type: Object, default: null },
+  user: { type: Object, default: null },
 });
+
 const emit = defineEmits(['settle', 'sync-balance', 'exit', 'change-mode']);
 
 const pokerVariant = ref(props.initialVariant);
@@ -107,7 +111,44 @@ watch(
   },
 );
 
+function onSitSeat(seat) {
+  if (!props.socket?.connected) {
+    console.warn('[HOLDEM] 소켓이 연결되어 있지 않습니다.');
+    return;
+  }
+  const seatIndex = seats.value.findIndex((s) => s.id === seat.id);
+  if (seatIndex < 0) return;
+
+  props.socket.emit(
+    'table:sit',
+    {
+      roomId: props.roomId,
+      seatIndex,
+      userId: props.user?.userId ?? props.user?.id ?? props.socket.id,
+      nickname: props.user?.nickname || 'PLAYER',
+      avatar: '★',
+      stack: Number(displayBalance.value || 0),
+      gameType: 'HOLDEM',
+      replaceBot: true,
+    },
+    (res) => {
+      if (!res?.ok) {
+        console.warn('[HOLDEM] 착석 실패:', res?.reason);
+        return;
+      }
+      console.log('[HOLDEM] 착석 성공:', res.seatIndex);
+    },
+  );
+}
+
 function onChangeBotCount() {
+  if (props.socket?.connected) {
+    props.socket.emit('table:setAiCount', {
+      roomId: props.roomId,
+      aiCount: Number(selectedBotCount.value),
+    });
+    return;
+  }
   startHand(Number(selectedBotCount.value));
 }
 
@@ -155,14 +196,58 @@ function handleKeydown(e) {
   }
 }
 
+function handleTableState(state) {
+  if (!state || state.roomId !== props.roomId || !Array.isArray(state.seats)) return;
+
+  const myUserId = String(props.user?.userId ?? props.user?.id ?? props.socket?.id ?? '');
+  seats.value = state.seats.map((s) => ({
+    id: s.type === 'human' && s.userId === myUserId ? 'human' : (s.userId || `empty-${s.seatIndex}`),
+    seatIndex: s.seatIndex,
+    name: s.nickname || (s.isEmpty ? '빈 좌석' : 'PLAYER'),
+    isHuman: s.type === 'human' && s.userId === myUserId,
+    isBot: s.type === 'bot',
+    isEmpty: s.type === 'empty',
+    avatar: s.avatar || (s.isEmpty ? '+' : '★'),
+    stack: Number(s.stack || 0),
+    cards: [],
+    folded: Boolean(s.folded),
+    acted: false,
+    roundBet: 0,
+    potContribution: 0,
+    lastAction: s.lastAction || (s.isEmpty ? '빈 좌석' : '대기 중'),
+    handLabel: '',
+    deltaText: '',
+  }));
+}
+
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown);
-  startHand(Number(selectedBotCount.value));
+  if (props.socket?.connected) {
+    props.socket.on('table:state', handleTableState);
+    props.socket.emit('room:join', {
+      roomId: props.roomId,
+      gameType: 'HOLDEM',
+      aiCount: Number(selectedBotCount.value),
+      user: {
+        userId: props.user?.userId ?? props.user?.id ?? props.socket.id,
+        nickname: props.user?.nickname || 'PLAYER',
+      },
+    });
+  } else {
+    startHand(Number(selectedBotCount.value));
+  }
 });
 
 onBeforeUnmount(() => {
   clearTimeout(autoNextTimer);
   window.removeEventListener('keydown', handleKeydown);
+  if (props.socket) {
+    props.socket.off('table:state', handleTableState);
+    props.socket.emit('room:leave', {
+      roomId: props.roomId,
+      userId: props.user?.userId ?? props.user?.id ?? props.socket.id,
+    });
+  }
   cleanup();
 });
 </script>
@@ -235,6 +320,7 @@ onBeforeUnmount(() => {
           :is-turn="seats[activeTurnIdx]?.id === s.id"
           :is-first="seats[firstActorIdx]?.id === s.id"
           :reveal-cards="street === 'SHOWDOWN'"
+          @sit="onSitSeat"
         />
       </div>
 
@@ -358,12 +444,13 @@ onBeforeUnmount(() => {
 
       <div class="col">
         <HoldemSeatCard
-          v-for="s in rightBots"
+          v-for="s in leftBots"
           :key="s.id"
           :seat="s"
           :is-turn="seats[activeTurnIdx]?.id === s.id"
           :is-first="seats[firstActorIdx]?.id === s.id"
           :reveal-cards="street === 'SHOWDOWN'"
+          @sit="onSitSeat"
         />
       </div>
     </main>

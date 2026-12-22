@@ -463,7 +463,7 @@ export function useSevenCardEngine(getChipBalance, emit) {
 
     handNumber.value += 1;
     roundNumber.value = 1;
-    raiseCount += 1;
+    raiseCount = 0;
     handStartBalance.value = humanSeat.value?.stack ?? 0;
     resultBanner.value = null;
     deck.value = createShuffledDeck();

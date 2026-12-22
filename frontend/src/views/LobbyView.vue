@@ -15,6 +15,7 @@ import CardTableOverlay from '../components/CardTableOverlay.vue';
 import CasinoTablet from '../components/CasinoTablet.vue';
 import RankingModal from '../components/RankingModal.vue';
 import { useRouter } from 'vue-router';
+import { io } from 'socket.io-client';
 
 const router = useRouter();
 async function exitByElevator() {
@@ -115,16 +116,33 @@ const HoldemGameView = defineAsyncComponent(() =>
   import('../three/rooms/holdem/HoldemGameView.vue')
 );
 const activeHoldem = ref(false);
+const holdemSocket = shallowRef(null);
+
+function ensureHoldemSocket() {
+  if (holdemSocket.value) return holdemSocket.value;
+  const realtimeUrl = `http://${window.location.hostname}:3001`;
+  holdemSocket.value = io(realtimeUrl, { transports: ['websocket', 'polling'] });
+  return holdemSocket.value;
+}
+
+function disconnectHoldemSocket() {
+  holdemSocket.value?.disconnect();
+  holdemSocket.value = null;
+}
+
 function openHoldem() {
   if (activeHoldem.value || activeDice.value || activeBlackjack.value || activeGame.value) return;
   roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
   sceneRef.value?.prepareForGameExit();
+  ensureHoldemSocket();
   activeHoldem.value = true;
 }
 function closeHoldem() {
   activeHoldem.value = false;
+  disconnectHoldemSocket();
   sceneRef.value?.resumeWalk?.();
 }
+
 const BaccaratSpectator = defineAsyncComponent(() => import('../components/games/baccarat/BaccaratSpectator.vue'));
 const watchingBaccarat = ref(false);
 const BlackjackSpectator = defineAsyncComponent(() => import('../components/games/blackjack/BlackjackSpectator.vue'));
@@ -256,6 +274,7 @@ onBeforeUnmount(() => { clearTimeout(bootTimer);baccarat.leave();window.removeEv
 onBeforeUnmount(() => {
   dailyViewDisposed = true;
   clearTimeout(dailyResetTimer);
+  disconnectHoldemSocket();
 });
 
 function notify(msg) {
@@ -561,6 +580,9 @@ if (zoneId === 'blackjack-spectate') {
     <HoldemGameView
       v-if="activeHoldem"
       :chip-balance="auth.user?.chipBalance ?? 0"
+      :room-id="'holdem-room-1'"
+      :socket="holdemSocket"
+      :user="auth.user"
       @sync-balance="onHoldemSyncBalance"
       @settle="handleCardSettle"
       @exit="closeHoldem"

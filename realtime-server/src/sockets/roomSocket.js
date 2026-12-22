@@ -90,7 +90,14 @@ function serializeTableState(room) {
 function withRoomLock(roomId, fn) {
   const key = String(roomId);
   const prev = roomLocks.get(key) || Promise.resolve();
-  const next = prev.then(fn, fn);
+  const run = async () => {
+    try {
+      return await fn();
+    } finally {
+      // 예외가 발생해도 다음 대기 요청이 이어지도록 유지
+    }
+  };
+  const next = prev.then(run, run);
   roomLocks.set(
     key,
     next.catch(() => {})

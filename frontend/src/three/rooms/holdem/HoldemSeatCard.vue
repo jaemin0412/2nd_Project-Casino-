@@ -7,6 +7,7 @@ const props = defineProps({
   isFirst: { type: Boolean, default: false },
   revealCards: { type: Boolean, default: false },
   sevenCardMode: { type: Boolean, default: false },
+  const emit = defineEmits(['sit']);
 });
 
 function isCardFaceUp(idx) {
@@ -20,11 +21,18 @@ function isCardFaceUp(idx) {
 </script>
 
 <template>
-  <div v-if="seat.isEmpty" class="seat-slot empty-slot">
+  <div
+    v-if="seat.isEmpty"
+    class="seat-slot empty-slot clickable"
+    role="button"
+    tabindex="0"
+    @click="emit('sit', seat)"
+    @keydown.enter="emit('sit', seat)"
+  >
     <div class="empty-inner">
       <span class="empty-plus">+</span>
-      <div class="empty-title">빈 좌석</div>
-      <div class="empty-sub">멀티플레이 유저 또는 AI 대기</div>
+      <div class="empty-title">빈 좌석 (착석하기)</div>
+      <div class="empty-sub">클릭하면 이 자리에 앉습니다</div>
     </div>
   </div>
 
@@ -261,6 +269,14 @@ function isCardFaceUp(idx) {
   border-color: rgba(148, 163, 184, 0.25);
   background: rgba(15, 23, 42, 0.45);
   box-shadow: none;
+}
+.seat-slot.empty-slot.clickable {
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+.seat-slot.empty-slot.clickable:hover {
+  border-color: #fde047;
+  background: rgba(251, 191, 36, 0.12);
 }
 .empty-inner {
   display: flex;

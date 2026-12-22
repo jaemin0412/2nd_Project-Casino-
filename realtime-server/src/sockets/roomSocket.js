@@ -1,5 +1,14 @@
 // C:\Users\keduit\Desktop\2nd_Project(Casino)\2nd_Project(Casino)\realtime-server\src\sockets\roomSocket.js
 const MAX_SEATS = 6;
+const SB = 500;
+const BB = 1000;
+const ANTE = 500;
+const PING_AMOUNT = 1000;
+const MAX_RAISES_PER_STREET = 3;
+const DISCONNECT_GRACE_MS = 12000;
+
+const SUITS = ['♠', '♥', '♦', '♣'];
+const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
 const BOT_PROFILES = [
   { id: 'bot-1', name: '김충만', avatar: '♠', stack: 5000000 },
@@ -9,17 +18,213 @@ const BOT_PROFILES = [
   { id: 'bot-5', name: '박정훈', avatar: '★', stack: 5000000 },
 ];
 
-// roomId -> { roomId, gameType, aiCount, handNo, seats: [...], updatedAt }
 const rooms = new Map();
-// socketId -> Set(roomId)
 const socketRooms = new Map();
-// roomId -> Promise lock (동시 착석 경쟁 방지)
 const roomLocks = new Map();
+const botTimers = new Map();
+const disconnectTimers = new Map();
+
+function normalizeGameType(gameType) {
+  const upper = String(gameType || 'HOLDEM').toUpperCase();
+  if (upper === 'SEOTDA' || upper === '섯다') return 'SEOTDA';
+  if (upper === 'SEVEN_CARD' || upper === 'SEVENCARD' || upper === '세븐포커') return 'SEVEN_CARD';
+  return 'HOLDEM';
+}
+
+function rankLabel(rank) {
+  if (rank === 14) return 'A';
+  if (rank === 13) return 'K';
+  if (rank === 12) return 'Q';
+  if (rank === 11) return 'J';
+  return String(rank);
+}
+
+function createDeck() {
+  const deck = [];
+  for (const suit of SUITS) {
+    for (const rank of RANKS) {
+      deck.push({
+        id: `${rank}-${suit}`,
+        suit,
+        rank,
+        label: `${rankLabel(rank)}${suit}`,
+      });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+function createHwatuDeck() {
+  const kinds = ['kwang', 'tti', 'yul', 'pi'];
+  const deck = [];
+  for (let month = 1; month <= 10; month++) {
+    for (let i = 0; i < 2; i++) {
+      const kind = i === 0 && [1, 3, 8].includes(month) ? 'kwang' : kinds[(month + i) % kinds.length];
+      const id = `h-${month}-${i + 1}`;
+      deck.push({
+        id,
+        month,
+        rank: month,
+        kind,
+        label: `${month}월`,
+        short: `${month}월`,
+        image: `/images/hwatu/${month}-${kind}.jpg`,
+      });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+function evalFive(cards) {
+  const ranks = cards.map((c) => c.rank).sort((a, b) => b - a);
+  const suits = cards.map((c) => c.suit);
+  const isFlush = suits.every((s) => s === suits[0]);
+
+  const counts = new Map();
+  for (const r of ranks) counts.set(r, (counts.get(r) || 0) + 1);
+  const groups = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+
+  let isStraight = false;
+  let straightHigh = 0;
+  const uniq = Array.from(new Set(ranks));
+  if (uniq.length === 5) {
+    if (uniq[0] - uniq[4] === 4) {
+      isStraight = true;
+      straightHigh = uniq[0];
+    } else if (uniq[0] === 14 && uniq[1] === 5 && uniq[4] === 2) {
+      isStraight = true;
+      straightHigh = 5;
+    }
+  }
+
+  let cat = 0;
+  let name = '하이카드';
+  let tie = ranks;
+
+  if (isStraight && isFlush) {
+    cat = 8;
+    name = straightHigh === 14 ? '로열 스트레이트 플러시' : '스트레이트 플러시';
+    tie = [straightHigh];
+  } else if (groups[0][1] === 4) {
+    cat = 7;
+    name = '포카드';
+    tie = [groups[0][0], groups[1][0]];
+  } else if (groups[0][1] === 3 && groups[1][1] === 2) {
+    cat = 6;
+    name = '풀하우스';
+    tie = [groups[0][0], groups[1][0]];
+  } else if (isFlush) {
+    cat = 5;
+    name = '플러시';
+    tie = ranks;
+  } else if (isStraight) {
+    cat = 4;
+    name = '스트레이트';
+    tie = [straightHigh];
+  } else if (groups[0][1] === 3) {
+    cat = 3;
+    name = '트리플';
+    tie = [groups[0][0], ...groups.slice(1).map((g) => g[0])];
+  } else if (groups[0][1] === 2 && groups[1][1] === 2) {
+    cat = 2;
+    name = '투페어';
+    tie = [groups[0][0], groups[1][0], groups[2][0]];
+  } else if (groups[0][1] === 2) {
+    cat = 1;
+    name = '원페어';
+    tie = [groups[0][0], ...groups.slice(1).map((g) => g[0])];
+  } else {
+    tie = ranks;
+  }
+
+  let score = cat * 1e10;
+  for (let i = 0; i < tie.length; i++) {
+    score += tie[i] * Math.pow(15, 4 - i);
+  }
+  return { cat, name, score };
+}
+
+function evaluateBestHand(holeCards = [], boardCards = []) {
+  const pool = [...(holeCards || []), ...(boardCards || [])];
+  if (pool.length < 5) return { cat: 0, name: '하이카드', score: 0 };
+  let best = null;
+  const n = pool.length;
+  for (let a = 0; a < n - 4; a++) {
+    for (let b = a + 1; b < n - 3; b++) {
+      for (let c = b + 1; c < n - 2; c++) {
+        for (let d = c + 1; d < n - 1; d++) {
+          for (let e = d + 1; e < n; e++) {
+            const ev = evalFive([pool[a], pool[b], pool[c], pool[d], pool[e]]);
+            if (!best || ev.score > best.score) best = ev;
+          }
+        }
+      }
+    }
+  }
+  return best || { cat: 0, name: '하이카드', score: 0 };
+}
+
+function evaluateSeotdaPair(cards = []) {
+  if (!Array.isArray(cards) || cards.length < 2) return { score: 0, name: '망통' };
+  const [a, b] = cards;
+  const m1 = Number(a.month || a.rank || 0);
+  const m2 = Number(b.month || b.rank || 0);
+  const isKwangPair = a.kind === 'kwang' && b.kind === 'kwang';
+
+  if (isKwangPair && ((m1 === 3 && m2 === 8) || (m1 === 8 && m2 === 3))) {
+    return { score: 10000, name: '38광땡' };
+  }
+  if (isKwangPair && ((m1 === 1 && m2 === 8) || (m1 === 8 && m2 === 1))) {
+    return { score: 9500, name: '18광땡' };
+  }
+  if (isKwangPair && ((m1 === 1 && m2 === 3) || (m1 === 3 && m2 === 1))) {
+    return { score: 9400, name: '13광땡' };
+  }
+  if (m1 === m2) {
+    return { score: 8000 + m1 * 100, name: `${m1}땡` };
+  }
+  const pairSet = new Set([m1, m2]);
+  if (pairSet.has(1) && pairSet.has(2)) return { score: 7500, name: '알리' };
+  if (pairSet.has(1) && pairSet.has(4)) return { score: 7400, name: '독사' };
+  if (pairSet.has(1) && pairSet.has(9)) return { score: 7300, name: '구삥' };
+  if (pairSet.has(1) && pairSet.has(10)) return { score: 7200, name: '장삥' };
+  if (pairSet.has(4) && pairSet.has(10)) return { score: 7100, name: '장사' };
+  if (pairSet.has(4) && pairSet.has(6)) return { score: 7000, name: '세륙' };
+
+  const kkeut = (m1 + m2) % 10;
+  return { score: 1000 + kkeut * 100, name: kkeut === 0 ? '망통' : `${kkeut}끗` };
+}
+
+function getBestSeotdaFromThree(cards = []) {
+  if (!Array.isArray(cards) || cards.length <= 2) {
+    const ev = evaluateSeotdaPair(cards);
+    return { ...ev, pair: cards || [], discardIdx: -1 };
+  }
+  const combos = [
+    { pair: [cards[0], cards[1]], discardIdx: 2 },
+    { pair: [cards[0], cards[2]], discardIdx: 1 },
+    { pair: [cards[1], cards[2]], discardIdx: 0 },
+  ];
+  let best = null;
+  for (const item of combos) {
+    const ev = evaluateSeotdaPair(item.pair);
+    if (!best || ev.score > best.ev.score) best = { ev, pair: item.pair, discardIdx: item.discardIdx };
+  }
+  return { ...best.ev, pair: best.pair, discardIdx: best.discardIdx };
+}
 
 function createEmptySeat(seatIndex) {
   return {
     seatIndex,
-    type: 'empty', // 'empty' | 'bot' | 'human'
+    type: 'empty',
     socketId: null,
     userId: null,
     nickname: '빈 좌석',
@@ -28,7 +233,16 @@ function createEmptySeat(seatIndex) {
     isBot: false,
     isHuman: false,
     isEmpty: true,
+    disconnected: false,
+    queuedForNextHand: false,
     folded: false,
+    acted: false,
+    roundBet: 0,
+    potContribution: 0,
+    handStartStack: 0,
+    cards: [],
+    discardedCard: null,
+    handLabel: '',
     lastAction: '빈 좌석',
   };
 }
@@ -46,8 +260,37 @@ function createBotSeat(seatIndex, botIdx = 0) {
     isBot: true,
     isHuman: false,
     isEmpty: false,
+    disconnected: false,
+    queuedForNextHand: false,
     folded: false,
+    acted: false,
+    roundBet: 0,
+    potContribution: 0,
+    handStartStack: profile.stack,
+    cards: [],
+    discardedCard: null,
+    handLabel: '',
     lastAction: '대기 중',
+  };
+}
+
+function createInitialGameState() {
+  return {
+    street: 'IDLE',
+    phase: 'IDLE',
+    roundNumber: 0,
+    currentBet: 0,
+    lastRaiseAmount: BB,
+    dealerIdx: 0,
+    firstActorIdx: -1,
+    activeTurnIdx: -1,
+    raiseCount: 0,
+    deck: [],
+    communityCards: [],
+    logs: [],
+    winnerShowcase: null,
+    resultBanner: null,
+    settlements: [],
   };
 }
 
@@ -55,53 +298,104 @@ function getOrCreateRoom(roomId, gameType = 'HOLDEM', defaultAiCount = 4) {
   const key = String(roomId || 'default-room');
   let room = rooms.get(key);
   if (room) {
-    if (gameType && !room.gameType) room.gameType = gameType;
+    if (!room.gameType) room.gameType = normalizeGameType(gameType);
+    if (!room.game) room.game = createInitialGameState();
     return room;
   }
 
   const aiCount = Math.max(0, Math.min(MAX_SEATS - 1, Number(defaultAiCount ?? 4)));
   const seats = Array.from({ length: MAX_SEATS }, (_, idx) =>
-    idx < aiCount ? createBotSeat(idx, idx) : createEmptySeat(idx)
+    idx < aiCount ? createBotSeat(idx, idx) : createEmptySeat(idx),
   );
 
   room = {
     roomId: key,
-    gameType: gameType || 'HOLDEM',
+    gameType: normalizeGameType(gameType),
     aiCount,
     handNo: 0,
     seats,
+    game: createInitialGameState(),
     updatedAt: Date.now(),
   };
   rooms.set(key, room);
   return room;
 }
 
-function serializeTableState(room) {
+function clearBotTimer(roomId) {
+  const key = String(roomId);
+  const t = botTimers.get(key);
+  if (t) {
+    clearTimeout(t);
+    botTimers.delete(key);
+  }
+}
+
+function clearDisconnectTimer(roomId, userId) {
+  const key = `${roomId}:${userId}`;
+  const timer = disconnectTimers.get(key);
+  if (timer) {
+    clearTimeout(timer);
+    disconnectTimers.delete(key);
+  }
+}
+
+function serializeTableStateForSocket(room, viewerSocketId) {
+  const revealAll = room.game.street === 'SHOWDOWN';
+  const totalPot = room.seats.reduce((sum, s) => sum + (s.potContribution || 0), 0);
+
   return {
     roomId: room.roomId,
     gameType: room.gameType,
     aiCount: room.aiCount,
     handNo: room.handNo,
-    seats: room.seats.map((s) => ({ ...s })),
+    totalPot,
+    game: {
+      street: room.game.street,
+      phase: room.game.phase || room.game.street,
+      roundNumber: room.game.roundNumber,
+      currentBet: room.game.currentBet,
+      lastRaiseAmount: room.game.lastRaiseAmount || BB,
+      dealerIdx: room.game.dealerIdx,
+      firstActorIdx: room.game.firstActorIdx,
+      activeTurnIdx: room.game.activeTurnIdx,
+      communityCards: room.game.communityCards,
+      logs: room.game.logs.slice(0, 30),
+      winnerShowcase: room.game.winnerShowcase,
+      resultBanner: room.game.resultBanner,
+      settlements: room.game.settlements,
+    },
+    seats: room.seats.map((s) => {
+      const isOwner = s.type === 'human' && s.socketId === viewerSocketId;
+      const cards = (s.cards || []).map((c, i) => {
+        if (isOwner || revealAll) return c;
+        if (room.gameType === 'SEVEN_CARD' && c?.open) return c;
+        return { id: `hidden-${s.seatIndex}-${i}`, hidden: true };
+      });
+      return {
+        ...s,
+        lastAction: s.isBot ? '대기 중' : s.lastAction,
+        cards,
+      };
+    }),
     updatedAt: room.updatedAt,
   };
+}
+
+function emitRoomState(io, room) {
+  const roomName = `room:${room.roomId}`;
+  const socketsInRoom = io.sockets.adapter.rooms.get(roomName);
+  if (!socketsInRoom) return;
+  for (const sid of socketsInRoom) {
+    io.to(sid).emit('table:state', serializeTableStateForSocket(room, sid));
+  }
 }
 
 function withRoomLock(roomId, fn) {
   const key = String(roomId);
   const prev = roomLocks.get(key) || Promise.resolve();
-  const run = async () => {
-    try {
-      return await fn();
-    } finally {
-      // 예외가 발생해도 다음 대기 요청이 이어지도록 유지
-    }
-  };
+  const run = async () => fn();
   const next = prev.then(run, run);
-  roomLocks.set(
-    key,
-    next.catch(() => {})
-  );
+  roomLocks.set(key, next.catch(() => {}));
   return next;
 }
 
@@ -127,11 +421,11 @@ function releaseUserSeatsInRoom(room, socketId, userId = null) {
     const matchSocket = socketId && seat.socketId === socketId;
     const matchUser = userId && seat.userId === String(userId);
     if (seat.type === 'human' && (matchSocket || matchUser)) {
+      clearDisconnectTimer(room.roomId, seat.userId);
       const restoreBot = room.aiCount > room.seats.filter((s) => s.type === 'bot').length;
-      const replacement = restoreBot
+      room.seats[seat.seatIndex] = restoreBot
         ? createBotSeat(seat.seatIndex, seat.seatIndex)
         : createEmptySeat(seat.seatIndex);
-      room.seats[seat.seatIndex] = replacement;
       changed = true;
     }
   }
@@ -139,72 +433,518 @@ function releaseUserSeatsInRoom(room, socketId, userId = null) {
   return changed;
 }
 
-function emitRoomState(io, room) {
-  io.to(`room:${room.roomId}`).emit('table:state', serializeTableState(room));
+function pushRoomLog(room, msg) {
+  room.game.logs = [msg, ...(room.game.logs || [])].slice(0, 40);
+}
+
+function findNextActor(room, fromIdx) {
+  const n = room.seats.length;
+  for (let step = 1; step <= n; step++) {
+    const idx = (fromIdx + step) % n;
+    const s = room.seats[idx];
+    if (!s.isEmpty && !s.folded && s.stack > 0 && (!s.acted || s.roundBet < room.game.currentBet)) {
+      return idx;
+    }
+  }
+  return -1;
+}
+
+function finishHandWithWinners(io, room, winners, summary, revealAll) {
+  clearBotTimer(room.roomId);
+  const pot = room.seats.reduce((sum, s) => sum + (s.potContribution || 0), 0);
+  const each = Math.floor(pot / winners.length);
+  const rem = pot - each * winners.length;
+
+  winners.forEach((w, i) => {
+    const gained = each + (i === 0 ? rem : 0);
+    w.stack += gained;
+    w.lastAction = w.isBot ? '대기 중' : `WIN +${gained.toLocaleString()}`;
+  });
+
+  room.game.activeTurnIdx = -1;
+  room.game.street = revealAll ? 'SHOWDOWN' : 'FINISHED';
+  room.game.phase = room.game.street;
+
+  const settlements = room.seats
+    .filter((s) => s.type === 'human')
+    .map((s) => ({
+      socketId: s.socketId,
+      userId: s.userId,
+      delta: Number(s.stack || 0) - Number(s.handStartStack || 0),
+      handNo: room.handNo,
+    }));
+
+  const primary = winners[0];
+  room.game.winnerShowcase = {
+    winnerName: winners.map((w) => w.nickname).join(' & '),
+    handLabel: primary?.handLabel || '다이 승리',
+    pot,
+    cards: revealAll && primary ? primary.cards : [],
+  };
+  room.game.resultBanner = {
+    title: `${room.game.winnerShowcase.winnerName} 승리`,
+    subtitle: summary,
+    pot,
+  };
+  room.game.settlements = settlements;
+  room.updatedAt = Date.now();
+  emitRoomState(io, room);
+}
+
+function runShowdown(io, room) {
+  const alive = room.seats.filter((s) => !s.isEmpty && !s.folded);
+  if (alive.length === 0) return;
+
+  let ranked;
+  if (room.gameType === 'SEOTDA') {
+    ranked = alive
+      .map((s) => {
+        const pair = s.cards.length >= 3 ? getBestSeotdaFromThree(s.cards).pair : s.cards;
+        s.cards = pair;
+        const ev = evaluateSeotdaPair(pair);
+        s.handLabel = ev.name;
+        return { seat: s, ev };
+      })
+      .sort((a, b) => b.ev.score - a.ev.score);
+  } else {
+    ranked = alive
+      .map((s) => {
+        const ev = evaluateBestHand(s.cards, room.game.communityCards);
+        s.handLabel = ev.name;
+        return { seat: s, ev };
+      })
+      .sort((a, b) => b.ev.score - a.ev.score);
+  }
+
+  const topScore = ranked[0].ev.score;
+  const winners = ranked.filter((r) => r.ev.score === topScore).map((r) => r.seat);
+  const label = winners.map((w) => `${w.nickname} [${w.handLabel}]`).join(', ');
+  pushRoomLog(room, `쇼다운 승자: ${label}`);
+  finishHandWithWinners(io, room, winners, label, true);
+}
+
+function scheduleBotTurnIfNeeded(io, room) {
+  clearBotTimer(room.roomId);
+  if (room.game.street === 'DISCARD_ONE') return;
+  const idx = room.game.activeTurnIdx;
+  if (idx < 0 || ['IDLE', 'SHOWDOWN', 'FINISHED'].includes(room.game.street)) return;
+  const actor = room.seats[idx];
+  if (!actor || !actor.isBot || actor.isEmpty || actor.folded) return;
+
+  const timer = setTimeout(() => {
+    withRoomLock(room.roomId, () => {
+      const currentRoom = rooms.get(room.roomId);
+      if (!currentRoom || currentRoom.game.activeTurnIdx !== idx) return;
+      const bot = currentRoom.seats[idx];
+      if (!bot || !bot.isBot || bot.folded) return;
+
+      const need = Math.max(0, currentRoom.game.currentBet - (bot.roundBet || 0));
+      let type = 'CHECK';
+      if (need > 0) {
+        type = Math.random() < 0.12 && bot.stack > need * 2 ? 'FOLD' : 'CALL';
+      } else if (
+        currentRoom.game.raiseCount < MAX_RAISES_PER_STREET &&
+        bot.stack > BB * 4 &&
+        Math.random() < 0.18
+      ) {
+        type = currentRoom.gameType === 'SEOTDA' ? 'PING' : 'RAISE';
+      }
+      applyGameAction(io, currentRoom, idx, type, currentRoom.game.currentBet + BB);
+    });
+  }, 650);
+
+  botTimers.set(room.roomId, timer);
+}
+
+function enterSeotdaDiscardStage(io, room) {
+  for (const s of room.seats) {
+    if (!s.isEmpty && !s.folded && s.cards.length < 3 && room.game.deck.length > 0) {
+      s.cards.push(room.game.deck.pop());
+    }
+    if (!s.isEmpty && !s.folded && s.isBot) {
+      const best = getBestSeotdaFromThree(s.cards);
+      s.discardedCard = s.cards[best.discardIdx] || null;
+      s.cards = best.pair;
+      s.handLabel = best.name;
+    }
+  }
+
+  const humanWaiter = room.seats.find((s) => s.isHuman && !s.folded && !s.disconnected);
+  if (humanWaiter) {
+    room.game.street = 'DISCARD_ONE';
+    room.game.phase = 'DISCARD_ONE';
+    room.game.activeTurnIdx = humanWaiter.seatIndex;
+    pushRoomLog(room, '3번째 패 배분 완료 · 3장 중 버릴 1장을 선택하세요');
+    room.updatedAt = Date.now();
+    emitRoomState(io, room);
+    return;
+  }
+
+  room.game.street = 'BETTING_FINAL';
+  room.game.phase = 'BETTING_FINAL';
+  room.game.currentBet = 0;
+  room.game.raiseCount = 0;
+  for (const s of room.seats) {
+    s.roundBet = 0;
+    s.acted = s.isEmpty || s.folded || s.stack <= 0;
+  }
+  const nextIdx = findNextActor(room, room.game.dealerIdx);
+  room.game.firstActorIdx = nextIdx;
+  room.game.activeTurnIdx = nextIdx;
+  room.updatedAt = Date.now();
+  emitRoomState(io, room);
+  if (nextIdx === -1) runShowdown(io, room);
+  else scheduleBotTurnIfNeeded(io, room);
+}
+
+function advanceStreet(io, room) {
+  room.game.raiseCount = 0;
+  room.game.currentBet = 0;
+  room.game.lastRaiseAmount = BB;
+  for (const s of room.seats) {
+    s.roundBet = 0;
+    s.acted = s.isEmpty || s.folded || s.stack <= 0;
+  }
+
+  if (room.gameType === 'SEOTDA') {
+    if (room.game.street === 'BETTING_1') {
+      enterSeotdaDiscardStage(io, room);
+      return;
+    }
+    runShowdown(io, room);
+    return;
+  }
+
+  if (room.gameType === 'SEVEN_CARD') {
+    if (room.game.roundNumber < 4) {
+      room.game.roundNumber += 1;
+      const streetMap = { 2: '4TH', 3: '5TH', 4: '6TH' };
+      room.game.street = streetMap[room.game.roundNumber] || '7TH';
+      room.game.phase = room.game.street;
+      for (const s of room.seats) {
+        if (!s.isEmpty && !s.folded && s.cards.length < 7 && room.game.deck.length > 0) {
+          const card = room.game.deck.pop();
+          card.open = s.cards.length >= 2 && s.cards.length <= 5;
+          s.cards.push(card);
+        }
+      }
+      pushRoomLog(room, `${room.game.street} 스트리트 카드 배분`);
+    } else {
+      runShowdown(io, room);
+      return;
+    }
+  } else {
+    if (room.game.street === 'PREFLOP') {
+      room.game.street = 'FLOP';
+      room.game.roundNumber = 2;
+      room.game.communityCards = [
+        room.game.deck.pop(),
+        room.game.deck.pop(),
+        room.game.deck.pop(),
+      ];
+      pushRoomLog(room, `FLOP: ${room.game.communityCards.map((c) => c.label).join(' ')}`);
+    } else if (room.game.street === 'FLOP') {
+      room.game.street = 'TURN';
+      room.game.roundNumber = 3;
+      const c = room.game.deck.pop();
+      room.game.communityCards.push(c);
+      pushRoomLog(room, `TURN: ${c.label}`);
+    } else if (room.game.street === 'TURN') {
+      room.game.street = 'RIVER';
+      room.game.roundNumber = 4;
+      const c = room.game.deck.pop();
+      room.game.communityCards.push(c);
+      pushRoomLog(room, `RIVER: ${c.label}`);
+    } else {
+      runShowdown(io, room);
+      return;
+    }
+    room.game.phase = room.game.street;
+  }
+
+  const nextIdx = findNextActor(room, room.game.dealerIdx);
+  room.game.firstActorIdx = nextIdx;
+  if (nextIdx === -1) {
+    advanceStreet(io, room);
+    return;
+  }
+  room.game.activeTurnIdx = nextIdx;
+  room.updatedAt = Date.now();
+  emitRoomState(io, room);
+  scheduleBotTurnIfNeeded(io, room);
+}
+
+function applyGameAction(io, room, idx, type, raiseTo = 0) {
+  const s = room.seats[idx];
+  if (!s || s.isEmpty || s.folded) return;
+  const totalPot = room.seats.reduce((sum, item) => sum + (item.potContribution || 0), 0);
+
+  if (type === 'FOLD') {
+    s.folded = true;
+    s.acted = true;
+    s.lastAction = s.isBot ? '대기 중' : '폴드';
+    pushRoomLog(room, `${s.nickname} 다이/폴드`);
+  } else if (type === 'CHECK') {
+    s.acted = true;
+    s.lastAction = s.isBot ? '대기 중' : '체크';
+    pushRoomLog(room, `${s.nickname} 체크`);
+  } else if (type === 'CALL') {
+    const need = Math.max(0, room.game.currentBet - (s.roundBet || 0));
+    const pay = Math.min(s.stack, need);
+    s.stack -= pay;
+    s.roundBet += pay;
+    s.potContribution += pay;
+    s.acted = true;
+    s.lastAction = s.isBot ? '대기 중' : s.stack === 0 ? `ALL-IN ${pay.toLocaleString()}` : `콜 ${pay.toLocaleString()}`;
+    pushRoomLog(room, `${s.nickname} 콜 ${pay.toLocaleString()}`);
+  } else if (['RAISE', 'PING', 'DDADANG', 'HALF', 'ALLIN'].includes(type)) {
+    const maxBet = (s.roundBet || 0) + s.stack;
+    let target = Number(raiseTo) || room.game.currentBet + BB;
+    if (type === 'PING') {
+      target = Math.min(maxBet, Math.max(room.game.currentBet, 0) + PING_AMOUNT);
+    } else if (type === 'DDADANG') {
+      const base = Math.max(BB, Number(room.game.lastRaiseAmount || BB));
+      target = Math.min(maxBet, Math.max(room.game.currentBet, 0) + base * 2);
+    } else if (type === 'HALF') {
+      const halfAmt = Math.max(BB, Math.floor(totalPot / 2));
+      target = Math.min(maxBet, Math.max(room.game.currentBet, 0) + halfAmt);
+    } else if (type === 'ALLIN') {
+      target = maxBet;
+    } else {
+      target = Math.min(maxBet, Math.max(room.game.currentBet + BB, target));
+    }
+
+    const diff = Math.max(0, target - (s.roundBet || 0));
+    s.stack -= diff;
+    s.roundBet = target;
+    s.potContribution += diff;
+    if (target > room.game.currentBet) {
+      room.game.lastRaiseAmount = Math.max(BB, target - room.game.currentBet);
+      room.game.currentBet = target;
+      room.game.raiseCount += 1;
+      room.seats.forEach((other, oIdx) => {
+        if (oIdx !== idx && !other.isEmpty && !other.folded && other.stack > 0) {
+          other.acted = false;
+        }
+      });
+    }
+    s.acted = true;
+    s.lastAction = s.isBot ? '대기 중' : s.stack === 0 ? `ALL-IN ${target.toLocaleString()}` : `${type} ${target.toLocaleString()}`;
+    pushRoomLog(room, `${s.nickname} ${type} ${target.toLocaleString()}`);
+  }
+
+  const alive = room.seats.filter((item) => !item.isEmpty && !item.folded);
+  if (alive.length === 1) {
+    pushRoomLog(room, `${alive[0].nickname} 승리`);
+    finishHandWithWinners(io, room, [alive[0]], `${alive[0].nickname} 승리`, false);
+    return;
+  }
+
+  const nextIdx = findNextActor(room, idx);
+  if (nextIdx !== -1) {
+    room.game.activeTurnIdx = nextIdx;
+    room.updatedAt = Date.now();
+    emitRoomState(io, room);
+    scheduleBotTurnIfNeeded(io, room);
+  } else {
+    advanceStreet(io, room);
+  }
+}
+
+function startRoomHand(io, room) {
+  clearBotTimer(room.roomId);
+  for (const s of room.seats) {
+    if (s.isEmpty) {
+      s.cards = [];
+      s.discardedCard = null;
+      s.folded = true;
+      s.acted = true;
+      s.roundBet = 0;
+      s.potContribution = 0;
+      s.handLabel = '';
+      s.queuedForNextHand = false;
+      s.lastAction = '빈 좌석';
+      continue;
+    }
+    s.queuedForNextHand = false;
+    if (s.isBot && s.stack < BB) s.stack = 5000000;
+    s.cards = [];
+    s.discardedCard = null;
+    s.folded = s.stack <= 0 || s.disconnected;
+    s.acted = s.folded;
+    s.roundBet = 0;
+    s.potContribution = 0;
+    s.handLabel = '';
+    s.handStartStack = s.stack;
+    s.lastAction = s.disconnected ? '재접속 대기' : s.folded ? '시드 부족' : '대기 중';
+  }
+
+  const playable = room.seats.filter((s) => !s.isEmpty && !s.folded);
+  if (playable.length < 2) {
+    room.game.street = 'IDLE';
+    room.game.phase = 'IDLE';
+    room.game.activeTurnIdx = -1;
+    room.game.resultBanner = null;
+    room.game.winnerShowcase = null;
+    room.game.settlements = [];
+    room.updatedAt = Date.now();
+    emitRoomState(io, room);
+    return { ok: false, reason: 'NOT_ENOUGH_PLAYERS' };
+  }
+
+  room.handNo += 1;
+  const deck = room.gameType === 'SEOTDA' ? createHwatuDeck() : createDeck();
+  const n = room.seats.length;
+  let dealer = (room.handNo - 1) % n;
+  for (let i = 0; i < n; i++) {
+    const cand = (dealer + i) % n;
+    if (!room.seats[cand].isEmpty) {
+      dealer = cand;
+      break;
+    }
+  }
+
+  const activeOrder = [];
+  for (let step = 1; step <= n; step++) {
+    const idx = (dealer + step) % n;
+    if (!room.seats[idx].isEmpty && !room.seats[idx].folded) activeOrder.push(idx);
+  }
+
+  const postBlind = (idx, amount, tag) => {
+    const s = room.seats[idx];
+    const pay = Math.min(s.stack, amount);
+    s.stack -= pay;
+    s.roundBet = room.gameType === 'HOLDEM' ? pay : 0;
+    s.potContribution = pay;
+    s.lastAction = s.isBot ? '대기 중' : `${tag} ${pay.toLocaleString()}`;
+  };
+
+  if (room.gameType === 'HOLDEM') {
+    postBlind(activeOrder[0], SB, 'SB');
+    postBlind(activeOrder[1], BB, 'BB');
+    for (const s of room.seats) {
+      if (!s.isEmpty && !s.folded) s.cards = [deck.pop(), deck.pop()];
+    }
+  } else if (room.gameType === 'SEOTDA') {
+    for (const idx of activeOrder) postBlind(idx, ANTE, 'ANTE');
+    for (const s of room.seats) {
+      if (!s.isEmpty && !s.folded) s.cards = [deck.pop(), deck.pop()];
+    }
+  } else {
+    for (const idx of activeOrder) postBlind(idx, ANTE, 'ANTE');
+    for (const s of room.seats) {
+      if (!s.isEmpty && !s.folded) {
+        const hand = [];
+        for (let i = 0; i < 7; i++) {
+          const card = deck.pop();
+          if (card) {
+            card.open = i >= 2 && i <= 5;
+            hand.push(card);
+          }
+        }
+        s.cards = hand;
+      }
+    }
+  }
+
+  const firstActor =
+    room.gameType === 'HOLDEM' ? findNextActor(room, activeOrder[1]) : findNextActor(room, dealer);
+  const startStreet = room.gameType === 'HOLDEM' ? 'PREFLOP' : room.gameType === 'SEOTDA' ? 'BETTING_1' : '4TH';
+
+  room.game = {
+    street: startStreet,
+    phase: startStreet,
+    roundNumber: 1,
+    currentBet: room.gameType === 'HOLDEM' ? BB : 0,
+    lastRaiseAmount: BB,
+    dealerIdx: dealer,
+    firstActorIdx: firstActor,
+    activeTurnIdx: firstActor,
+    raiseCount: 0,
+    deck,
+    communityCards: [],
+    logs: [`--- 핸드 #${room.handNo} (${room.gameType} · ${startStreet}) ---`, ...(room.game.logs || [])].slice(0, 40),
+    winnerShowcase: null,
+    resultBanner: null,
+    settlements: [],
+  };
+
+  room.updatedAt = Date.now();
+  emitRoomState(io, room);
+  scheduleBotTurnIfNeeded(io, room);
+  return { ok: true };
 }
 
 module.exports = (io, socket) => {
-  // 1. 기존 방 입장 + 현재 테이블 스냅샷 동기화
   socket.on('room:join', ({ roomId, user, gameType, aiCount } = {}) => {
     if (!roomId) return;
     const key = String(roomId);
-    const room = getOrCreateRoom(key, gameType, aiCount);
+    withRoomLock(key, () => {
+      const room = getOrCreateRoom(key, gameType, aiCount);
+      socket.join(`room:${key}`);
+      trackSocketRoom(socket.id, key);
 
-    socket.join(`room:${key}`);
-    trackSocketRoom(socket.id, key);
+      const userId = user?.userId ?? user?.id;
+      if (userId != null) {
+        clearDisconnectTimer(key, String(userId));
+        const existingSeat = room.seats.find((s) => s.type === 'human' && s.userId === String(userId));
+        if (existingSeat) {
+          existingSeat.socketId = socket.id;
+          existingSeat.disconnected = false;
+          if (user?.nickname) existingSeat.nickname = user.nickname;
+        }
+      }
 
-    // 같은 userId가 이전 소켓으로 앉아 있던 자리 정리(새로고침/재접속 대비)
-    if (user?.userId != null) {
-      releaseUserSeatsInRoom(room, null, user.userId);
-    }
-
-    io.to(`room:${key}`).emit('room:userJoined', { socketId: socket.id, user });
-    socket.emit('table:state', serializeTableState(room));
-  });
-
-  // 2. 방 퇴장 + 좌석 해제
-  socket.on('room:leave', ({ roomId, userId } = {}) => {
-    if (!roomId) return;
-    const key = String(roomId);
-    const room = rooms.get(key);
-
-    socket.leave(`room:${key}`);
-    untrackSocketRoom(socket.id, key);
-
-    if (room) {
-      const changed = releaseUserSeatsInRoom(room, socket.id, userId);
-      if (changed) emitRoomState(io, room);
-    }
-    io.to(`room:${key}`).emit('room:userLeft', { socketId: socket.id, userId });
-  });
-
-  // 3. 테이블 채팅
-  socket.on('room:chat', ({ roomId, nickname, message } = {}) => {
-    if (!roomId || !message) return;
-    io.to(`room:${roomId}`).emit('room:chatMessage', {
-      nickname,
-      message,
-      timestamp: Date.now(),
+      io.to(`room:${key}`).emit('room:userJoined', { socketId: socket.id, user });
+      emitRoomState(io, room);
     });
   });
 
-  // 4. 스냅샷 수동 요청
+  socket.on('room:leave', ({ roomId, userId } = {}) => {
+    if (!roomId) return;
+    const key = String(roomId);
+    socket.leave(`room:${key}`);
+    untrackSocketRoom(socket.id, key);
+    withRoomLock(key, () => {
+      const room = rooms.get(key);
+      if (room && releaseUserSeatsInRoom(room, socket.id, userId)) emitRoomState(io, room);
+      io.to(`room:${key}`).emit('room:userLeft', { socketId: socket.id, userId });
+    });
+  });
+
+  socket.on('room:chat', ({ roomId, nickname, message } = {}) => {
+    if (!roomId || !message) return;
+    io.to(`room:${roomId}`).emit('room:chatMessage', { nickname, message, timestamp: Date.now() });
+  });
+
   socket.on('table:sync', ({ roomId, gameType } = {}) => {
     if (!roomId) return;
     const room = getOrCreateRoom(String(roomId), gameType);
-    socket.emit('table:state', serializeTableState(room));
+    socket.emit('table:state', serializeTableStateForSocket(room, socket.id));
   });
 
-  // 5. 좌석 선점 (빈 좌석 또는 AI/bot 좌석 교체)
-  socket.on('table:sit', (payload = {}, ack) => {
-    const { roomId, seatIndex, userId, nickname, avatar, stack, gameType, replaceBot = true } = payload;
-    const reply = (res) => {
-      if (typeof ack === 'function') ack(res);
-    };
+  socket.on('table:setGameType', ({ roomId, gameType } = {}, ack) => {
+    const reply = (res) => { if (typeof ack === 'function') ack(res); };
+    if (!roomId) return reply({ ok: false, reason: 'INVALID_ROOM' });
+    const key = String(roomId);
+    withRoomLock(key, () => {
+      const room = getOrCreateRoom(key, gameType);
+      const nextType = normalizeGameType(gameType);
+      if (room.gameType !== nextType) {
+        clearBotTimer(key);
+        room.gameType = nextType;
+        room.game = createInitialGameState();
+      }
+      room.updatedAt = Date.now();
+      emitRoomState(io, room);
+      reply({ ok: true, gameType: room.gameType });
+    });
+  });
 
-    if (!roomId) {
-      return reply({ ok: false, reason: 'INVALID_ROOM' });
-    }
+  socket.on('table:sit', (payload = {}, ack) => {
+    const reply = (res) => { if (typeof ack === 'function') ack(res); };
+    const { roomId, seatIndex, userId, nickname, avatar, stack, gameType, replaceBot = true } = payload;
+    if (!roomId) return reply({ ok: false, reason: 'INVALID_ROOM' });
 
     const key = String(roomId);
     withRoomLock(key, () => {
@@ -216,115 +956,170 @@ module.exports = (io, socket) => {
       if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SEATS) {
         return reply({ ok: false, reason: 'INVALID_SEAT' });
       }
-
       const targetSeat = room.seats[idx];
-      if (!targetSeat) {
-        return reply({ ok: false, reason: 'SEAT_NOT_FOUND' });
-      }
+      if (!targetSeat) return reply({ ok: false, reason: 'SEAT_NOT_FOUND' });
 
-      // 이미 다른 사람이 앉은 좌석인지 확인
-      if (targetSeat.type === 'human' && targetSeat.socketId !== socket.id) {
-        return reply({
-          ok: false,
-          reason: 'SEAT_OCCUPIED',
-          state: serializeTableState(room),
-        });
-      }
+      const normalizedUserId = userId != null ? String(userId) : socket.id;
+      clearDisconnectTimer(key, normalizedUserId);
 
-      // AI 좌석 교체 시 replaceBot 허용 여부 확인
+      const isSameOwner =
+        targetSeat.type === 'human' &&
+        (targetSeat.socketId === socket.id || targetSeat.userId === normalizedUserId);
+      if (targetSeat.type === 'human' && !isSameOwner && !targetSeat.disconnected) {
+        return reply({ ok: false, reason: 'SEAT_OCCUPIED' });
+      }
       if (targetSeat.type === 'bot' && !replaceBot) {
-        return reply({
-          ok: false,
-          reason: 'BOT_SEAT_LOCKED',
-          state: serializeTableState(room),
-        });
+        return reply({ ok: false, reason: 'BOT_SEAT_LOCKED' });
       }
 
-      // 기존에 다른 좌석에 앉아 있던 내 자리 비우기
       for (const s of room.seats) {
-        if (s.seatIndex !== idx && s.type === 'human' && s.socketId === socket.id) {
+        if (
+          s.seatIndex !== idx &&
+          s.type === 'human' &&
+          (s.socketId === socket.id || s.userId === normalizedUserId)
+        ) {
           room.seats[s.seatIndex] = createEmptySeat(s.seatIndex);
         }
       }
 
       const wasBot = targetSeat.type === 'bot';
+      const nextStack = Math.max(0, Number(stack ?? 0));
+      const inProgress = !['IDLE', 'FINISHED', 'SHOWDOWN'].includes(room.game.street);
+
       room.seats[idx] = {
         seatIndex: idx,
         type: 'human',
         socketId: socket.id,
-        userId: userId != null ? String(userId) : socket.id,
+        userId: normalizedUserId,
         nickname: nickname || 'PLAYER',
         avatar: avatar || '★',
-        stack: Math.max(0, Number(stack ?? 0)),
+        stack: nextStack,
         isBot: false,
         isHuman: true,
         isEmpty: false,
-        folded: false,
-        lastAction: '착석 완료',
+        disconnected: false,
+        queuedForNextHand: inProgress,
+        folded: inProgress,
+        acted: inProgress,
+        roundBet: 0,
+        potContribution: 0,
+        handStartStack: nextStack,
+        cards: [],
+        discardedCard: null,
+        handLabel: '',
+        lastAction: inProgress ? '다음 핸드 대기' : '착석 완료',
       };
-
-      if (wasBot) {
-        room.aiCount = room.seats.filter((s) => s.type === 'bot').length;
-      }
+      if (wasBot) room.aiCount = room.seats.filter((s) => s.type === 'bot').length;
 
       room.updatedAt = Date.now();
       emitRoomState(io, room);
-      reply({ ok: true, seatIndex: idx, state: serializeTableState(room) });
+
+      const playableCount = room.seats.filter((s) => !s.isEmpty && s.stack > 0).length;
+      if (playableCount >= 2 && ['IDLE', 'FINISHED', 'SHOWDOWN'].includes(room.game.street)) {
+        startRoomHand(io, room);
+      }
+      reply({ ok: true, seatIndex: idx, queuedForNextHand: inProgress });
     });
   });
 
-  // 6. 좌석 비우기
-  socket.on('table:leaveSeat', ({ roomId, seatIndex } = {}, ack) => {
-    const reply = (res) => {
-      if (typeof ack === 'function') ack(res);
-    };
+  socket.on('table:start', ({ roomId } = {}, ack) => {
+    const reply = (res) => { if (typeof ack === 'function') ack(res); };
     if (!roomId) return reply({ ok: false, reason: 'INVALID_ROOM' });
+    const key = String(roomId);
+    withRoomLock(key, () => {
+      const room = rooms.get(key);
+      if (!room) return reply({ ok: false, reason: 'ROOM_NOT_FOUND' });
+      reply(startRoomHand(io, room));
+    });
+  });
 
+  socket.on('table:action', ({ roomId, type, raiseTo, discardCardId, discardCard } = {}, ack) => {
+    const reply = (res) => { if (typeof ack === 'function') ack(res); };
+    if (!roomId) return reply({ ok: false, reason: 'INVALID_ROOM' });
     const key = String(roomId);
     withRoomLock(key, () => {
       const room = rooms.get(key);
       if (!room) return reply({ ok: false, reason: 'ROOM_NOT_FOUND' });
 
+      if (room.gameType === 'SEOTDA' && room.game.street === 'DISCARD_ONE' && type === 'DISCARD_ONE') {
+        const seat = room.seats.find((s) => s.isHuman && s.socketId === socket.id && !s.folded);
+        if (!seat || seat.cards.length < 3) return reply({ ok: false, reason: 'INVALID_DISCARD' });
+        const targetId = String(discardCardId ?? discardCard?.id ?? '');
+        let dropIdx = seat.cards.findIndex((c) => String(c?.id ?? '') === targetId);
+        if (dropIdx < 0) dropIdx = seat.cards.length - 1;
+        const removed = seat.cards[dropIdx];
+        seat.discardedCard = removed || null;
+        seat.cards = seat.cards.filter((_, i) => i !== dropIdx);
+        const ev = evaluateSeotdaPair(seat.cards);
+        seat.handLabel = ev.name;
+        pushRoomLog(room, `${seat.nickname} 패 1장 버림 · 남은 2장 [${ev.name}]`);
+
+        room.game.street = 'BETTING_FINAL';
+        room.game.phase = 'BETTING_FINAL';
+        room.game.currentBet = 0;
+        room.game.raiseCount = 0;
+        for (const s of room.seats) {
+          s.roundBet = 0;
+          s.acted = s.isEmpty || s.folded || s.stack <= 0;
+        }
+        const nextIdx = findNextActor(room, room.game.dealerIdx);
+        room.game.firstActorIdx = nextIdx;
+        room.game.activeTurnIdx = nextIdx;
+        room.updatedAt = Date.now();
+        emitRoomState(io, room);
+        if (nextIdx === -1) runShowdown(io, room);
+        else scheduleBotTurnIfNeeded(io, room);
+        return reply({ ok: true });
+      }
+
+      const idx = room.game.activeTurnIdx;
+      const actor = room.seats[idx];
+      if (!actor || !actor.isHuman || actor.socketId !== socket.id) {
+        return reply({ ok: false, reason: 'NOT_YOUR_TURN' });
+      }
+      applyGameAction(io, room, idx, type, raiseTo);
+      reply({ ok: true });
+    });
+  });
+
+  socket.on('table:leaveSeat', ({ roomId, seatIndex } = {}, ack) => {
+    const reply = (res) => { if (typeof ack === 'function') ack(res); };
+    if (!roomId) return reply({ ok: false, reason: 'INVALID_ROOM' });
+    const key = String(roomId);
+    withRoomLock(key, () => {
+      const room = rooms.get(key);
+      if (!room) return reply({ ok: false, reason: 'ROOM_NOT_FOUND' });
       const idx = Number(seatIndex);
       const seat = room.seats[idx];
       if (!seat || seat.type !== 'human' || seat.socketId !== socket.id) {
         return reply({ ok: false, reason: 'NOT_SEAT_OWNER' });
       }
-
+      clearDisconnectTimer(key, seat.userId);
       room.seats[idx] = createEmptySeat(idx);
       room.updatedAt = Date.now();
       emitRoomState(io, room);
-      reply({ ok: true, state: serializeTableState(room) });
+      reply({ ok: true });
     });
   });
 
-  // 7. AI 인원 수 조절 (빈 좌석에 bot 채우거나 bot을 empty로 줄이기)
   socket.on('table:setAiCount', ({ roomId, aiCount } = {}, ack) => {
-    const reply = (res) => {
-      if (typeof ack === 'function') ack(res);
-    };
+    const reply = (res) => { if (typeof ack === 'function') ack(res); };
     if (!roomId) return reply({ ok: false, reason: 'INVALID_ROOM' });
-
     const key = String(roomId);
     withRoomLock(key, () => {
       const room = rooms.get(key);
       if (!room) return reply({ ok: false, reason: 'ROOM_NOT_FOUND' });
 
       const humanCount = room.seats.filter((s) => s.type === 'human').length;
-      const maxAllowedBots = Math.max(0, MAX_SEATS - humanCount);
-      const desiredBots = Math.max(0, Math.min(maxAllowedBots, Number(aiCount ?? 0)));
-
+      const desiredBots = Math.max(0, Math.min(MAX_SEATS - humanCount, Number(aiCount ?? 0)));
       let currentBots = room.seats.filter((s) => s.type === 'bot').length;
 
-      // AI 줄이기: 뒤쪽 좌석부터 bot -> empty
       for (let i = MAX_SEATS - 1; i >= 0 && currentBots > desiredBots; i--) {
         if (room.seats[i].type === 'bot') {
           room.seats[i] = createEmptySeat(i);
           currentBots -= 1;
         }
       }
-
-      // AI 늘리기: 앞쪽 빈 좌석부터 empty -> bot
       for (let i = 0; i < MAX_SEATS && currentBots < desiredBots; i++) {
         if (room.seats[i].type === 'empty') {
           room.seats[i] = createBotSeat(i, i);
@@ -335,18 +1130,46 @@ module.exports = (io, socket) => {
       room.aiCount = currentBots;
       room.updatedAt = Date.now();
       emitRoomState(io, room);
-      reply({ ok: true, aiCount: room.aiCount, state: serializeTableState(room) });
+      reply({ ok: true, aiCount: room.aiCount });
     });
   });
 
-  // 8. 연결 종료 시 점유 좌석 자동 해제
   socket.on('disconnect', () => {
     const joined = Array.from(socketRooms.get(socket.id) || []);
     for (const key of joined) {
-      const room = rooms.get(key);
-      if (!room) continue;
-      const changed = releaseUserSeatsInRoom(room, socket.id, null);
-      if (changed) emitRoomState(io, room);
+      withRoomLock(key, () => {
+        const room = rooms.get(key);
+        if (!room) return;
+        let marked = false;
+        for (const seat of room.seats) {
+          if (seat.type === 'human' && seat.socketId === socket.id) {
+            seat.disconnected = true;
+            seat.lastAction = '재접속 대기';
+            marked = true;
+
+            const timerKey = `${key}:${seat.userId}`;
+            clearDisconnectTimer(key, seat.userId);
+            const timer = setTimeout(() => {
+              withRoomLock(key, () => {
+                const targetRoom = rooms.get(key);
+                if (!targetRoom) return;
+                const currentSeat = targetRoom.seats[seat.seatIndex];
+                if (currentSeat && currentSeat.type === 'human' && currentSeat.disconnected) {
+                  if (releaseUserSeatsInRoom(targetRoom, null, currentSeat.userId)) {
+                    emitRoomState(io, targetRoom);
+                  }
+                }
+              });
+            }, DISCONNECT_GRACE_MS);
+            disconnectTimers.set(timerKey, timer);
+          }
+        }
+        if (marked) {
+          room.updatedAt = Date.now();
+          emitRoomState(io, room);
+        }
+        if (!room.seats.some((s) => s.type === 'human' && !s.disconnected)) clearBotTimer(key);
+      });
     }
     socketRooms.delete(socket.id);
   });

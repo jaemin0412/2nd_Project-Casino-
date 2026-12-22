@@ -7,8 +7,9 @@ const props = defineProps({
   isFirst: { type: Boolean, default: false },
   revealCards: { type: Boolean, default: false },
   sevenCardMode: { type: Boolean, default: false },
-  const emit = defineEmits(['sit']);
 });
+
+const emit = defineEmits(['sit']);
 
 function isCardFaceUp(idx) {
   if (props.seat.folded) return false;

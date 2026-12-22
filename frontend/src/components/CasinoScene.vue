@@ -96,6 +96,9 @@ import CasinoHudOverlay from './CasinoHudOverlay.vue';
 import PokerGuideDialog from './games/poker/PokerGuideDialog.vue';
 import { HeadLook } from '../three/common/tracking/headLook.js';
 import { SkinAvatarController } from '../three/skins/SkinAvatarController.js';
+import { CombatAudio } from '../three/skins/combat/CombatAudio.js';
+import { RemoteSkillEffects, IRONMAN_TRANSFORM_ACTIONS } from '../three/skins/combat/RemoteSkillEffects.js';
+import { SPECIAL_ACTIONS, isUltimate } from '../three/skins/combat/UltimateController.js';
 import { receiveHulkScream, constrainHulkBody } from '../three/skins/hulk/hulkMovement.js';
 import { addSkinWardrobe, wardrobeZone } from '../three/skins/wardrobeDisplay.js';
 import { useSkinShop } from '../composables/skins/useSkinShop.js';
@@ -294,6 +297,7 @@ const currentRoomId = ref(DEFAULT_ROOM_ID);
 const currentNickname = computed(() => hudProfile.value?.nickname || 'Guest');
 
 let remotePlayers = null;
+let combatAudio=null,remoteSkillEffects=null,combatShake=null;
 const hulkKnockback = new THREE.Vector3();
 let lastSocketSyncTime = 0;
 const lastSentSocketState = { roomId: '', nickname: '', x: NaN, y: NaN, z: NaN, rotY: NaN };
@@ -409,6 +413,9 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
   playerAvatar?.stopFlight();
   isFreeLookActive.value = false;
   const mySeq = ++roomLoadSeq;
+  remoteSkillEffects?.clear();
+  combatAudio?.stop();
+  combatShake?.cancel();
   hulkKnockback.set(0,0,0);
   const keepThirdPerson = isThirdPerson;
   resetMoveState();
@@ -443,7 +450,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
       return;
     }
     if (nextRoom.id === 'lobby-room') addSkinWardrobe(prepared.group, prepared.colliders);
-    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival, secretInventory, showNotice: showHudNotice }) || null;
+    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival, secretInventory, skinShop, showNotice: showHudNotice }) || null;
   } catch (error) {
     if (prepared) disposeRoomGroup(prepared.group);
     if (mySeq === roomLoadSeq) {
@@ -723,6 +730,16 @@ const buyVendingDrink = createVendingPurchase({
 
 const handleInteract = (zone) => {
   if (!zone || isTransitioning.value) return;
+  if (zone.type === 'secret-skin') {
+    const room = currentRoom;
+    const active = currentRoomRuntime?.resolveSecretInteraction?.();
+    if (!room?.secretKey || active?.skinCode !== zone.skinCode || active.status !== 'available' || skinShop.busy.value) return;
+    void skinShop.claimSecret(zone.skinCode).then(ok => {
+      if (currentRoom !== room) return;
+      showHudNotice(ok ? zone.name + ' 완료 · 옷장에서 장착할 수 있습니다.' : skinShop.error.value);
+    });
+    return;
+  }
   if (zone.type === 'wardrobe') { openSkinWardrobe(); return; }
   if (zone.type === 'room-guide' && zone.guide === 'poker') {
     showPokerGuide.value = true;
@@ -803,15 +820,32 @@ const handleInteract = (zone) => {
   }
 };
 
+function prepareCombatAudio(){
+  if(!camera||!scene||combatAudio)return;
+  try{combatAudio=new CombatAudio(camera);void combatAudio.preload();}catch{}
+}
+function playCombatSound(name,position){
+  prepareCombatAudio();
+  combatAudio?.play(name,position,scene);
+}
+function shakeCombatCamera(duration){
+  if(!renderer?.domElement||isGameModalOpen.value)return;
+  combatShake?.cancel();
+  combatShake=renderer.domElement.animate([{transform:'translate(0,0)'},{transform:'translate(-6px,3px)'},{transform:'translate(5px,-4px)'},{transform:'translate(-3px,2px)'},{transform:'translate(1px,-1px)'},{transform:'translate(0,0)'}],{duration:duration*1000,easing:'ease-out'});
+}
+function combatContext(){
+  return {room:currentRoom,colliders:roomColliders,players:Array.from(remotePlayers?.players.values()||[]),listenerPosition:playerEyePos,sound:playCombatSound,shake:shakeCombatCamera};
+}
 const triggerLocalAction = (action, timeScale = 1.0) => {
-  if (action === 'punch' && playerAvatar?.isSkinActive()) enterThirdPerson();
-  playerAvatar?.triggerAction(action, timeScale);
+  const special=playerAvatar?.specialAction(action);
+  if(action==='ultimate'&&!special)return;
+  if (special || (action === 'punch' && playerAvatar?.isSkinActive())) enterThirdPerson();
+  const accepted=playerAvatar?.triggerAction(action,timeScale,special?combatContext():undefined);
+  if(special&&!accepted)return;
+  if(special&&isUltimate(special))resetMoveState();
+  if(!special&&playerAvatar?.isUltimateActive)return;
   if (lobbySocket?.connected) {
-    lobbySocket.emit('lobby:action', {
-      roomId: currentRoom?.id || DEFAULT_ROOM_ID,
-      action,
-      timeScale,
-    });
+    lobbySocket.emit('lobby:action', {roomId:currentRoom?.id||DEFAULT_ROOM_ID,action:special||action,timeScale:special?1:timeScale});
   }
 };
 
@@ -873,11 +907,19 @@ const onKeyDown = (e) => {
     }
     return;
   }
+  if(e.code==='KeyT'&&!e.repeat&&controls?.isLocked&&playerAvatar?.toggleIronMan(combatContext())){
+    enterThirdPerson();resetMoveState();e.preventDefault();
+    lobbySocket?.emit('lobby:action',{roomId:currentRoom?.id,action:playerAvatar.skin.armored?'ironman-transform-on':'ironman-transform-off',timeScale:1});return;
+  }
   if (e.code === 'KeyT' && !e.repeat && controls?.isLocked && playerAvatar?.toggleHulk(() => lobbySocket?.emit('lobby:action', {roomId: currentRoom?.id, action:'hulk-scream', timeScale:1}))) {
     enterThirdPerson();
     e.preventDefault();
     return;
   }
+  if (e.code === 'KeyR' && !e.repeat && controls?.isLocked && isGrounded) {
+    e.preventDefault();triggerLocalAction('ultimate',1);return;
+  }
+  if((playerAvatar?.isUltimateActive||playerAvatar?.isTransforming) && ['Space','KeyF','KeyG','KeyT','Digit1','Digit2','Digit3','KeyE'].includes(e.code))return;
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') moveState.sprint = true;
   if (e.code === 'KeyW') moveState.forward = true;
   if (e.code === 'KeyS') moveState.backward = true;
@@ -889,9 +931,19 @@ const onKeyDown = (e) => {
     if (playerAvatar.isFlying()) enterThirdPerson();
     return;
   }
-  if (e.code === 'Space' && !e.repeat && isGrounded && controls?.isLocked) {
-    velocityY = JUMP_FORCE * (playerAvatar?.jumpMultiplier ?? 1);
-    isGrounded = false;
+  if (e.code === 'Space' && !e.repeat && controls?.isLocked) {
+    if (isGrounded) {
+      velocityY = JUMP_FORCE * (playerAvatar?.jumpMultiplier ?? 1);
+      isGrounded = false;
+      playerAvatar?.beginJump();
+    } else {
+      const ceilingClearance = (currentRoom?.size?.height ?? Infinity) - playerEyePos.y - 0.35;
+      const impulse = playerAvatar?.tryDoubleJump(JUMP_FORCE, GRAVITY, ceilingClearance) ?? 0;
+      if (impulse > 0) {
+        e.preventDefault();
+        velocityY = impulse;
+      }
+    }
   }
 
   if (e.code === 'KeyF' && !e.repeat && controls?.isLocked) {
@@ -988,6 +1040,7 @@ onMounted(() => {
   controls = new PointerLockControls(camera, renderer.domElement);
   playerAvatar = new SkinAvatarController({ scene });
   watch(() => skinShop.equippedCode.value, code => {
+    if(code==='HULK'||code==='SASUKE'||code==='IRONMAN')prepareCombatAudio();
     playerAvatar?.setSkin(code).catch(() => showHudNotice('스킨 모델을 불러오지 못했습니다.'));
   });
   watch(() => isLoggedIn.value ? hudProfile.value?.userId : null, userId => {
@@ -1004,6 +1057,7 @@ onMounted(() => {
 
 
   remotePlayers = createRemotePlayersManager(scene);
+  remoteSkillEffects=new RemoteSkillEffects(scene,id=>remotePlayers?.players.get(id),combatContext);
   const realtimeUrl = `http://${window.location.hostname}:8081`;
   lobbySocket = io(realtimeUrl, { transports: ['websocket', 'polling'] });
   chatSocket.value = lobbySocket;
@@ -1027,6 +1081,7 @@ onMounted(() => {
     if (p?.socketId && p.socketId !== lobbySocket?.id) remotePlayers?.upsertPlayer(p);
   });
   lobbySocket.on('lobby:playerAction', ({ socketId, action, timeScale, roomId }) => {
+    if(SPECIAL_ACTIONS.has(action)||IRONMAN_TRANSFORM_ACTIONS.has(action)){if(socketId!==lobbySocket?.id)void remoteSkillEffects?.trigger(socketId,action,roomId);return;}
     if (action === 'hulk-scream') {
       if (socketId === lobbySocket?.id || roomId !== currentRoom?.id || seatedZone.value) return;
       const source = remotePlayers?.players.get(socketId);
@@ -1035,10 +1090,11 @@ onMounted(() => {
       return;
     }
     if (socketId && socketId !== lobbySocket?.id) {
+      if(action==='punch'&&remoteSkillEffects?.triggerIronManPunch(socketId))return;
       remotePlayers?.triggerPlayerAction(socketId, action, timeScale);
     }
   });
-  lobbySocket.on('lobby:playerLeft', ({ socketId }) => remotePlayers?.removePlayer(socketId));
+  lobbySocket.on('lobby:playerLeft', ({ socketId }) => {remoteSkillEffects?.remove(socketId);remotePlayers?.removePlayer(socketId);});
   lobbySocket.on('chat:message', (data) => {
     if (!data?.message) return;
     if (data.scope === 'room' && data.roomId !== currentRoom?.id) return;
@@ -1114,7 +1170,7 @@ onMounted(() => {
       }
     } else if (!isOverlayOpen.value && currentRoom && !currentRoomRuntime?.inputBlocked) {
       const previousWalkZ = playerEyePos.z;
-      if (controls.isLocked) {
+      if (controls.isLocked && !playerAvatar?.isUltimateActive && !playerAvatar?.isTransforming) {
       const moveZ = Number(moveState.forward) - Number(moveState.backward);
       const moveX = Number(moveState.right) - Number(moveState.left);
       isMoving = moveZ !== 0 || moveX !== 0;
@@ -1298,6 +1354,7 @@ onMounted(() => {
     updateRoomNpcs(roomNpcs, camera, delta, clock.elapsedTime);
 
     remotePlayers?.update(delta);
+    remoteSkillEffects?.update(delta);
 
     if (localChatBubble) {
       localChatBubble.sprite.visible = isThirdPerson;
@@ -1436,6 +1493,9 @@ onUnmounted(() => {
   lobbySocket?.disconnect();
   lobbySocket = null;
   chatSocket.value = null;
+  remoteSkillEffects?.dispose();
+  combatAudio?.dispose();
+  combatShake?.cancel();
   remotePlayers?.dispose();
   remotePlayers = null;
   playerAvatar = null;

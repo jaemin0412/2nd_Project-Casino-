@@ -109,7 +109,7 @@
     class="interact-prompt"
     :class="{ portal: nearbyZone.type === 'portal' }"
   >
-    <span class="key-badge">E</span>
+    <span v-if="nearbyZone.type !== 'secret-skin' || nearbyZone.status === 'available'" class="key-badge">E</span>
     <span>
       {{ nearbyZone.name }}
       {{
@@ -117,7 +117,7 @@
           ? '앉기'
           : nearbyZone.type === 'portal'
             ? '이동'
-            : ['vending', 'billiards', 'test-drive', 'elevator-exit', 'product-sale'].includes(nearbyZone.type)
+            : ['vending', 'billiards', 'test-drive', 'elevator-exit', 'product-sale', 'secret-skin'].includes(nearbyZone.type)
               ? ''
               : '입장'
       }}
@@ -130,7 +130,7 @@
       @click.stop="$emit('interact', { ...nearbyZone, id: 'blackjack-spectate' })">
       관전하기
     </button>
-    <button type="button" class="open-btn" @click.stop="$emit('interact', nearbyZone)">
+    <button v-if="nearbyZone.type !== 'secret-skin' || nearbyZone.status === 'available'" type="button" class="open-btn" @click.stop="$emit('interact', nearbyZone)">
       {{
         nearbyZone.type === 'seat'
           ? '앉기'
@@ -142,6 +142,8 @@
                 ? '호출'
                 : nearbyZone.type === 'product-sale'
                   ? '상품 보기'
+                : nearbyZone.type === 'secret-skin'
+                  ? '획득'
                 : nearbyZone.type === 'vending' || nearbyZone.type === 'billiards'
               ? '사용'
               : '열기'

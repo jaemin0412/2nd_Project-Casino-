@@ -45,7 +45,12 @@ function makeRoom(spec){
       const orbit=new THREE.Group();orbit.name='secret-runes';orbit.position.set(0,1.18,-2.05);orbit.userData.ignoreCollision=true;group.add(orbit);
       for(let i=0;i<8;i++){const a=i*Math.PI/4;const gem=mesh(orbit,new THREE.OctahedronGeometry(.065),glow,[Math.cos(a)*1.2,0,Math.sin(a)*1.2]);gem.rotation.y=a;}
     },
-    createRuntime({group}){
+    createRuntime({group,colliders,skinShop}){
+      // A dedicated full-height footprint keeps the floating exhibit inaccessible.
+      colliders.staticBoxes.push({minX:-1.67,maxX:1.67,minZ:-3.72,maxZ:-0.38});
+      const names={IRONMAN:"아이언맨",HULK:"헐크",SASUKE:"사스케"};
+      let nearAltar=false;
+      void skinShop.refresh();
       let alive=true,model=null,mixer=null,time=0;
       const runes=group.getObjectByName('secret-runes');
       const pivot=new THREE.Group();pivot.position.set(0,1.20,-2.05);pivot.userData.ignoreCollision=true;group.add(pivot);
@@ -62,7 +67,17 @@ function makeRoom(spec){
         model.position.set(-c.x,-bounds.min.y,-c.z);pivot.add(model);
         const clip=gltf.animations.find(c=>c.name==='idle');if(clip){mixer=new THREE.AnimationMixer(model);mixer.clipAction(clip).play();}
       }).catch(error=>{if(alive)console.warn('비밀방 스킨 모델 로드 실패',error);});
-      return {update(dt){time+=dt;pivot.position.y=1.20+Math.sin(time*1.5)*.13;pivot.rotation.y=time*.28;runes.rotation.y=-time*.4;mixer?.update(dt);group.userData.secretExitMaterial.uniforms.time.value=time;},
+      return {
+        resolveSecretInteraction(){
+          if(!nearAltar||!spec.model)return null;
+          const item=skinShop.items.value.find(i=>i.itemCode===spec.skin);
+          const name=names[spec.skin]||spec.skin;
+          const status=item?.inventoryId?"owned":skinShop.busy.value?"loading":!item?"unavailable":"available";
+          return {id:"secret-skin-"+spec.skin,type:"secret-skin",skinCode:spec.skin,status,name:status==="owned"?name+" 소지중":status==="available"?name+" 획득":status==="loading"?"스킨 확인 중":"스킨 정보 확인 불가",pos:[0,0,-2.05],radius:2.8};
+        },
+        update(dt,{playerPosition}={}){
+          nearAltar=!!playerPosition&&Math.hypot(Math.max(0,Math.abs(playerPosition.x)-1.67),Math.max(0,Math.abs(playerPosition.z+2.05)-1.67))<=1.05;
+          time+=dt;pivot.position.y=1.20+Math.sin(time*1.5)*.13;pivot.rotation.y=time*.28;runes.rotation.y=-time*.4;mixer?.update(dt);group.userData.secretExitMaterial.uniforms.time.value=time;},
         dispose(){alive=false;mixer?.stopAllAction();if(model){mixer?.uncacheRoot(model);release(model);model.removeFromParent();}pivot.removeFromParent();}};
     },
   };

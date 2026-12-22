@@ -5,6 +5,7 @@ import { IronManSkin } from './ironman/IronManSkin.js';
 import { SasukeSkin } from './sasuke/SasukeSkin.js';
 
 import { HulkSkin } from './hulk/HulkSkin.js';
+import { skillAction } from './combat/UltimateController.js';
 const SKINS = { IRONMAN: IronManSkin, SASUKE: SasukeSkin, HULK: HulkSkin };
 
 export class SkinAvatarController {
@@ -22,14 +23,14 @@ export class SkinAvatarController {
     this.lastSpace = -Infinity;
   }
 
-  get visibleSkin() { return this.code === 'HULK' && !this.skin?.activeForm ? null : this.skin; }
+  get visibleSkin() { return ['HULK','IRONMAN'].includes(this.code) && !this.skin?.activeForm ? null : this.skin; }
   get playerRoot() { return this.visibleSkin?.group || this.defaultAvatar.playerRoot; }
   isSkinActive() { return Boolean(this.skin); }
   getMode() { return this.mode; }
 
   setMode(mode) {
     this.mode = mode;
-    this.defaultAvatar.setMode(this.visibleSkin ? 'first' : mode);
+    this.defaultAvatar.setMode(this.visibleSkin && !this.isTransforming ? 'first' : mode);
     this.skin?.setMode(mode);
     return mode;
   }
@@ -54,6 +55,7 @@ export class SkinAvatarController {
       this.skin?.dispose();
       this.skin = pending;
       this.code = code;
+      if(code==='IRONMAN')pending.prepareEquipped();
       pending.syncTransform(this.position, this.yaw);
       this.setMode(this.mode);
     } catch (error) {
@@ -74,7 +76,7 @@ export class SkinAvatarController {
     if (this.skin) {
       this.skin.flying = this.flight;
       this.skin.update(delta, state);
-      if (this.code === 'HULK') { this.defaultAvatar.setMode(this.visibleSkin ? 'first' : this.mode); if (!this.visibleSkin) this.defaultAvatar.update(delta, state); }
+      if (['HULK','IRONMAN'].includes(this.code)) { const transition=this.isTransforming;this.defaultAvatar.setMode(this.visibleSkin&&!transition?'first':this.mode);if(!this.visibleSkin||transition)this.defaultAvatar.update(delta,transition?{...state,isMoving:false,isRunning:false}:state);if(this.code==='IRONMAN'&&transition&&this.mode==='third'){this.skin.activation.bindHuman(this.defaultAvatar.playerRoot);this.skin.activation.syncHumanPose();} }
     } else this.defaultAvatar.update(delta, state);
   }
 
@@ -82,12 +84,17 @@ export class SkinAvatarController {
     return this.defaultAvatar.attachAccessory(name, object);
   }
 
-  triggerAction(action, speed) {
+  get isUltimateActive() { return this.skin?.combat?.ultimateActive === true; }
+  get isTransforming() { return this.code==='IRONMAN'&&this.skin?.isTransforming===true; }
+  specialAction(action) { const equipped=this.code==='IRONMAN'?this.skin?.armored&&this.skin.activationProgress>=.99:this.skin?.transformed;return skillAction(this.code,action,equipped); }
+  triggerAction(action, speed, context) {
+    if(this.skin && context)this.skin.combatContext=context;
+    if(action==='ultimate'&&!this.specialAction(action))return false;
     return this.visibleSkin ? this.visibleSkin.triggerAction(action, speed) : this.defaultAvatar.triggerAction(action, speed);
   }
 
   handleSpace(now) {
-    if (this.code !== 'IRONMAN') return false;
+    if (this.code !== 'IRONMAN' || !this.skin?.armored || this.skin.activationProgress<.99) return false;
     this.up = true;
     if (now - this.lastSpace < 650) {
       this.flight = !this.flight;
@@ -98,10 +105,22 @@ export class SkinAvatarController {
     return this.flight;
   }
 
+  beginJump() {
+    if (this.code === 'SASUKE') this.skin?.beginJump();
+  }
+
+  tryDoubleJump(baseForce, gravity, ceilingClearance) {
+    return this.code === 'SASUKE' ? this.skin?.tryDoubleJump(baseForce, gravity, ceilingClearance) ?? 0 : 0;
+  }
+
   isFlying() { return this.flight; }
   get speed() { return this.flight ? 6.2 : null; }
   get hulkGrowth() { return this.code === 'HULK' ? this.skin?.growth ?? 0 : 0; }
   get jumpMultiplier() { return this.code === 'HULK' && this.skin?.transformed ? Math.sqrt(1.6) : this.code === 'SASUKE' ? 1.18 : 1; }
+  toggleIronMan(context) {
+    if(this.code!=='IRONMAN'||!this.skin)return false;
+    const changed=this.skin.toggleArmor(context);if(changed&&this.mode==='third')this.skin.activation.bindHuman(this.defaultAvatar.playerRoot);if(changed&&!this.skin.armored){this.flight=false;this.up=this.down=false;this.lastSpace=-Infinity;}return changed;
+  }
   toggleHulk(onScream) {
     if (this.code !== 'HULK' || !this.skin) return false;
     this.skin.onScream = onScream;

@@ -49,6 +49,7 @@ export function useSkinShop(onBalance) {
     items, balance, busy, error, equippedCode, reset,
     refresh: () => request(),
     purchase: code => request('/purchase', code, true),
+    claimSecret: code => request('/secret-claim', code, true),
     equip: code => request('/equip', code, true),
     unequip: () => request('/unequip', null, true),
   };

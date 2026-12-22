@@ -23,9 +23,9 @@
             </div>
             <template v-if="selected">
               <div class="skin-name"><small>AVATAR SKIN</small><h2>{{selected.itemName}}</h2></div>
-              <div v-if="selected.itemCode==='SASUKE'" class="moves"><span><b>RUN</b> 닌자 달리기</span><span><b>CHIDORI</b> F키로 치도리 발동</span></div>
-              <div v-else-if="selected.itemCode==='HULK'" class="moves"><span><b>T</b> 변신 / 복귀</span><span><b>F</b> 펀치 · <b>G</b> 포효</span><span><b>SPACE</b> 강화 점프</span></div>
-              <div v-else class="moves"><span><b>FLIGHT</b> 더블 스페이스로 비행</span><span><b>BEAM</b> F키로 에너지 빔</span><span><b>CONTROL</b> 비행 중 Space 상승 · C 하강</span></div>
+              <div v-if="selected.itemCode==='SASUKE'" class="moves"><span><b>RUN</b> 닌자 달리기</span><span><b>SPACE ×2</b> 더블 점프</span><span><b>F</b> 치도리 · <b>G</b> 화둔</span><span><b>R</b> 기린 궁극기</span></div>
+              <div v-else-if="selected.itemCode==='HULK'" class="moves"><span><b>T</b> 변신 / 복귀</span><span><b>F</b> 펀치 · <b>G</b> 포효</span><span><b>R</b> 감마 폭발</span><span><b>SPACE</b> 강화 점프</span></div>
+              <div v-else class="moves"><span><b>T</b> 나노테크 슈트 변신 / 복귀</span><span><b>F</b> 리펄서 빔 · <b>G</b> 마이크로 미사일</span><span><b>R</b> 인피니티 스냅</span><span><b>FLIGHT</b> 더블 스페이스로 비행</span><span><b>CONTROL</b> 비행 중 Space 상승 · C 하강</span></div>
               <button v-if="!selected.inventoryId && tab==='shop'" class="gold" :disabled="busy || balance===null || balance<selected.priceChips" @click="purchase(selected.itemCode)">구매 · ${{selected.priceChips.toLocaleString()}}</button>
               <p v-if="!selected.inventoryId && balance!==null && balance<selected.priceChips" class="warning">보유 칩이 부족합니다.</p>
               <button v-else-if="tab==='shop' && selected.inventoryId" class="gold" @click="tab='owned'">옷장으로 이동</button>

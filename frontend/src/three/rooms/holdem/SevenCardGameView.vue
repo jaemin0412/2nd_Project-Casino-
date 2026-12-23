@@ -188,6 +188,59 @@ function calcRaiseTarget(mult) {
   return Math.min(maxBet, raw);
 }
 
+function sitFirstAvailableSeat() {
+  return new Promise((resolve) => {
+    if (!props.socket?.connected) return resolve(false);
+    const target =
+      dedupedSeats.value.find((s) => s.isEmpty) ||
+      dedupedSeats.value.find((s) => s.isBot);
+    if (!target) return resolve(false);
+
+    isSitting = true;
+    props.socket.emit(
+      'table:sit',
+      {
+        roomId: scopedRoomId.value,
+        seatIndex: target.seatIndex,
+        userId: getUserId(),
+        nickname: props.user?.nickname || 'PLAYER',
+        avatar: '🎴',
+        stack: Number(displayBalance.value || 0),
+        gameType: 'SEOTDA', // SevenCardGameView는 'SEVEN_CARD'
+        replaceBot: true,
+      },
+      (res) => {
+        isSitting = false;
+        if (!res?.ok) {
+          notifyRoomLock(res?.reason || res?.message || '좌석 착석에 실패했습니다.');
+          return resolve(false);
+        }
+        resolve(true);
+      },
+    );
+  });
+}
+
+async function onStartOrNextHand() {
+  clearTimeout(autoNextTimer);
+  selectedDiscardId.value = null;
+  isDiscarding.value = false;
+  if (!props.socket?.connected) return;
+
+  if (!humanSeat.value) {
+    const sat = await sitFirstAvailableSeat();
+    if (!sat) return;
+  }
+
+  props.socket.emit('table:start', { roomId: scopedRoomId.value }, (res) => {
+    if (!res?.ok) {
+      const msg = res?.reason || res?.message || '핸드를 시작할 수 없습니다.';
+      notifyRoomLock(msg);
+      console.warn('[GAME] 핸드 시작 거부:', msg);
+    }
+  });
+}
+
 function isCardVisible(seat, card, cardIdx) {
   if (!card || card.hidden) return false;
   if (seat.isHuman || street.value === 'SHOWDOWN') return true;

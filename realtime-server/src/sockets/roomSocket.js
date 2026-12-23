@@ -1,5 +1,5 @@
 // C:\Users\keduit\Desktop\2nd_Project(Casino)\2nd_Project(Casino)\realtime-server\src\sockets\roomSocket.js
-const MAX_SEATS = 6;
+const MAX_SEATS = 5;
 const SB = 500;
 const BB = 1000;
 const ANTE = 500;
@@ -289,6 +289,33 @@ function createBotSeat(seatIndex, botIdx = 0) {
   };
 }
 
+function createHumanSeat(seatIndex, entry, queuedForNextHand = false) {
+  const nextStack = Math.max(0, Number(entry.stack ?? 0));
+  return {
+    seatIndex,
+    type: 'human',
+    socketId: entry.socketId,
+    userId: String(entry.userId),
+    nickname: entry.nickname || 'PLAYER',
+    avatar: entry.avatar || '★',
+    stack: nextStack,
+    isBot: false,
+    isHuman: true,
+    isEmpty: false,
+    disconnected: false,
+    queuedForNextHand,
+    folded: queuedForNextHand,
+    acted: queuedForNextHand,
+    roundBet: 0,
+    potContribution: 0,
+    handStartStack: nextStack,
+    cards: [],
+    discardedCard: null,
+    handLabel: '',
+    lastAction: queuedForNextHand ? '대기중...' : '착석 완료',
+  };
+}
+
 function createInitialGameState() {
   return {
     street: 'IDLE',
@@ -313,6 +340,10 @@ function getOrCreateRoom(roomId, gameType = 'HOLDEM', defaultAiCount = 4) {
   const key = String(roomId || 'default-room');
   let room = rooms.get(key);
   if (room) {
+    if (room.seats.length > MAX_SEATS) {
+      room.seats = room.seats.slice(0, MAX_SEATS).map((s, i) => ({ ...s, seatIndex: i }));
+    }
+    if (!Array.isArray(room.pendingQueue)) room.pendingQueue = [];
     if (!room.gameType) room.gameType = normalizeGameType(gameType);
     if (!room.game) room.game = createInitialGameState();
     return room;
@@ -329,11 +360,97 @@ function getOrCreateRoom(roomId, gameType = 'HOLDEM', defaultAiCount = 4) {
     aiCount,
     handNo: 0,
     seats,
+    pendingQueue: [],
     game: createInitialGameState(),
     updatedAt: Date.now(),
   };
   rooms.set(key, room);
   return room;
+}
+
+function enqueuePendingHuman(room, entry) {
+  if (!Array.isArray(room.pendingQueue)) room.pendingQueue = [];
+  const idx = room.pendingQueue.findIndex(
+    (q) => q.userId === String(entry.userId) || q.socketId === entry.socketId,
+  );
+  const normalized = {
+    socketId: entry.socketId,
+    userId: String(entry.userId),
+    nickname: entry.nickname || 'PLAYER',
+    avatar: entry.avatar || '★',
+    stack: Math.max(0, Number(entry.stack ?? 0)),
+    preferredSeat: Number.isInteger(Number(entry.preferredSeat)) ? Number(entry.preferredSeat) : -1,
+    status: '대기중...',
+    enqueuedAt: Date.now(),
+  };
+  if (idx >= 0) room.pendingQueue[idx] = { ...room.pendingQueue[idx], ...normalized };
+  else room.pendingQueue.push(normalized);
+}
+
+function removeFromPendingQueue(room, socketId, userId = null) {
+  if (!Array.isArray(room.pendingQueue) || room.pendingQueue.length === 0) return false;
+  const before = room.pendingQueue.length;
+  room.pendingQueue = room.pendingQueue.filter((q) => {
+    const matchSocket = socketId && q.socketId === socketId;
+    const matchUser = userId && q.userId === String(userId);
+    return !(matchSocket || matchUser);
+  });
+  return room.pendingQueue.length !== before;
+}
+
+function findEvictableBotSeatIndex(room, preferredSeat = -1) {
+  if (
+    preferredSeat >= 0 &&
+    preferredSeat < MAX_SEATS &&
+    room.seats[preferredSeat]?.type === 'bot'
+  ) {
+    return preferredSeat;
+  }
+  for (let i = MAX_SEATS - 1; i >= 0; i--) {
+    if (room.seats[i]?.type === 'bot') return i;
+  }
+  return -1;
+}
+
+function reconcilePendingQueueBeforeHand(room) {
+  if (!Array.isArray(room.pendingQueue) || room.pendingQueue.length === 0) return false;
+  let changed = false;
+
+  while (room.pendingQueue.length > 0) {
+    const nextHuman = room.pendingQueue[0];
+    const alreadySeated = room.seats.some((s) => s.type === 'human' && s.userId === nextHuman.userId);
+    if (alreadySeated) {
+      room.pendingQueue.shift();
+      changed = true;
+      continue;
+    }
+
+    let targetIdx = -1;
+    if (
+      nextHuman.preferredSeat >= 0 &&
+      nextHuman.preferredSeat < MAX_SEATS &&
+      room.seats[nextHuman.preferredSeat]?.isEmpty
+    ) {
+      targetIdx = nextHuman.preferredSeat;
+    } else {
+      targetIdx = room.seats.findIndex((s) => s?.isEmpty);
+    }
+
+    if (targetIdx === -1) {
+      const botIdx = findEvictableBotSeatIndex(room, nextHuman.preferredSeat);
+      if (botIdx === -1) break;
+      targetIdx = botIdx;
+      pushRoomLog(room, `AI ${room.seats[botIdx].nickname} 퇴장 · ${nextHuman.nickname} 입장`);
+    }
+
+    room.pendingQueue.shift();
+    room.seats[targetIdx] = createHumanSeat(targetIdx, nextHuman, false);
+    changed = true;
+  }
+
+  room.aiCount = room.seats.filter((s) => s.type === 'bot').length;
+  if (changed) room.updatedAt = Date.now();
+  return changed;
 }
 
 function clearBotTimer(roomId) {
@@ -357,13 +474,31 @@ function clearDisconnectTimer(roomId, userId) {
 function serializeTableStateForSocket(room, viewerSocketId) {
   const revealAll = room.game.street === 'SHOWDOWN';
   const totalPot = room.seats.reduce((sum, s) => sum + (s.potContribution || 0), 0);
+  const handLocked = isHandActiveInRoom(room);
+  const pendingQueue = Array.isArray(room.pendingQueue) ? room.pendingQueue : [];
+  const viewerWaiting = pendingQueue.find((q) => q.socketId === viewerSocketId) || null;
 
   return {
     roomId: room.roomId,
     gameType: room.gameType,
+    maxSeats: MAX_SEATS,
     aiCount: room.aiCount,
     handNo: room.handNo,
     totalPot,
+    handLocked,
+    waitingPlayers: pendingQueue.map((q) => ({
+      userId: q.userId,
+      nickname: q.nickname,
+      avatar: q.avatar,
+      status: '대기중...',
+    })),
+    viewerWaiting: viewerWaiting
+      ? {
+          userId: viewerWaiting.userId,
+          nickname: viewerWaiting.nickname,
+          status: '대기중...',
+        }
+      : null,
     game: {
       street: room.game.street,
       phase: room.game.phase || room.game.street,
@@ -379,7 +514,6 @@ function serializeTableStateForSocket(room, viewerSocketId) {
       resultBanner: room.game.resultBanner,
       settlements: room.game.settlements,
     },
-    // 1) serializeTableStateForSocket: SEVEN_CARD 오픈카드 & SEOTDA 마스킹 보강
     seats: room.seats.map((s) => {
       const isOwner = s.type === 'human' && s.socketId === viewerSocketId;
       const cards = (s.cards || []).map((c, i) => {
@@ -432,7 +566,7 @@ function untrackSocketRoom(socketId, roomId) {
 }
 
 function releaseUserSeatsInRoom(room, socketId, userId = null) {
-  let changed = false;
+  let changed = removeFromPendingQueue(room, socketId, userId);
   for (const seat of room.seats) {
     const matchSocket = socketId && seat.socketId === socketId;
     const matchUser = userId && seat.userId === String(userId);
@@ -505,6 +639,19 @@ function finishHandWithWinners(io, room, winners, summary, revealAll) {
   room.game.settlements = settlements;
   room.updatedAt = Date.now();
   emitRoomState(io, room);
+
+  if (room.pendingQueue?.length > 0) {
+    setTimeout(() => {
+      withRoomLock(room.roomId, () => {
+        const targetRoom = rooms.get(room.roomId);
+        if (!targetRoom) return;
+        if (!['SHOWDOWN', 'FINISHED', 'IDLE'].includes(targetRoom.game.street)) return;
+        reconcilePendingQueueBeforeHand(targetRoom);
+        targetRoom.updatedAt = Date.now();
+        emitRoomState(io, targetRoom);
+      });
+    }, 1500);
+  }
 }
 
 function runShowdown(io, room) {
@@ -713,7 +860,7 @@ function applyGameAction(io, room, idx, type, raiseTo = 0) {
     s.acted = true;
     s.lastAction = s.isBot ? '대기 중' : s.stack === 0 ? `ALL-IN ${pay.toLocaleString()}` : `콜 ${pay.toLocaleString()}`;
     pushRoomLog(room, `${s.nickname} 콜 ${pay.toLocaleString()}`);
-    } else if (['RAISE', 'PING', 'DDADANG', 'HALF', 'ALLIN'].includes(type)) {
+  } else if (['RAISE', 'PING', 'DDADANG', 'HALF', 'ALLIN'].includes(type)) {
     const maxBet = (s.roundBet || 0) + s.stack;
     let target = Number(raiseTo) || room.game.currentBet + BB;
     if (type === 'PING') {
@@ -769,6 +916,8 @@ function applyGameAction(io, room, idx, type, raiseTo = 0) {
 
 function startRoomHand(io, room) {
   clearBotTimer(room.roomId);
+  reconcilePendingQueueBeforeHand(room);
+
   for (const s of room.seats) {
     if (s.isEmpty) {
       s.cards = [];
@@ -909,6 +1058,8 @@ module.exports = (io, socket) => {
           existingSeat.disconnected = false;
           if (user?.nickname) existingSeat.nickname = user.nickname;
         }
+        const queued = room.pendingQueue.find((q) => q.userId === String(userId));
+        if (queued) queued.socketId = socket.id;
       }
 
       io.to(`room:${key}`).emit('room:userJoined', { socketId: socket.id, user });
@@ -952,6 +1103,10 @@ module.exports = (io, socket) => {
       }
 
       if (isHandActiveInRoom(room)) {
+        socket.emit('table:error', {
+          code: 'HAND_IN_PROGRESS',
+          message: '라운드 진행 중에는 게임 모드를 변경할 수 없습니다.',
+        });
         return reply({
           ok: false,
           code: 'HAND_IN_PROGRESS',
@@ -990,6 +1145,45 @@ module.exports = (io, socket) => {
       const normalizedUserId = userId != null ? String(userId) : socket.id;
       clearDisconnectTimer(key, normalizedUserId);
 
+      const currentSeated = room.seats.find(
+        (s) => s.type === 'human' && (s.socketId === socket.id || s.userId === normalizedUserId),
+      );
+      const handActive = isHandActiveInRoom(room);
+
+      // 이미 착석한 플레이어의 좌석 이동은 라운드 중 차단
+      if (currentSeated && currentSeated.seatIndex !== idx && handActive) {
+        socket.emit('table:error', {
+          code: 'HAND_IN_PROGRESS',
+          message: '라운드 진행 중에는 좌석을 이동할 수 없습니다.',
+        });
+        return reply({
+          ok: false,
+          code: 'HAND_IN_PROGRESS',
+          reason: '라운드 진행 중에는 좌석을 이동할 수 없습니다.',
+          seatIndex: currentSeated.seatIndex,
+        });
+      }
+
+      // 신규 플레이어가 라운드 중에 입장하면 대기열(대기중...)로 편입
+      if (!currentSeated && handActive) {
+        enqueuePendingHuman(room, {
+          socketId: socket.id,
+          userId: normalizedUserId,
+          nickname,
+          avatar,
+          stack,
+          preferredSeat: idx,
+        });
+        room.updatedAt = Date.now();
+        emitRoomState(io, room);
+        return reply({
+          ok: true,
+          queuedForNextHand: true,
+          status: '대기중...',
+          preferredSeat: idx,
+        });
+      }
+
       const isSameOwner =
         targetSeat.type === 'human' &&
         (targetSeat.socketId === socket.id || targetSeat.userId === normalizedUserId);
@@ -1010,33 +1204,15 @@ module.exports = (io, socket) => {
         }
       }
 
+      removeFromPendingQueue(room, socket.id, normalizedUserId);
+
       const wasBot = targetSeat.type === 'bot';
       const nextStack = Math.max(0, Number(stack ?? 0));
-      const inProgress = !['IDLE', 'FINISHED', 'SHOWDOWN'].includes(room.game.street);
-
-      room.seats[idx] = {
-        seatIndex: idx,
-        type: 'human',
-        socketId: socket.id,
-        userId: normalizedUserId,
-        nickname: nickname || 'PLAYER',
-        avatar: avatar || '★',
-        stack: nextStack,
-        isBot: false,
-        isHuman: true,
-        isEmpty: false,
-        disconnected: false,
-        queuedForNextHand: inProgress,
-        folded: inProgress,
-        acted: inProgress,
-        roundBet: 0,
-        potContribution: 0,
-        handStartStack: nextStack,
-        cards: [],
-        discardedCard: null,
-        handLabel: '',
-        lastAction: inProgress ? '다음 핸드 대기' : '착석 완료',
-      };
+      room.seats[idx] = createHumanSeat(
+        idx,
+        { socketId: socket.id, userId: normalizedUserId, nickname, avatar, stack: nextStack },
+        false,
+      );
       if (wasBot) room.aiCount = room.seats.filter((s) => s.type === 'bot').length;
 
       room.updatedAt = Date.now();
@@ -1048,7 +1224,7 @@ module.exports = (io, socket) => {
       if (playableCount >= 2 && ['IDLE', 'FINISHED', 'SHOWDOWN'].includes(room.game.street)) {
         startRoomHand(io, room);
       }
-      reply({ ok: true, seatIndex: idx, queuedForNextHand: inProgress });
+      reply({ ok: true, seatIndex: idx, queuedForNextHand: false });
     });
   });
 
@@ -1121,6 +1297,13 @@ module.exports = (io, socket) => {
     withRoomLock(key, () => {
       const room = rooms.get(key);
       if (!room) return reply({ ok: false, reason: 'ROOM_NOT_FOUND' });
+      if (isHandActiveInRoom(room)) {
+        socket.emit('table:error', {
+          code: 'HAND_IN_PROGRESS',
+          message: '라운드 진행 중에는 좌석을 비울 수 없습니다.',
+        });
+        return reply({ ok: false, code: 'HAND_IN_PROGRESS', reason: '라운드 진행 중에는 좌석을 비울 수 없습니다.' });
+      }
       const idx = Number(seatIndex);
       const seat = room.seats[idx];
       if (!seat || seat.type !== 'human' || seat.socketId !== socket.id) {
@@ -1141,6 +1324,19 @@ module.exports = (io, socket) => {
     withRoomLock(key, () => {
       const room = rooms.get(key);
       if (!room) return reply({ ok: false, reason: 'ROOM_NOT_FOUND' });
+
+      if (isHandActiveInRoom(room)) {
+        socket.emit('table:error', {
+          code: 'HAND_IN_PROGRESS',
+          message: '봇 추가/제거는 라운드 시작 전에만 가능합니다.',
+        });
+        return reply({
+          ok: false,
+          code: 'HAND_IN_PROGRESS',
+          reason: '봇 추가/제거는 라운드 시작 전에만 가능합니다.',
+          aiCount: room.aiCount,
+        });
+      }
 
       const humanCount = room.seats.filter((s) => s.type === 'human').length;
       const desiredBots = Math.max(0, Math.min(MAX_SEATS - humanCount, Number(aiCount ?? 0)));
@@ -1172,7 +1368,7 @@ module.exports = (io, socket) => {
       withRoomLock(key, () => {
         const room = rooms.get(key);
         if (!room) return;
-        let marked = false;
+        let marked = removeFromPendingQueue(room, socket.id, null);
         for (const seat of room.seats) {
           if (seat.type === 'human' && seat.socketId === socket.id) {
             seat.disconnected = true;

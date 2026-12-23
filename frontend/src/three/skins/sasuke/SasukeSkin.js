@@ -26,7 +26,7 @@ function releaseModel(root) {
 }
 
 export class SasukeSkin {
-  constructor(scene) {
+  constructor(scene, { sound = true } = {}) {
     this.group = new THREE.Group();
     this.group.name = 'sasuke-avatar';
     this.group.visible = false;
@@ -34,7 +34,7 @@ export class SasukeSkin {
     this.model = null;
     this.mixer = null;
     this.actions = new Map();
-    this.effect = new ChidoriEffect(scene);
+    this.effect = new ChidoriEffect(scene, { sound });
     this.combat = new UltimateController(scene,['sasuke-fireball','sasuke-kirin']);
     this.origin = new THREE.Vector3();
     this.yaw = 0;

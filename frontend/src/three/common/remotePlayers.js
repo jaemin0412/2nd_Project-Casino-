@@ -1,6 +1,6 @@
 // C:\Users\keduit\Desktop\2nd_Project(Casino)\2nd_Project(Casino)\frontend\src\three\common\remotePlayers.js
 import * as THREE from 'three';
-import { createPlayerAvatarController } from './playerAvatar.js';
+import { RemoteSkinAvatarController } from '../skins/RemoteSkinAvatarController.js';
 import { createChatBubble } from './chatBubble.js';
 
 const NICKNAME_HEIGHT_OFFSET = 2.08;
@@ -90,6 +90,8 @@ export class RemotePlayersManager {
           existing.currentPos.z,
         );
       }
+      if (data.avatarState !== undefined) existing.avatarState = data.avatarState;
+      existing.avatar.setSnapshot(existing.avatarState, existing.container.visible);
       return;
     }
 
@@ -104,9 +106,10 @@ export class RemotePlayersManager {
     this.scene.add(container);
 
     // 기존 3D 캐릭터 컨트롤러를 원격 유저용으로 생성 (3인칭 상시 표시)
-    const avatar = createPlayerAvatarController({ scene: container });
+    const avatar = new RemoteSkinAvatarController(container);
     avatar?.setMode('third');
-    avatar?.syncTransform(startPos, startRotY);
+    avatar.syncTransform(startPos, startRotY);
+    avatar.setSnapshot(data.avatarState, container.visible);
 
     const labelSprite = createNicknameSprite(nickname);
     labelSprite.position.set(startPos.x, startPos.y + NICKNAME_HEIGHT_OFFSET, startPos.z);
@@ -115,6 +118,7 @@ export class RemotePlayersManager {
     this.players.set(data.socketId, {
       container,
       avatar,
+      avatarState: data.avatarState,
       labelSprite,
       roomId,
       nickname,
@@ -134,7 +138,7 @@ export class RemotePlayersManager {
     const nextSprite = createNicknameSprite(newNickname);
     nextSprite.position.set(
       player.currentPos.x,
-      player.currentPos.y + NICKNAME_HEIGHT_OFFSET,
+      player.currentPos.y + player.avatar.labelHeight,
       player.currentPos.z,
     );
     player.container.add(nextSprite);
@@ -145,13 +149,14 @@ export class RemotePlayersManager {
     this.localRoomId = roomId;
     this.players.forEach((player) => {
       player.container.visible = player.roomId === this.localRoomId;
+      player.avatar.setSnapshot(player.avatarState, player.container.visible);
     });
   }
 
-  triggerPlayerAction(socketId, action, timeScale = 1.0) {
+  triggerPlayerAction(socketId, action, timeScale = 1.0, context) {
     const player = this.players.get(socketId);
     if (!player || !player.container.visible || !action) return;
-    player.avatar?.triggerAction?.(action, timeScale);
+    return player.avatar.triggerNetworkAction(action, timeScale, context);
   }
   
   showChatBubble(socketId, message) {
@@ -169,7 +174,7 @@ export class RemotePlayersManager {
     // 원점(0, 2.35, 0) 대신 상대 아바타의 현재 좌표 기준으로 배치
     bubble.sprite.position.set(
       player.currentPos.x,
-      player.currentPos.y + 2.45,
+      player.currentPos.y + player.avatar.labelHeight + .37,
       player.currentPos.z,
     );
     player.container.add(bubble.sprite);
@@ -201,7 +206,7 @@ export class RemotePlayersManager {
       if (player.chatBubble) {
         player.chatBubble.sprite.position.set(
           player.currentPos.x,
-          player.currentPos.y + 2.45,
+          player.currentPos.y + player.avatar.labelHeight + .37,
           player.currentPos.z,
         );
         if (!player.chatBubble.update(dt)) {
@@ -238,7 +243,7 @@ export class RemotePlayersManager {
 
       player.labelSprite.position.set(
         player.currentPos.x,
-        player.currentPos.y + NICKNAME_HEIGHT_OFFSET,
+        player.currentPos.y + player.avatar.labelHeight,
         player.currentPos.z,
       );
     });

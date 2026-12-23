@@ -10,44 +10,6 @@ import HoldemRulesModal from './HoldemRulesModal.vue';
 import SevenCardGameView from './SevenCardGameView.vue';
 import SeotdaGameView from './SeotdaGameView.vue';
 
-// --- 잠금 토스트 & 대기열 상태 ---
-const roomNotice = ref('');
-const waitingPlayers = ref([]);
-const viewerWaiting = ref(null);
-const handLocked = ref(false);
-let roomNoticeTimer = null;
-
-function notifyRoomLock(message) {
-  if (!message) return;
-  console.warn('[TABLE LOCK]', message);
-  roomNotice.value = message;
-  if (roomNoticeTimer) clearTimeout(roomNoticeTimer);
-  roomNoticeTimer = setTimeout(() => {
-    roomNotice.value = '';
-  }, 2600);
-}
-
-// table:state 수신 핸들러 내부에 추가
-function syncQueueAndLock(state = {}) {
-  handLocked.value = Boolean(state.handLocked);
-  waitingPlayers.value = Array.isArray(state.waitingPlayers) ? state.waitingPlayers : [];
-  viewerWaiting.value = state.viewerWaiting || null;
-}
-
-// table:error 수신 핸들러 등록
-function onTableError(err = {}) {
-  notifyRoomLock(err.message || '라운드 진행 중에는 해당 작업을 할 수 없습니다.');
-}
-
-// socket 바인딩 시점에 등록 (기존 socket.on('table:state', ...) 옆)
-socket.on('table:error', onTableError);
-
-// 기존 onBeforeUnmount 내부에 정리 추가
-onBeforeUnmount(() => {
-  if (roomNoticeTimer) clearTimeout(roomNoticeTimer);
-  socket.off('table:error', onTableError);
-});
-
 const serverTotalPot = ref(null);
 const effectiveTotalPot = computed(() =>
   props.socket?.connected && typeof serverTotalPot.value === 'number'

@@ -369,9 +369,9 @@ onBeforeUnmount(() => {
 
 // 1) 1장 버리기 중복 전송 방지 + 쇼다운 카드 노출 보정
 const isDiscarding = ref(false);
-
-// 2) 베팅 가능 여부 계산
-const canActBet = computed(() => isHumanTurn.value && !isSettling.value && Number(humanSeat.value?.stack || 0) > 0);
+const canActBet = computed(
+  () => isHumanTurn.value && !isSettling.value && Number(humanSeat.value?.stack || 0) > 0,
+);
 
 function onConfirmDiscardOne() {
   if (isDiscarding.value || !props.socket?.connected) return;
@@ -379,7 +379,8 @@ function onConfirmDiscardOne() {
   if (cards.length < 3) return;
 
   const targetKey = selectedDiscardId.value ?? String(cards[cards.length - 1]?.id ?? '');
-  const discarded = cards.find((c) => String(c?.id ?? c?.label) === targetKey) || cards[cards.length - 1];
+  const discarded =
+    cards.find((c) => String(c?.id ?? c?.label) === targetKey) || cards[cards.length - 1];
 
   isDiscarding.value = true;
   props.socket.emit(

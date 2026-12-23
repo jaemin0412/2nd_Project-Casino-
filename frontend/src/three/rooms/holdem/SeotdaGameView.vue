@@ -182,6 +182,14 @@ function resolveHwatuImg(card) {
   return `${base}${path}`;
 }
 
+// <script setup> 안 resolveHwatuImg 근처에 추가
+const BASE_URL = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+
+function resolveJokboThumb(thumbKey) {
+  if (!thumbKey) return `${BASE_URL}/images/hwatu/1-kwang.jpg`;
+  return `${BASE_URL}/images/hwatu/${thumbKey}.jpg`;
+}
+
 function onHwatuImgError(e) {
   const img = e?.target;
   if (!img || img.dataset.fallbackDone === '1') return;
@@ -724,7 +732,7 @@ onBeforeUnmount(() => {
               <img
                 v-for="(t, ti) in j.thumbs"
                 :key="`${j.name}-${ti}`"
-                :src="`${(import.meta.env.BASE_URL || '/').replace(/\/$/, '')}/images/hwatu/${t}.jpg`"
+                :src="resolveJokboThumb(t)"
                 :alt="t"
                 @error="onHwatuImgError"
               />

@@ -650,6 +650,9 @@ function releaseUserSeatsInRoom(io, room, socketId, userId = null) {
   let changed = removeFromPendingQueue(room, socketId, userId);
   const handActive = isHandActiveInRoom(room);
   let activeTurnReleasedIdx = -1;
+  if (room.game.firstActorIdx === seat.seatIndex) {
+  room.game.firstActorIdx = -1;
+  }
   let releasedDuringHand = false;
 
   for (const seat of room.seats) {
@@ -1072,7 +1075,8 @@ function applyGameAction(io, room, idx, type, raiseTo = 0) {
   }
 
   const nextIdx = findNextActor(room, idx);
-  if (nextIdx !== -1) {
+    if (nextIdx !== -1) {
+    if (room.game.firstActorIdx === -1) room.game.firstActorIdx = nextIdx;
     room.game.activeTurnIdx = nextIdx;
     room.updatedAt = Date.now();
     emitRoomState(io, room);
@@ -1265,7 +1269,9 @@ module.exports = (io, socket) => {
           if (user?.nickname) existingSeat.nickname = user.nickname;
         }
         const queued = room.pendingQueue.find((q) => q.userId === String(userId));
+        cleanupGhostRoomIfNoHumans(room);
         if (queued) queued.socketId = socket.id;
+        
       }
 
       io.to(`room:${key}`).emit('room:userJoined', { socketId: socket.id, user });
@@ -1369,6 +1375,7 @@ module.exports = (io, socket) => {
       const currentSeated = room.seats.find(
         (s) => s.type === 'human' && (s.socketId === socket.id || s.userId === normalizedUserId),
       );
+      cleanupGhostRoomIfNoHumans(room);
       const handActive = isHandActiveInRoom(room);
 
       if (currentSeated && currentSeated.seatIndex !== idx && handActive) {
@@ -1458,6 +1465,7 @@ module.exports = (io, socket) => {
     const key = String(roomId);
     withRoomLock(key, () => {
       const room = getOrCreateRoom(key, gameType, aiCount);
+      cleanupGhostRoomIfNoHumans(room);
       reply(startRoomHand(io, room));
     });
   });

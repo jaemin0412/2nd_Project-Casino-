@@ -26,7 +26,7 @@ const PING_AMOUNT = 1000;
 
 const pokerVariant = ref('SEOTDA');
 const scopedRoomId = computed(() => `${props.roomId}:SEOTDA`);
-const selectedBotCount = ref(4);
+const selectedBotCount =ref(1);
 const autoNextHand = ref(false);
 const showRules = ref(false);
 const showJokboSidebar = ref(true);
@@ -326,15 +326,58 @@ function onExit() {
   emit('exit');
 }
 
+const prevRoundBets = new Map();
+const thrownChips = ref([]);
+function pushThrownChips(fromSeatId, amount, kind = 'CALL') {
+  const amt = Number(amount || 0);
+  if (!fromSeatId || amt <= 0) return;
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const chipCount = Math.min(5, Math.max(2, Math.ceil(amt / 1000)));
+  thrownChips.value.push({ id, fromSeatId, amount: amt, kind, chipCount });
+  setTimeout(() => {
+    thrownChips.value = thrownChips.value.filter((item) => item.id !== id);
+  }, 700);
+}
+
+function resolveMySettlement(settlements = [], mySeatIndex = -1) {
+  const myUserId = String(getUserId() ?? '');
+  const mySocketId = String(props.socket?.id ?? '');
+  const myNickname = String(props.user?.nickname ?? '');
+
+  return (Array.isArray(settlements) ? settlements : []).find((item) => {
+    if (!item) return false;
+    if (mySocketId && item.socketId && String(item.socketId) === mySocketId) return true;
+    if (myUserId && item.userId && String(item.userId) === myUserId) return true;
+    if (Number.isInteger(item.seatIndex) && item.seatIndex === mySeatIndex) return true;
+    if (myNickname && item.nickname && String(item.nickname) === myNickname) return true;
+    return false;
+  });
+}
+
 function handleTableState(state) {
   if (!state || state.roomId !== scopedRoomId.value || !Array.isArray(state.seats)) return;
   if (state.gameType && state.gameType !== 'SEOTDA') return;
   syncQueueAndLock(state);
-  }
+  
   if (typeof state.aiCount === 'number') selectedBotCount.value = state.aiCount;
 
   const myUserId = String(getUserId() ?? '');
   const mySocketId = String(props.socket?.id ?? '');
+
+  state.seats.forEach((s) => {
+  const key = `${state.handNo || 0}:${s.seatIndex}`;
+  const prevBet = Number(prevRoundBets.get(key) ?? 0);
+  const nextBet = Number(s.roundBet || 0);
+  if (nextBet > prevBet && !s.isEmpty) {
+    const isMe =
+      s.type === 'human' &&
+      ((props.socket?.id && String(s.socketId) === String(props.socket.id)) ||
+        (getUserId() && String(s.userId) === String(getUserId())));
+    const kind = String(s.lastAction || '').toUpperCase().includes('RAISE') ? 'RAISE' : 'CALL';
+    pushThrownChips(isMe ? 'human' : `bot-${s.seatIndex}`, nextBet - prevBet, kind);
+  }
+  prevRoundBets.set(key, nextBet);
+});
 
   seats.value = state.seats.map((s) => {
     const isMe =
@@ -361,34 +404,38 @@ function handleTableState(state) {
   });
 
   if (state.game) {
-    phase.value = state.game.phase || state.game.street || 'IDLE';
+    street.value = state.game.street || 'IDLE';
+    roundNumber.value = Number(state.game.roundNumber || 0);
     currentBet.value = Number(state.game.currentBet || 0);
-    lastRaiseAmount.value = Number(state.game.lastRaiseAmount || BB);
     activeTurnIdx.value = Number(state.game.activeTurnIdx ?? -1);
     firstActorIdx.value = Number(state.game.firstActorIdx ?? -1);
     handNumber.value = Number(state.handNo || 0);
+    communityCards.value = Array.isArray(state.game.communityCards) ? state.game.communityCards : [];
     logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
-    resultBanner.value = state.game.resultBanner || null;
-    if (phase.value !== 'DISCARD_ONE') isDiscarding.value = false;
 
-    const mySettle = (state.game.settlements || []).find(
-      (item) =>
-        (mySocketId && String(item.socketId) === mySocketId) ||
-        (myUserId && String(item.userId) === myUserId),
-    );
-    if (mySettle && Number(mySettle.handNo) > lastSettledHandNo && Number(mySettle.delta) !== 0) {
-      lastSettledHandNo = Number(mySettle.handNo);
-      isSettling.value = true;
+    const mySeat = seats.value.find((s) => s.isHuman);
+    const mySettle = resolveMySettlement(state.game.settlements, mySeat?.seatIndex ?? -1);
+    const rawBanner = state.game.resultBanner || null;
+    const settledDelta = Number(mySettle?.delta ?? rawBanner?.delta ?? 0);
+
+    resultBanner.value = rawBanner
+      ? {
+          ...rawBanner,
+          delta: settledDelta,
+        }
+      : null;
+
+    const handNo = Number(state.handNo || mySettle?.handNo || 0);
+    if (mySettle && handNo > lastSettledHandNo && settledDelta !== 0) {
+      lastSettledHandNo = handNo;
       emit('settle', {
-        delta: Number(mySettle.delta),
-        memo: `SEOTDA MULTI HAND #${mySettle.handNo}`,
-        done: () => {
-          isSettling.value = false;
-        },
+        delta: settledDelta,
+        memo: `SEOTDA MULTI HAND #${handNo}`,
       });
     }
   }
+}
 
 watch(
   () => resultBanner.value,
@@ -412,9 +459,11 @@ function bindSocketSync() {
   if (props.socket.connected) {
     props.socket.emit('room:join', {
       roomId: scopedRoomId.value,
-      gameType: 'SEOTDA',
-      aiCount: Number(selectedBotCount.value),
-      user: { userId: getUserId(), nickname: props.user?.nickname || 'PLAYER' },
+      gameType: 'SEOTDA', // 각 뷰에 맞게 'SEOTDA' / 'SEVEN_CARD'
+      user: {
+        userId: getUserId(),
+        nickname: props.user?.nickname || 'PLAYER',
+      },
     });
     props.socket.emit('table:setGameType', { roomId: scopedRoomId.value, gameType: 'SEOTDA' });
     props.socket.emit('table:sync', { roomId: scopedRoomId.value, gameType: 'SEOTDA' });
@@ -548,6 +597,27 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
+          <div
+            v-for="tc in thrownChips"
+            :key="tc.id"
+            class="thrown-chip-burst"
+            :class="[`from-${tc.fromSeatId}`, String(tc.kind || 'CALL').toLowerCase()]"
+          >
+            <span
+              v-for="n in tc.chipCount"
+              :key="n"
+              class="burst-disc"
+              :style="{
+                '--dx': `${(n - (tc.chipCount + 1) / 2) * 14}px`,
+                '--dy': `${-(n % 3) * 6}px`,
+              }"
+            />
+            <span class="burst-label">
+              {{ tc.kind === 'RAISE' ? '레이즈' : tc.kind === 'BLIND' ? '블라인드' : '콜' }}
+              +{{ Number(tc.amount || 0).toLocaleString() }}
+            </span>
+          </div>
+
           <div v-if="isDiscardStage" class="discard-box">
             <div class="discard-title">3장 중 <b>버릴 1장</b>을 선택하세요</div>
             <div class="discard-cards">
@@ -650,6 +720,15 @@ onBeforeUnmount(() => {
         <ul class="jokbo-list">
           <li v-for="j in JOKBO_LIST" :key="j.name">
             <span class="j-rank">{{ j.rank }}</span>
+            <div class="j-thumbs">
+              <img
+                v-for="(t, ti) in j.thumbs"
+                :key="`${j.name}-${ti}`"
+                :src="`${(import.meta.env.BASE_URL || '/').replace(/\/$/, '')}/images/hwatu/${t}.jpg`"
+                :alt="t"
+                @error="onHwatuImgError"
+              />
+              </div>
             <div>
               <div class="j-name">{{ j.name }}</div>
               <div class="j-desc">{{ j.desc }}</div>
@@ -917,4 +996,51 @@ onBeforeUnmount(() => {
 }
 .toast-fade-enter-active, .toast-fade-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
 .toast-fade-enter-from, .toast-fade-leave-to { opacity: 0; transform: translate(-50%, -8px); }
+.thrown-chip-burst {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  z-index: 8;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: flyToCenter 0.65s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
+}
+.thrown-chip-burst.from-bot-0,
+.thrown-chip-burst.from-bot-1 { --sx: -260px; --sy: -90px; }
+.thrown-chip-burst.from-bot-2,
+.thrown-chip-burst.from-bot-3 { --sx: 260px; --sy: -90px; }
+.thrown-chip-burst.from-bot-4,
+.thrown-chip-burst.from-bot-5 { --sx: 260px; --sy: 70px; }
+.thrown-chip-burst.from-human { --sx: 0px; --sy: 190px; }
+.burst-disc {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px dashed #ffffff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+  background: radial-gradient(circle at 35% 30%, #fde047, #d97706);
+  transform: translate(var(--dx, 0px), var(--dy, 0px));
+}
+.thrown-chip-burst.call .burst-disc {
+  background: radial-gradient(circle at 35% 30%, #5eead4, #0f766e);
+}
+.burst-label {
+  margin-top: 34px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid #fbbf24;
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+@keyframes flyToCenter {
+  0% { opacity: 1; transform: translate(var(--sx, 0px), var(--sy, 0px)) scale(0.85); }
+  75% { opacity: 1; transform: translate(0px, 0px) scale(1.08); }
+  100% { opacity: 0; transform: translate(0px, 0px) scale(0.9); }
+}
 </style>

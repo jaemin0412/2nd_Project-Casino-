@@ -16,6 +16,7 @@ const {
   roomNotice,
   waitingPlayers,
   viewerWaiting,
+  handLocked,
   notifyRoomLock,
   syncQueueAndLock,
   bindGuardSocket,
@@ -23,39 +24,50 @@ const {
 
 const BB = 1000;
 const PING_AMOUNT = 1000;
+const BASE_URL = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
 
 const pokerVariant = ref('SEOTDA');
-const scopedRoomId = computed(() => `${props.roomId}:SEOTDA`);
-const selectedBotCount =ref(1);
+const baseRoomId = computed(() =>
+  String(props.roomId || 'holdem-room-1').replace(/:(HOLDEM|SEOTDA|SEVEN_CARD)$/i, ''),
+);
+const scopedRoomId = computed(() => `${baseRoomId.value}:SEOTDA`);
+const selectedBotCount = ref(1);
 const autoNextHand = ref(false);
 const showRules = ref(false);
 const showJokboSidebar = ref(true);
 const displayBalance = ref(Math.max(0, Number(props.chipBalance || 0)));
 
 const seats = ref([]);
-const phase = ref('IDLE'); // IDLE | BET_1 | DISCARD_ONE | BET_2 | SHOWDOWN | FINISHED
+const phase = ref('IDLE'); // IDLE | BETTING_1 | DISCARD_ONE | BETTING_FINAL | SHOWDOWN | FINISHED
+const roundNumber = ref(0);
 const activeTurnIdx = ref(-1);
 const firstActorIdx = ref(-1);
 const handNumber = ref(0);
 const currentBet = ref(0);
 const lastRaiseAmount = ref(BB);
+const serverTotalPot = ref(null);
 const logs = ref([]);
+const thrownChips = ref([]);
 const resultBanner = ref(null);
 const winnerShowcase = ref(null);
 const isSettling = ref(false);
 const isDiscarding = ref(false);
+const isSitting = ref(false);
+const isStartingHand = ref(false);
 const selectedDiscardId = ref(null);
 const modeSwitchNotice = ref('');
 
 let autoNextTimer = null;
-let isSitting = false;
 let isRevertingVariant = false;
 let lastSettledHandNo = 0;
+let lastSeenHandNo = -1;
+let hasInitialSync = false;
+const prevRoundBets = new Map();
 
 const JOKBO_LIST = [
   { rank: '1위', name: '38광땡', desc: '3광 + 8광 (최상위 족보)', thumbs: ['3-kwang', '8-kwang'] },
   { rank: '2위', name: '18광땡 / 13광땡', desc: '1광+8광 또는 1광+3광', thumbs: ['1-kwang', '8-kwang'] },
-  { rank: '3위', name: '장땡 ~ 1땡', desc: '같은 월 2장 (10땡 > 9땡 > ... > 1땡)', thumbs: ['10-yul', '10-yul'] },
+  { rank: '3위', name: '장땡 ~ 1땡', desc: '같은 월 2장 (장땡 > 9땡 > ... > 1땡)', thumbs: ['10-yul', '10-yul'] },
   { rank: '4위', name: '알리', desc: '1월 + 2월', thumbs: ['1-kwang', '2-yul'] },
   { rank: '5위', name: '독사', desc: '1월 + 4월', thumbs: ['1-kwang', '4-yul'] },
   { rank: '6위', name: '구삥', desc: '1월 + 9월', thumbs: ['1-kwang', '9-yul'] },
@@ -73,7 +85,7 @@ watch(
 );
 
 const isHandInProgress = computed(
-  () => !['IDLE', 'SHOWDOWN', 'FINISHED'].includes(String(phase.value || 'IDLE').toUpperCase()),
+  () => !['IDLE', 'WAITING', 'SHOWDOWN', 'FINISHED', 'ENDED'].includes(String(phase.value || 'IDLE').toUpperCase()),
 );
 
 watch(pokerVariant, (next, prev) => {
@@ -93,11 +105,14 @@ watch(pokerVariant, (next, prev) => {
 
   modeSwitchNotice.value = '';
   clearTimeout(autoNextTimer);
-  if (props.socket?.connected) {
-    props.socket.emit('room:leave', {
-      roomId: scopedRoomId.value,
-      userId: getUserId(),
-    });
+  if (props.socket) {
+    props.socket.off('table:state', handleTableState);
+    if (props.socket.connected) {
+      props.socket.emit('room:leave', {
+        roomId: scopedRoomId.value,
+        userId: getUserId(),
+      });
+    }
   }
   const modeCode = next === 'SEVEN_CARD' ? 'sevencard' : 'holdem';
   emit('change-mode', modeCode);
@@ -115,10 +130,15 @@ const dedupedSeats = computed(() => {
 const humanSeat = computed(() => dedupedSeats.value.find((s) => s.isHuman) || null);
 const opponentSeats = computed(() => dedupedSeats.value.filter((s) => !s.isHuman));
 const leftOpponents = computed(() => opponentSeats.value.slice(0, 2));
-const rightOpponents = computed(() => opponentSeats.value.slice(2, 4));
+const rightOpponents = computed(() => opponentSeats.value.slice(2, 5));
 
 const totalPot = computed(() =>
   dedupedSeats.value.reduce((sum, s) => sum + Number(s.potContribution || 0), 0),
+);
+const effectiveTotalPot = computed(() =>
+  props.socket?.connected && typeof serverTotalPot.value === 'number'
+    ? serverTotalPot.value
+    : Number(totalPot.value || 0),
 );
 
 const callAmount = computed(() => {
@@ -132,14 +152,22 @@ const isHumanTurn = computed(() => {
   return Boolean(active?.isHuman && !active.folded && isHandInProgress.value);
 });
 
+const isDiscardStage = computed(() => {
+  const cards = humanSeat.value?.cards || [];
+  return (
+    isHandInProgress.value &&
+    (phase.value === 'DISCARD_ONE' || cards.length === 3) &&
+    !humanSeat.value?.folded
+  );
+});
+
+const canFold = computed(
+  () => (isHumanTurn.value || isDiscardStage.value) && !isSettling.value,
+);
+
 const canActBet = computed(
   () => isHumanTurn.value && !isSettling.value && phase.value !== 'DISCARD_ONE',
 );
-
-const isDiscardStage = computed(() => {
-  const cards = humanSeat.value?.cards || [];
-  return (phase.value === 'DISCARD_ONE' || cards.length === 3) && !humanSeat.value?.folded;
-});
 
 const previewRemainingCards = computed(() => {
   const cards = humanSeat.value?.cards || [];
@@ -156,6 +184,28 @@ function getUserId() {
   return props.user?.userId ?? props.user?.id ?? props.socket?.id ?? null;
 }
 
+function emitWithAck(eventName, payload, timeoutMs = 4500) {
+  return new Promise((resolve) => {
+    if (!props.socket?.connected) {
+      resolve({ ok: false, reason: '소켓 연결이 끊어져 있습니다.' });
+      return;
+    }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve({ ok: false, reason: '서버 응답 시간이 초과되었습니다.' });
+    }, timeoutMs);
+
+    props.socket.emit(eventName, payload, (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(res || { ok: false, reason: '서버 응답이 비어 있습니다.' });
+    });
+  });
+}
+
 function isCardVisible(seat, card) {
   if (!card || card.hidden) return false;
   if (seat?.isHuman || phase.value === 'SHOWDOWN') return true;
@@ -163,7 +213,7 @@ function isCardVisible(seat, card) {
 }
 
 function resolveHwatuImg(card) {
-  if (!card) return '';
+  if (!card || card.hidden) return '';
   const month = Number(card.month ?? card.rank ?? 0);
   const rawKind = String(card.kind || card.tag || '').toLowerCase();
   const kind =
@@ -176,67 +226,10 @@ function resolveHwatuImg(card) {
   const raw = card.image || `/images/hwatu/${month}-${kind}.jpg`;
   if (/^https?:\/\//i.test(raw)) return raw;
 
-  const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
   const path = raw.startsWith('/') ? raw : `/${raw}`;
-  if (base && path.startsWith(`${base}/`)) return path;
-  return `${base}${path}`;
+  if (BASE_URL && path.startsWith(`${BASE_URL}/`)) return path;
+  return `${BASE_URL}${path}`;
 }
-
-function sitFirstAvailableSeat() {
-  return new Promise((resolve) => {
-    if (!props.socket?.connected) return resolve(false);
-    const target =
-      dedupedSeats.value.find((s) => s.isEmpty) ||
-      dedupedSeats.value.find((s) => s.isBot);
-    if (!target) return resolve(false);
-
-    isSitting = true;
-    props.socket.emit(
-      'table:sit',
-      {
-        roomId: scopedRoomId.value,
-        seatIndex: target.seatIndex,
-        userId: getUserId(),
-        nickname: props.user?.nickname || 'PLAYER',
-        avatar: '🎴',
-        stack: Number(displayBalance.value || 0),
-        gameType: 'SEOTDA', // SevenCardGameView는 'SEVEN_CARD'
-        replaceBot: true,
-      },
-      (res) => {
-        isSitting = false;
-        if (!res?.ok) {
-          notifyRoomLock(res?.reason || res?.message || '좌석 착석에 실패했습니다.');
-          return resolve(false);
-        }
-        resolve(true);
-      },
-    );
-  });
-}
-
-async function onStartOrNextHand() {
-  clearTimeout(autoNextTimer);
-  selectedDiscardId.value = null;
-  isDiscarding.value = false;
-  if (!props.socket?.connected) return;
-
-  if (!humanSeat.value) {
-    const sat = await sitFirstAvailableSeat();
-    if (!sat) return;
-  }
-
-  props.socket.emit('table:start', { roomId: scopedRoomId.value }, (res) => {
-    if (!res?.ok) {
-      const msg = res?.reason || res?.message || '핸드를 시작할 수 없습니다.';
-      notifyRoomLock(msg);
-      console.warn('[GAME] 핸드 시작 거부:', msg);
-    }
-  });
-}
-
-// <script setup> 안 resolveHwatuImg 근처에 추가
-const BASE_URL = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
 
 function resolveJokboThumb(thumbKey) {
   if (!thumbKey) return `${BASE_URL}/images/hwatu/1-kwang.jpg`;
@@ -247,26 +240,93 @@ function onHwatuImgError(e) {
   const img = e?.target;
   if (!img || img.dataset.fallbackDone === '1') return;
   img.dataset.fallbackDone = '1';
-  const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
-  img.src = `${base}/images/hwatu/1-kwang.jpg`;
+  img.src = `${BASE_URL}/images/hwatu/1-kwang.jpg`;
+}
+
+async function sitFirstAvailableSeat() {
+  if (isSitting.value || !props.socket?.connected) return { ok: false };
+  const target =
+    dedupedSeats.value.find((s) => s.isEmpty) ||
+    dedupedSeats.value.find((s) => s.isBot);
+  if (!target) {
+    notifyRoomLock('착석 가능한 빈 좌석이 없습니다.');
+    return { ok: false };
+  }
+
+  isSitting.value = true;
+  try {
+    const res = await emitWithAck('table:sit', {
+      roomId: scopedRoomId.value,
+      seatIndex: target.seatIndex,
+      userId: getUserId(),
+      nickname: props.user?.nickname || 'PLAYER',
+      avatar: '🎴',
+      stack: Number(displayBalance.value || 0),
+      gameType: 'SEOTDA',
+      aiCount: Number(selectedBotCount.value),
+      replaceBot: true,
+      autoStart: false,
+    });
+    if (!res?.ok) {
+      notifyRoomLock(res?.reason || res?.message || '좌석 착석에 실패했습니다.');
+      return { ok: false };
+    }
+    if (res?.queuedForNextHand) {
+      notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
+    }
+    return res;
+  } finally {
+    isSitting.value = false;
+  }
+}
+
+async function onStartOrNextHand() {
+  clearTimeout(autoNextTimer);
+  if (isStartingHand.value || !props.socket?.connected) return;
+  selectedDiscardId.value = null;
+  isDiscarding.value = false;
+  isStartingHand.value = true;
+
+  try {
+    if (!humanSeat.value) {
+      const sitRes = await sitFirstAvailableSeat();
+      if (!sitRes?.ok || sitRes?.queuedForNextHand) return;
+    }
+
+    const res = await emitWithAck('table:start', {
+      roomId: scopedRoomId.value,
+      gameType: 'SEOTDA',
+      aiCount: Number(selectedBotCount.value),
+    });
+    if (!res?.ok) {
+      const msg = res?.reason || res?.message || '핸드를 시작할 수 없습니다.';
+      notifyRoomLock(msg);
+      console.warn('[SEOTDA] 핸드 시작 거부:', msg);
+    }
+  } finally {
+    isStartingHand.value = false;
+  }
 }
 
 function calcBetTarget(betType) {
   const me = humanSeat.value;
   if (!me) return 0;
   const maxBet = Number(me.roundBet || 0) + Math.max(0, Number(me.stack || 0));
-  const pot = Number(totalPot.value || 0);
+  const pot = Number(effectiveTotalPot.value || 0);
   const base = Math.max(Number(currentBet.value || 0), PING_AMOUNT);
 
   switch (betType) {
     case 'PING':
-      return Math.min(maxBet, base + PING_AMOUNT);
+      return Math.min(maxBet, Math.max(Number(currentBet.value || 0), 0) + PING_AMOUNT);
     case 'DDADANG':
-      return Math.min(maxBet, base + Math.max(PING_AMOUNT, Number(lastRaiseAmount.value || BB) * 2));
+      return Math.min(
+        maxBet,
+        Math.max(Number(currentBet.value || 0), 0) + Math.max(BB, Number(lastRaiseAmount.value || BB)) * 2,
+      );
     case 'CALL':
       return Math.min(maxBet, Number(currentBet.value || 0));
     case 'HALF':
-      return Math.min(maxBet, Number(currentBet.value || 0) + Math.max(PING_AMOUNT, Math.floor(pot * 0.5)));
+      return Math.min(maxBet, Number(currentBet.value || 0) + Math.max(BB, Math.floor(pot * 0.5)));
     case 'ALLIN':
       return maxBet;
     default:
@@ -282,7 +342,7 @@ function onSelectDiscardCard(card) {
 
 function onConfirmDiscardOne() {
   const cards = humanSeat.value?.cards || [];
-  if (cards.length < 3 || isDiscarding.value) return;
+  if (!isDiscardStage.value || cards.length < 3 || isDiscarding.value) return;
 
   const targetKey = selectedDiscardId.value ?? String(cards[cards.length - 1]?.id ?? '');
   const discarded = cards.find((c) => String(c?.id ?? c?.label) === targetKey) || cards[cards.length - 1];
@@ -299,15 +359,22 @@ function onConfirmDiscardOne() {
       },
       (res) => {
         isDiscarding.value = false;
-        if (res?.ok) selectedDiscardId.value = null;
-        else console.warn('[SEOTDA] 패 버리기 거부:', res?.reason);
+        if (res?.ok) {
+          selectedDiscardId.value = null;
+        } else {
+          const msg = res?.reason || '패 버리기에 실패했습니다.';
+          notifyRoomLock(msg);
+          console.warn('[SEOTDA] 패 버리기 거부:', msg);
+        }
       },
     );
   }
 }
 
 function onBetAction(type) {
-  if (!props.socket?.connected || !isHumanTurn.value) return;
+  if (!props.socket?.connected) return;
+  if (type === 'FOLD' ? !canFold.value : !canActBet.value) return;
+
   const target = calcBetTarget(type);
   props.socket.emit(
     'table:action',
@@ -318,21 +385,21 @@ function onBetAction(type) {
     },
     (res) => {
       if (!res?.ok && res?.reason) {
-        console.warn('[SEOTDA] 베팅 거부:', res?.reason);
+        notifyRoomLock(res.reason);
+        console.warn('[SEOTDA] 베팅 거부:', res.reason);
       }
     },
   );
 }
 
-function onSitSeat(seat) {
-  if (isSitting || !props.socket?.connected) return;
+async function onSitSeat(seat) {
+  if (isSitting.value || !props.socket?.connected) return;
   const seatIndex = Number.isInteger(seat?.seatIndex) ? seat.seatIndex : -1;
   if (seatIndex < 0) return;
 
-  isSitting = true;
-  props.socket.emit(
-    'table:sit',
-    {
+  isSitting.value = true;
+  try {
+    const res = await emitWithAck('table:sit', {
       roomId: scopedRoomId.value,
       seatIndex,
       userId: getUserId(),
@@ -340,45 +407,50 @@ function onSitSeat(seat) {
       avatar: '🎴',
       stack: Number(displayBalance.value || 0),
       gameType: 'SEOTDA',
+      aiCount: Number(selectedBotCount.value),
       replaceBot: true,
-    },
-    (res) => {
-      isSitting = false;
-      if (!res?.ok) {
-        notifyRoomLock(res?.reason || res?.message || '라운드 진행 중에는 좌석을 이동할 수 없습니다.');
-        return;
-      }
-      if (res?.queuedForNextHand) {
-        notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
-      };
-    },
-  );
+      autoStart: false,
+    });
+    if (!res?.ok) {
+      notifyRoomLock(res?.reason || res?.message || '라운드 진행 중에는 좌석을 이동할 수 없습니다.');
+      return;
+    }
+    if (res?.queuedForNextHand) {
+      notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
+    }
+  } finally {
+    isSitting.value = false;
+  }
 }
 
-function onChangeBotCount() {
+async function onChangeBotCount() {
   if (!props.socket?.connected) return;
-  props.socket.emit(
-    'table:setAiCount',
-    { roomId: scopedRoomId.value, aiCount: Number(selectedBotCount.value) },
-    (res) => {
-      if (res?.ok && typeof res.aiCount === 'number') selectedBotCount.value = res.aiCount;
-    },
-  );
+  const res = await emitWithAck('table:setAiCount', {
+    roomId: scopedRoomId.value,
+    aiCount: Number(selectedBotCount.value),
+  });
+  if (!res?.ok) {
+    if (typeof res?.aiCount === 'number') selectedBotCount.value = res.aiCount;
+    notifyRoomLock(res?.reason || res?.message || '봇 추가/제거는 라운드 시작 전에만 가능합니다.');
+    return;
+  }
+  if (typeof res.aiCount === 'number') selectedBotCount.value = res.aiCount;
 }
 
 function onExit() {
   clearTimeout(autoNextTimer);
-  if (props.socket?.connected) {
-    props.socket.emit('room:leave', {
-      roomId: scopedRoomId.value,
-      userId: getUserId(),
-    });
+  if (props.socket) {
+    props.socket.off('table:state', handleTableState);
+    if (props.socket.connected) {
+      props.socket.emit('room:leave', {
+        roomId: scopedRoomId.value,
+        userId: getUserId(),
+      });
+    }
   }
   emit('exit');
 }
 
-const prevRoundBets = new Map();
-const thrownChips = ref([]);
 function pushThrownChips(fromSeatId, amount, kind = 'CALL') {
   const amt = Number(amount || 0);
   if (!fromSeatId || amt <= 0) return;
@@ -399,7 +471,9 @@ function resolveMySettlement(settlements = [], mySeatIndex = -1) {
     if (!item) return false;
     if (mySocketId && item.socketId && String(item.socketId) === mySocketId) return true;
     if (myUserId && item.userId && String(item.userId) === myUserId) return true;
-    if (Number.isInteger(item.seatIndex) && item.seatIndex === mySeatIndex) return true;
+    if (mySeatIndex >= 0 && Number.isInteger(item.seatIndex) && item.seatIndex === mySeatIndex) {
+      return true;
+    }
     if (myNickname && item.nickname && String(item.nickname) === myNickname) return true;
     return false;
   });
@@ -410,20 +484,34 @@ function handleTableState(state) {
   if (state.gameType && state.gameType !== 'SEOTDA') return;
   syncQueueAndLock(state);
 
-  if (typeof state.aiCount === 'number') selectedBotCount.value = state.aiCount;
+  if (typeof state.totalPot === 'number') {
+    serverTotalPot.value = Number(state.totalPot);
+  }
+  if (typeof state.aiCount === 'number') {
+    selectedBotCount.value = state.aiCount;
+  }
+
+  const incomingHandNo = Number(state.handNo || 0);
+  if (incomingHandNo !== lastSeenHandNo) {
+    prevRoundBets.clear();
+    lastSeenHandNo = incomingHandNo;
+  }
+
+  const isFirstSync = !hasInitialSync;
+  hasInitialSync = true;
 
   const myUserId = String(getUserId() ?? '');
   const mySocketId = String(props.socket?.id ?? '');
 
   state.seats.forEach((s) => {
-    const key = `${state.handNo || 0}:${s.seatIndex}`;
+    const key = `${incomingHandNo}:${s.seatIndex}`;
     const prevBet = Number(prevRoundBets.get(key) ?? 0);
     const nextBet = Number(s.roundBet || 0);
-    if (nextBet > prevBet && !s.isEmpty) {
+    if (!isFirstSync && nextBet > prevBet && !s.isEmpty && s.type !== 'empty') {
       const isMe =
         s.type === 'human' &&
-        ((props.socket?.id && String(s.socketId) === String(props.socket.id)) ||
-          (getUserId() && String(s.userId) === String(getUserId())));
+        ((mySocketId && String(s.socketId) === mySocketId) ||
+          (myUserId && String(s.userId) === myUserId));
       const kind = String(s.lastAction || '').toUpperCase().includes('RAISE') ? 'RAISE' : 'CALL';
       pushThrownChips(isMe ? 'human' : `bot-${s.seatIndex}`, nextBet - prevBet, kind);
     }
@@ -448,8 +536,10 @@ function handleTableState(state) {
       stack: Number(s.stack || 0),
       cards: Array.isArray(s.cards) ? s.cards : [],
       folded: Boolean(s.folded),
+      acted: Boolean(s.acted),
       roundBet: Number(s.roundBet || 0),
       potContribution: Number(s.potContribution || 0),
+      lastAction: s.lastAction || (s.isEmpty ? '빈 좌석' : '대기 중'),
       handLabel: s.handLabel || '',
     };
   });
@@ -461,10 +551,13 @@ function handleTableState(state) {
     lastRaiseAmount.value = Number(state.game.lastRaiseAmount || BB);
     activeTurnIdx.value = Number(state.game.activeTurnIdx ?? -1);
     firstActorIdx.value = Number(state.game.firstActorIdx ?? -1);
-    handNumber.value = Number(state.handNo || 0);
+    handNumber.value = incomingHandNo;
     logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
-    if (phase.value !== 'DISCARD_ONE') isDiscarding.value = false;
+    if (phase.value !== 'DISCARD_ONE') {
+      isDiscarding.value = false;
+      selectedDiscardId.value = null;
+    }
 
     const mySeat = seats.value.find((s) => s.isHuman);
     const mySettle = resolveMySettlement(state.game.settlements, mySeat?.seatIndex ?? -1);
@@ -478,12 +571,14 @@ function handleTableState(state) {
         }
       : null;
 
-    const handNo = Number(state.handNo || mySettle?.handNo || 0);
-    if (mySettle && handNo > lastSettledHandNo && settledDelta !== 0) {
-      lastSettledHandNo = handNo;
+    const settleHandNo = Number(state.handNo || mySettle?.handNo || 0);
+    if (isFirstSync && ['SHOWDOWN', 'FINISHED', 'ENDED'].includes(String(phase.value).toUpperCase())) {
+      lastSettledHandNo = Math.max(lastSettledHandNo, settleHandNo);
+    } else if (mySettle && settleHandNo > lastSettledHandNo && settledDelta !== 0) {
+      lastSettledHandNo = settleHandNo;
       emit('settle', {
         delta: settledDelta,
-        memo: `SEOTDA MULTI HAND #${handNo}`,
+        memo: `SEOTDA MULTI HAND #${settleHandNo}`,
       });
     }
   }
@@ -495,7 +590,7 @@ watch(
     clearTimeout(autoNextTimer);
     if (!banner || !autoNextHand.value || isSettling.value) return;
     autoNextTimer = setTimeout(() => {
-      if (!isSettling.value && resultBanner.value && pokerVariant.value === 'SEOTDA') {
+      if (!isSettling.value && !isStartingHand.value && resultBanner.value && pokerVariant.value === 'SEOTDA') {
         onStartOrNextHand();
       }
     }, 1800);
@@ -503,7 +598,7 @@ watch(
 );
 
 function bindSocketSync() {
-  if (!props.socket) return;
+  if (!props.socket || pokerVariant.value !== 'SEOTDA') return;
   props.socket.off('table:state', handleTableState);
   props.socket.on('table:state', handleTableState);
   bindGuardSocket();
@@ -511,21 +606,48 @@ function bindSocketSync() {
   if (props.socket.connected) {
     props.socket.emit('room:join', {
       roomId: scopedRoomId.value,
-      gameType: 'SEOTDA', // 각 뷰에 맞게 'SEOTDA' / 'SEVEN_CARD'
+      gameType: 'SEOTDA',
+      aiCount: Number(selectedBotCount.value),
       user: {
         userId: getUserId(),
         nickname: props.user?.nickname || 'PLAYER',
       },
     });
-    props.socket.emit('table:setGameType', { roomId: scopedRoomId.value, gameType: 'SEOTDA' });
-    props.socket.emit('table:sync', { roomId: scopedRoomId.value, gameType: 'SEOTDA' });
+    props.socket.emit('table:setGameType', {
+      roomId: scopedRoomId.value,
+      gameType: 'SEOTDA',
+    });
+    props.socket.emit('table:sync', {
+      roomId: scopedRoomId.value,
+      gameType: 'SEOTDA',
+      aiCount: Number(selectedBotCount.value),
+    });
   }
 }
 
+watch(
+  () => props.socket,
+  (nextSock, prevSock) => {
+    if (prevSock) {
+      prevSock.off('connect', bindSocketSync);
+      prevSock.off('table:state', handleTableState);
+    }
+    if (nextSock) {
+      nextSock.off('connect', bindSocketSync);
+      nextSock.on('connect', bindSocketSync);
+      if (pokerVariant.value === 'SEOTDA') {
+        hasInitialSync = false;
+        bindSocketSync();
+      }
+    }
+  },
+);
+
 onMounted(() => {
   if (props.socket) {
-    bindSocketSync();
+    props.socket.off('connect', bindSocketSync);
     props.socket.on('connect', bindSocketSync);
+    bindSocketSync();
   }
 });
 
@@ -560,14 +682,14 @@ onBeforeUnmount(() => {
             v-model="pokerVariant"
             class="mode-dropdown"
             aria-label="게임 모드 선택"
-            :disabled="isHandInProgress"
+            :disabled="isHandInProgress || handLocked"
           >
             <option value="HOLDEM">텍사스 홀덤</option>
             <option value="SEVEN_CARD">세븐 포커</option>
             <option value="SEOTDA">섯다🎴</option>
           </select>
         </div>
-        <span class="round-pill">{{ phase }}</span>
+        <span class="round-pill">ROUND {{ roundNumber }} · {{ phase }}</span>
         <span class="meta">HAND #{{ handNumber }}</span>
         <span class="turn-info">턴: <strong>{{ currentTurnName }}</strong></span>
         <span v-if="modeSwitchNotice" class="mode-notice">{{ modeSwitchNotice }}</span>
@@ -614,6 +736,7 @@ onBeforeUnmount(() => {
                   {{ s.name }}
                   <em v-if="s.seatIndex === firstActorIdx" class="badge first">선</em>
                   <em v-if="s.queuedForNextHand" class="badge wait">다음판 대기</em>
+                  <em v-if="s.disconnected" class="badge dc">재접속 대기</em>
                 </div>
                 <div class="stack">{{ s.isEmpty ? '클릭하여 착석' : `${s.stack.toLocaleString()} 칩` }}</div>
               </div>
@@ -629,7 +752,7 @@ onBeforeUnmount(() => {
                   v-if="isCardVisible(s, c)"
                   :src="resolveHwatuImg(c)"
                   :alt="c?.label || `${c?.month ?? ''}월`"
-                  @error="onHwatuImgError($event, c)"
+                  @error="onHwatuImgError($event)"
                 />
                 <span v-else class="card-back">✦</span>
               </div>
@@ -641,7 +764,7 @@ onBeforeUnmount(() => {
           <div class="pot-box">
             <div class="pot-row">
               <span>판돈(POT)</span>
-              <strong class="pot-val">{{ totalPot.toLocaleString() }} 칩</strong>
+              <strong class="pot-val">{{ effectiveTotalPot.toLocaleString() }} 칩</strong>
             </div>
             <div class="pot-row sub">
               <span>현재 콜</span>
@@ -684,7 +807,7 @@ onBeforeUnmount(() => {
                 <img
                   :src="resolveHwatuImg(c)"
                   :alt="c?.label || '패'"
-                  @error="onHwatuImgError($event, c)"
+                  @error="onHwatuImgError($event)"
                 />
                 <span>{{ selectedDiscardId === String(c?.id ?? c?.label) ? '버림 선택' : '유지' }}</span>
               </button>
@@ -694,20 +817,33 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <button
-            v-if="phase === 'IDLE' && !resultBanner"
-            type="button"
-            class="b-btn"
-            @click="onStartOrNextHand"
-          >
-            핸드 시작
-          </button>
+          <div v-if="phase === 'IDLE' && !resultBanner" class="idle-cta">
+            <span class="idle-hint">
+              {{ !humanSeat ? '빈 좌석이나 아래 버튼으로 착석 후 시작하세요.' : '핸드를 시작할 준비가 되었습니다.' }}
+            </span>
+            <button
+              type="button"
+              class="b-btn"
+              :disabled="isStartingHand || isSitting"
+              @click="onStartOrNextHand"
+            >
+              {{ isStartingHand ? '시작 중...' : !humanSeat ? '착석 후 핸드 시작' : '핸드 시작' }}
+            </button>
+          </div>
 
           <div v-if="resultBanner" class="banner">
             <div class="b-title">{{ winnerShowcase?.winnerName || resultBanner.title }}</div>
             <div class="b-sub">{{ resultBanner.subtitle }}</div>
-            <button type="button" class="b-btn" :disabled="isSettling" @click="onStartOrNextHand">
-              {{ isSettling ? '정산 중...' : '다음 핸드 시작' }}
+            <div class="b-delta" :class="{ up: resultBanner.delta > 0, dn: resultBanner.delta < 0 }">
+              {{ resultBanner.delta > 0 ? '+' : '' }}{{ Number(resultBanner.delta || 0).toLocaleString() }} CHIPS
+            </div>
+            <button
+              type="button"
+              class="b-btn"
+              :disabled="isSettling || isStartingHand"
+              @click="onStartOrNextHand"
+            >
+              {{ isSettling ? '정산 중...' : isStartingHand ? '시작 중...' : '다음 핸드 시작' }}
             </button>
           </div>
         </section>
@@ -727,6 +863,7 @@ onBeforeUnmount(() => {
                   {{ s.name }}
                   <em v-if="s.seatIndex === firstActorIdx" class="badge first">선</em>
                   <em v-if="s.queuedForNextHand" class="badge wait">다음판 대기</em>
+                  <em v-if="s.disconnected" class="badge dc">재접속 대기</em>
                 </div>
                 <div class="stack">{{ s.isEmpty ? '클릭하여 착석' : `${s.stack.toLocaleString()} 칩` }}</div>
               </div>
@@ -743,7 +880,7 @@ onBeforeUnmount(() => {
                   :src="resolveHwatuImg(c)"
                   :alt="c?.label || '상대 패'"
                   class="hwatu-mini"
-                  @error="onHwatuImgError($event, c)"
+                  @error="onHwatuImgError($event)"
                 />
                 <span v-else class="card-back">✦</span>
               </div>
@@ -765,7 +902,7 @@ onBeforeUnmount(() => {
               :key="c?.id || i"
               :src="resolveHwatuImg(c)"
               alt="남은 패"
-              @error="onHwatuImgError($event, c)"
+              @error="onHwatuImgError($event)"
             />
           </div>
         </div>
@@ -780,7 +917,7 @@ onBeforeUnmount(() => {
                 :alt="t"
                 @error="onHwatuImgError"
               />
-              </div>
+            </div>
             <div>
               <div class="j-name">{{ j.name }}</div>
               <div class="j-desc">{{ j.desc }}</div>
@@ -804,14 +941,21 @@ onBeforeUnmount(() => {
           <span v-if="humanSeat?.handLabel" class="eval">{{ humanSeat.handLabel }}</span>
         </div>
         <div class="mine-cards">
-          <img
+          <div
             v-for="(c, i) in humanSeat?.cards || []"
             :key="c?.id || i"
-            :src="resolveHwatuImg(c)"
-            class="hwatu-mine"
-            alt="내 패"
-            @error="onHwatuImgError($event, c)"
-          />
+            class="hwatu-card mine-hwatu"
+            :class="{ hidden: !c || c.hidden }"
+          >
+            <img
+              v-if="c && !c.hidden"
+              :src="resolveHwatuImg(c)"
+              class="hwatu-mine"
+              alt="내 패"
+              @error="onHwatuImgError($event)"
+            />
+            <span v-else class="card-back">✦</span>
+          </div>
         </div>
         <div class="mine-sub">
           스택 {{ Number(humanSeat?.stack || 0).toLocaleString() }} · 투입 {{ Number(humanSeat?.potContribution || 0).toLocaleString() }}
@@ -819,7 +963,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="bet-grid">
-        <button class="b die" :disabled="!isHumanTurn || isSettling" @click="onBetAction('FOLD')">다이</button>
+        <button class="b die" :disabled="!canFold" @click="onBetAction('FOLD')">다이</button>
         <button class="b ping" :disabled="!canActBet" @click="onBetAction('PING')">삥</button>
         <button class="b ddadang" :disabled="!canActBet" @click="onBetAction('DDADANG')">따당</button>
         <button class="b call" :disabled="!canActBet || callAmount <= 0" @click="onBetAction('CALL')">
@@ -866,6 +1010,7 @@ onBeforeUnmount(() => {
 .title-col { display: flex; flex-direction: column; gap: 3px; }
 .tag { padding: 3px 9px; border-radius: 6px; border: 1px solid #fbbf24; color: #fde047; font-size: 12px; font-weight: 900; }
 .mode-dropdown, .ai-select-wrap select { background: #0f172a; color: #fde047; border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 6px; padding: 3px 8px; font-size: 12px; }
+.mode-dropdown:disabled { opacity: 0.5; cursor: not-allowed; }
 .round-pill { padding: 3px 10px; border-radius: 999px; background: rgba(251, 191, 36, 0.16); color: #fde047; font-size: 12px; font-weight: 800; }
 .mode-notice { font-size: 11px; color: #fca5a5; font-weight: 700; }
 .bal strong, .turn-info strong { color: #fde047; }
@@ -879,14 +1024,16 @@ onBeforeUnmount(() => {
 .stage { display: grid; grid-template-columns: 270px 1fr 270px; gap: 14px; align-items: center; }
 .col { display: flex; flex-direction: column; gap: 14px; }
 .seat-card { padding: 12px; border-radius: 14px; background: rgba(8, 24, 17, 0.88); border: 1px solid rgba(251, 191, 36, 0.25); display: flex; flex-direction: column; gap: 8px; }
+.seat-card.empty { border-style: dashed; cursor: pointer; opacity: 0.85; }
 .seat-card.turn { border-color: #fde047; box-shadow: 0 0 16px rgba(253, 224, 71, 0.35); }
 .seat-card.folded { opacity: 0.5; filter: grayscale(80%); }
 .seat-head { display: flex; gap: 10px; align-items: center; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(251, 191, 36, 0.18); }
-.name { font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+.name { font-size: 13px; font-weight: 800; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .badge { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 999px; }
 .badge.first { background: #fde047; color: #0f172a; }
 .badge.wait { background: #38bdf8; color: #0f172a; }
+.badge.dc { background: #f87171; color: #0f172a; }
 .stack { font-size: 11px; color: #cbd5e1; }
 .seat-cards { display: flex; gap: 6px; align-items: center; }
 .hwatu-card {
@@ -899,6 +1046,11 @@ onBeforeUnmount(() => {
   place-items: center;
   background: rgba(15, 23, 42, 0.85);
 }
+.hwatu-card.mine-hwatu {
+  width: 54px;
+  height: 82px;
+  border-radius: 8px;
+}
 .hwatu-card img,
 .hwatu-mini {
   width: 100%;
@@ -908,6 +1060,7 @@ onBeforeUnmount(() => {
 .card-back { color: #fde047; font-size: 14px; font-weight: 900; }
 
 .felt {
+  position: relative;
   min-height: 290px;
   border-radius: 120px;
   border: 5px solid rgba(251, 191, 36, 0.45);
@@ -919,18 +1072,32 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 18px;
 }
-.pot-box { min-width: 220px; padding: 10px 16px; border-radius: 12px; background: rgba(6, 18, 12, 0.85); border: 1px solid rgba(251, 191, 36, 0.45); }
+.pot-box { min-width: 220px; padding: 10px 16px; border-radius: 12px; background: rgba(6, 18, 12, 0.85); border: 1px solid rgba(251, 191, 36, 0.45); z-index: 2; }
 .pot-row { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; }
 .pot-row.sub { font-size: 12px; color: #cbd5e1; margin-top: 3px; }
 .pot-val { color: #fde047; }
 
-.discard-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; background: rgba(6, 18, 12, 0.92); border: 1px solid #fde047; }
+.idle-cta {
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.idle-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.discard-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; background: rgba(6, 18, 12, 0.92); border: 1px solid #fde047; z-index: 3; }
 .discard-title { font-size: 13px; color: #fde047; }
 .discard-cards { display: flex; gap: 10px; }
 .discard-card-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 10px; border: 2px solid transparent; background: rgba(255, 255, 255, 0.06); color: #f8fafc; cursor: pointer; }
 .discard-card-btn.selected { border-color: #f87171; background: rgba(239, 68, 68, 0.25); }
 .discard-card-btn img { width: 58px; height: 88px; border-radius: 6px; object-fit: cover; }
 .confirm-discard-btn, .b-btn { padding: 8px 18px; border-radius: 10px; border: none; background: linear-gradient(135deg, #f59e0b, #fde047); color: #0f172a; font-weight: 900; cursor: pointer; }
+.confirm-discard-btn:disabled, .b-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .jokbo-aside {
   border-radius: 14px;
@@ -973,7 +1140,7 @@ onBeforeUnmount(() => {
 .mine-head { display: flex; gap: 8px; align-items: center; font-weight: 800; }
 .eval { padding: 2px 8px; border-radius: 999px; background: rgba(251, 191, 36, 0.2); color: #fde047; font-size: 12px; }
 .mine-cards { display: flex; gap: 8px; }
-.hwatu-mine { width: 54px; height: 82px; border-radius: 8px; object-fit: cover; }
+.hwatu-mine { width: 100%; height: 100%; object-fit: cover; }
 .mine-sub { font-size: 12px; color: #cbd5e1; }
 
 .bet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-content: center; }
@@ -988,6 +1155,9 @@ onBeforeUnmount(() => {
 
 .banner { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 95; padding: 20px 26px; border-radius: 18px; background: rgba(10, 18, 14, 0.96); border: 2px solid #fde047; text-align: center; display: flex; flex-direction: column; gap: 8px; }
 .b-title { font-size: 22px; font-weight: 900; color: #fde047; }
+.b-delta { font-size: 17px; font-weight: 900; }
+.b-delta.up { color: #86efac; }
+.b-delta.dn { color: #fca5a5; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.72); display: grid; place-items: center; }
 .modal-card { width: min(420px, 90vw); padding: 20px; border-radius: 14px; background: #0f172a; border: 1px solid #fde047; display: flex; flex-direction: column; gap: 10px; }
 .room-lock-toast {

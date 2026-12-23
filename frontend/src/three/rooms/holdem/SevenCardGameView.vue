@@ -16,6 +16,7 @@ const {
   roomNotice,
   waitingPlayers,
   viewerWaiting,
+  handLocked,
   notifyRoomLock,
   syncQueueAndLock,
   bindGuardSocket,
@@ -23,13 +24,18 @@ const {
 
 const BB = 1000;
 const ANTE = 500;
-const MAX_SEATS = 6;
+const MAX_SEATS = 5;
 
 const serverTotalPot = ref(null);
 const isSubmitting = ref(false);
+const isSitting = ref(false);
+const isStartingHand = ref(false);
 
 const pokerVariant = ref('SEVEN_CARD');
-const scopedRoomId = computed(() => `${props.roomId}:SEVEN_CARD`);
+const baseRoomId = computed(() =>
+  String(props.roomId || 'holdem-room-1').replace(/:(HOLDEM|SEOTDA|SEVEN_CARD)$/i, ''),
+);
+const scopedRoomId = computed(() => `${baseRoomId.value}:SEVEN_CARD`);
 const selectedBotCount = ref(1);
 const autoNextHand = ref(false);
 const showHandGuide = ref(false);
@@ -44,13 +50,18 @@ const activeTurnIdx = ref(-1);
 const firstActorIdx = ref(-1);
 const handNumber = ref(0);
 const logs = ref([]);
+const thrownChips = ref([]);
 const resultBanner = ref(null);
 const winnerShowcase = ref(null);
 const isSettling = ref(false);
+const modeSwitchNotice = ref('');
 
 let autoNextTimer = null;
-let isSitting = false;
+let isRevertingVariant = false;
 let lastSettledHandNo = 0;
+let lastSeenHandNo = -1;
+let hasInitialSync = false;
+const prevRoundBets = new Map();
 
 const HAND_RANKINGS = [
   { rank: 1, name: '로열 스트레이트 플러시', desc: '같은 무늬의 A, K, Q, J, 10' },
@@ -73,12 +84,9 @@ watch(
 );
 
 const isHandInProgress = computed(() => {
-  const s = street.value;
-  return Boolean(s && s !== 'IDLE' && s !== 'SHOWDOWN' && s !== 'FINISHED');
+  const s = String(street.value || 'IDLE').toUpperCase();
+  return !['IDLE', 'WAITING', 'SHOWDOWN', 'FINISHED', 'ENDED'].includes(s);
 });
-
-const modeSwitchNotice = ref('');
-let isRevertingVariant = false;
 
 watch(pokerVariant, (next, prev) => {
   if (isRevertingVariant) {
@@ -87,22 +95,25 @@ watch(pokerVariant, (next, prev) => {
   }
   if (next === 'SEVEN_CARD') return;
 
-  // 라운드 진행 중 모드 전환 차단 + 드롭다운 원복
   if (isHandInProgress.value) {
     isRevertingVariant = true;
     pokerVariant.value = prev || 'SEVEN_CARD';
-    modeSwitchNotice.value = '라운드 진행 중에는 게임 모드를 변경할 수 없습니다. (폴드 또는 라운드 종료 후 변경)';
+    modeSwitchNotice.value =
+      '라운드 진행 중에는 게임 모드를 변경할 수 없습니다. (라운드 종료 후 변경)';
     notifyRoomLock(modeSwitchNotice.value);
     return;
   }
 
   modeSwitchNotice.value = '';
   clearTimeout(autoNextTimer);
-  if (props.socket?.connected) {
-    props.socket.emit('room:leave', {
-      roomId: scopedRoomId.value,
-      userId: getUserId(),
-    });
+  if (props.socket) {
+    props.socket.off('table:state', handleTableState);
+    if (props.socket.connected) {
+      props.socket.emit('room:leave', {
+        roomId: scopedRoomId.value,
+        userId: getUserId(),
+      });
+    }
   }
   const modeCode = next === 'SEOTDA' ? 'seotda' : 'holdem';
   emit('change-mode', modeCode);
@@ -120,7 +131,7 @@ const dedupedSeats = computed(() => {
 const humanSeat = computed(() => dedupedSeats.value.find((s) => s.isHuman) || null);
 const opponentSeats = computed(() => dedupedSeats.value.filter((s) => !s.isHuman));
 const leftOpponents = computed(() => opponentSeats.value.slice(0, 2));
-const rightOpponents = computed(() => opponentSeats.value.slice(2, 4));
+const rightOpponents = computed(() => opponentSeats.value.slice(2, MAX_SEATS));
 
 const totalPot = computed(() =>
   dedupedSeats.value.reduce((sum, s) => sum + Number(s.potContribution || 0), 0),
@@ -141,9 +152,7 @@ const callAmount = computed(() => {
 const isHumanTurn = computed(() => {
   const me = humanSeat.value;
   if (!me || me.folded || me.disconnected || me.isBot) return false;
-  if (street.value === 'IDLE' || street.value === 'SHOWDOWN' || street.value === 'FINISHED') {
-    return false;
-  }
+  if (!isHandInProgress.value) return false;
   return Number(activeTurnIdx.value) === Number(me.seatIndex);
 });
 
@@ -153,13 +162,11 @@ const canRaise = computed(() => {
 });
 
 watch(
-  () => [handNumber.value, activeTurnIdx.value, street.value],
+  () => [handNumber.value, activeTurnIdx.value, street.value, roundNumber.value, currentBet.value],
   () => {
-    if (!isHumanTurn.value) {
-      isSubmitting.value = false;
-    }
+    // 1:1 또는 다음 스트리트 연속 선 턴에서도 액션 버튼이 잠기지 않도록 해제
+    isSubmitting.value = false;
   },
-  { immediate: false },
 );
 
 const currentTurnName = computed(() => {
@@ -179,6 +186,28 @@ function getUserId() {
   return props.user?.userId ?? props.user?.id ?? props.socket?.id ?? null;
 }
 
+function emitWithAck(eventName, payload, timeoutMs = 4500) {
+  return new Promise((resolve) => {
+    if (!props.socket?.connected) {
+      resolve({ ok: false, reason: '소켓 연결이 끊어져 있습니다.' });
+      return;
+    }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve({ ok: false, reason: '서버 응답 시간이 초과되었습니다.' });
+    }, timeoutMs);
+
+    props.socket.emit(eventName, payload, (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(res || { ok: false, reason: '서버 응답이 비어 있습니다.' });
+    });
+  });
+}
+
 function calcRaiseTarget(mult) {
   const me = humanSeat.value;
   if (!me) return 0;
@@ -188,77 +217,85 @@ function calcRaiseTarget(mult) {
   return Math.min(maxBet, raw);
 }
 
-function sitFirstAvailableSeat() {
-  return new Promise((resolve) => {
-    if (!props.socket?.connected) return resolve(false);
-    const target =
-      dedupedSeats.value.find((s) => s.isEmpty) ||
-      dedupedSeats.value.find((s) => s.isBot);
-    if (!target) return resolve(false);
+async function sitFirstAvailableSeat() {
+  if (isSitting.value || !props.socket?.connected) return { ok: false };
+  const target =
+    dedupedSeats.value.find((s) => s.isEmpty) ||
+    dedupedSeats.value.find((s) => s.isBot);
+  if (!target) {
+    notifyRoomLock('착석 가능한 빈 좌석이 없습니다.');
+    return { ok: false };
+  }
 
-    isSitting = true;
-    props.socket.emit(
-      'table:sit',
-      {
-        roomId: scopedRoomId.value,
-        seatIndex: target.seatIndex,
-        userId: getUserId(),
-        nickname: props.user?.nickname || 'PLAYER',
-        avatar: '🎴',
-        stack: Number(displayBalance.value || 0),
-        gameType: 'SEVEN_CARD', // SevenCardGameView는 'SEVEN_CARD'
-        replaceBot: true,
-      },
-      (res) => {
-        isSitting = false;
-        if (!res?.ok) {
-          notifyRoomLock(res?.reason || res?.message || '좌석 착석에 실패했습니다.');
-          return resolve(false);
-        }
-        resolve(true);
-      },
-    );
-  });
+  isSitting.value = true;
+  try {
+    const res = await emitWithAck('table:sit', {
+      roomId: scopedRoomId.value,
+      seatIndex: target.seatIndex,
+      userId: getUserId(),
+      nickname: props.user?.nickname || 'PLAYER',
+      avatar: '♣',
+      stack: Number(displayBalance.value || 0),
+      gameType: 'SEVEN_CARD',
+      aiCount: Number(selectedBotCount.value),
+      replaceBot: true,
+      autoStart: false,
+    });
+    if (!res?.ok) {
+      notifyRoomLock(res?.reason || res?.message || '좌석 착석에 실패했습니다.');
+      return { ok: false };
+    }
+    if (res?.queuedForNextHand) {
+      notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
+    }
+    return res;
+  } finally {
+    isSitting.value = false;
+  }
 }
 
 async function onStartOrNextHand() {
   clearTimeout(autoNextTimer);
-  selectedDiscardId.value = null;
-  isDiscarding.value = false;
-  if (!props.socket?.connected) return;
+  if (isStartingHand.value || !props.socket?.connected) return;
+  isStartingHand.value = true;
+  try {
+    if (!humanSeat.value) {
+      const sitRes = await sitFirstAvailableSeat();
+      if (!sitRes?.ok || sitRes?.queuedForNextHand) return;
+    }
 
-  if (!humanSeat.value) {
-    const sat = await sitFirstAvailableSeat();
-    if (!sat) return;
-  }
-
-  props.socket.emit('table:start', { roomId: scopedRoomId.value }, (res) => {
+    const res = await emitWithAck('table:start', {
+      roomId: scopedRoomId.value,
+      gameType: 'SEVEN_CARD',
+      aiCount: Number(selectedBotCount.value),
+    });
     if (!res?.ok) {
       const msg = res?.reason || res?.message || '핸드를 시작할 수 없습니다.';
       notifyRoomLock(msg);
-      console.warn('[GAME] 핸드 시작 거부:', msg);
+      console.warn('[SEVEN_CARD] 핸드 시작 거부:', msg);
     }
-  });
+  } finally {
+    isStartingHand.value = false;
+  }
 }
 
 function isCardVisible(seat, card, cardIdx) {
   if (!card || card.hidden) return false;
-  if (seat.isHuman || street.value === 'SHOWDOWN') return true;
+  if (seat?.isHuman || street.value === 'SHOWDOWN') return true;
   // 세븐포커는 기본적으로 1·2·7번째(인덱스 0,1,6) 비공개, 3~6번째 오픈
   if (card.open === true) return true;
   if (card.open === false) return false;
   return cardIdx >= 2 && cardIdx <= 5;
 }
 
-function onSitSeat(seat) {
-  if (isSitting || !props.socket?.connected) return;
+async function onSitSeat(seat) {
+  if (isSitting.value || !props.socket?.connected) return;
   const seatIndex = Number.isInteger(seat?.seatIndex) ? seat.seatIndex : -1;
   if (seatIndex < 0) return;
 
-  isSitting = true;
-  props.socket.emit(
-    'table:sit',
-    {
+  isSitting.value = true;
+  try {
+    const res = await emitWithAck('table:sit', {
       roomId: scopedRoomId.value,
       seatIndex,
       userId: getUserId(),
@@ -266,42 +303,36 @@ function onSitSeat(seat) {
       avatar: '♣',
       stack: Number(displayBalance.value || 0),
       gameType: 'SEVEN_CARD',
-      replaceBot: true,
-    },
-    (res) => {
-      isSitting = false;
-      if (!res?.ok) {
-        notifyRoomLock(res?.reason || res?.message || '라운드 진행 중에는 좌석을 이동할 수 없습니다.');
-        return;
-      }
-      if (res?.queuedForNextHand) {
-        notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
-      };
-    },
-  );
-}
-
-function onChangeBotCount() {
-  if (!props.socket?.connected) return;
-  props.socket.emit(
-    'table:setAiCount',
-    {
-      roomId: scopedRoomId.value,
       aiCount: Number(selectedBotCount.value),
-    },
-    (res) => {
-      if (!res?.ok) {
-        notifyRoomLock(res?.reason || res?.message || '라운드 진행 중에는 좌석을 이동할 수 없습니다.');
-        return;
-      }
-      if (res?.queuedForNextHand) {
-        notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
-      }
-    },
-  );
+      replaceBot: true,
+      autoStart: false,
+    });
+    if (!res?.ok) {
+      notifyRoomLock(res?.reason || res?.message || '라운드 진행 중에는 좌석을 이동할 수 없습니다.');
+      return;
+    }
+    if (res?.queuedForNextHand) {
+      notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
+    }
+  } finally {
+    isSitting.value = false;
+  }
 }
 
-// 3) onTableAction & onExit: 잠금 적용 및 퇴장 시 room:leave 전송
+async function onChangeBotCount() {
+  if (!props.socket?.connected) return;
+  const res = await emitWithAck('table:setAiCount', {
+    roomId: scopedRoomId.value,
+    aiCount: Number(selectedBotCount.value),
+  });
+  if (!res?.ok) {
+    if (typeof res?.aiCount === 'number') selectedBotCount.value = res.aiCount;
+    notifyRoomLock(res?.reason || res?.message || '봇 추가/제거는 라운드 시작 전에만 가능합니다.');
+    return;
+  }
+  if (typeof res.aiCount === 'number') selectedBotCount.value = res.aiCount;
+}
+
 function onTableAction(type, mult = 2) {
   if (!props.socket?.connected || !isHumanTurn.value || isSubmitting.value) return;
   const me = humanSeat.value;
@@ -316,18 +347,24 @@ function onTableAction(type, mult = 2) {
   props.socket.emit('table:action', { roomId: scopedRoomId.value, type, raiseTo }, (res) => {
     if (!res?.ok) {
       isSubmitting.value = false;
-      if (res?.reason) console.warn('[SEVEN_CARD] 액션 거부:', res.reason);
+      if (res?.reason) {
+        notifyRoomLock(res.reason);
+        console.warn('[SEVEN_CARD] 액션 거부:', res.reason);
+      }
     }
   });
 }
 
 function onExit() {
   clearTimeout(autoNextTimer);
-  if (props.socket?.connected) {
-    props.socket.emit('room:leave', {
-      roomId: scopedRoomId.value,
-      userId: getUserId(),
-    });
+  if (props.socket) {
+    props.socket.off('table:state', handleTableState);
+    if (props.socket.connected) {
+      props.socket.emit('room:leave', {
+        roomId: scopedRoomId.value,
+        userId: getUserId(),
+      });
+    }
   }
   emit('exit');
 }
@@ -341,14 +378,14 @@ function resolveMySettlement(settlements = [], mySeatIndex = -1) {
     if (!item) return false;
     if (mySocketId && item.socketId && String(item.socketId) === mySocketId) return true;
     if (myUserId && item.userId && String(item.userId) === myUserId) return true;
-    if (Number.isInteger(item.seatIndex) && item.seatIndex === mySeatIndex) return true;
+    if (mySeatIndex >= 0 && Number.isInteger(item.seatIndex) && item.seatIndex === mySeatIndex) {
+      return true;
+    }
     if (myNickname && item.nickname && String(item.nickname) === myNickname) return true;
     return false;
   });
 }
 
-const prevRoundBets = new Map();
-const thrownChips = ref([]);
 function pushThrownChips(fromSeatId, amount, kind = 'CALL') {
   const amt = Number(amount || 0);
   if (!fromSeatId || amt <= 0) return;
@@ -360,27 +397,35 @@ function pushThrownChips(fromSeatId, amount, kind = 'CALL') {
   }, 700);
 }
 
-
 function handleTableState(state) {
   if (!state || state.roomId !== scopedRoomId.value || !Array.isArray(state.seats)) return;
   if (state.gameType && state.gameType !== 'SEVEN_CARD') return;
   syncQueueAndLock(state);
+
   if (typeof state.totalPot === 'number') {
     serverTotalPot.value = Number(state.totalPot);
   }
-
   if (typeof state.aiCount === 'number') {
     selectedBotCount.value = state.aiCount;
   }
+
+  const incomingHandNo = Number(state.handNo || 0);
+  if (incomingHandNo !== lastSeenHandNo) {
+    prevRoundBets.clear();
+    lastSeenHandNo = incomingHandNo;
+  }
+
+  const isFirstSync = !hasInitialSync;
+  hasInitialSync = true;
 
   const myUserId = String(getUserId() ?? '');
   const mySocketId = String(props.socket?.id ?? '');
 
   state.seats.forEach((s) => {
-    const key = `${state.handNo || 0}:${s.seatIndex}`;
+    const key = `${incomingHandNo}:${s.seatIndex}`;
     const prevBet = Number(prevRoundBets.get(key) ?? 0);
     const nextBet = Number(s.roundBet || 0);
-    if (nextBet > prevBet && !s.isEmpty) {
+    if (!isFirstSync && nextBet > prevBet && !s.isEmpty && s.type !== 'empty') {
       const isMe =
         s.type === 'human' &&
         ((mySocketId && String(s.socketId) === mySocketId) ||
@@ -390,7 +435,6 @@ function handleTableState(state) {
     }
     prevRoundBets.set(key, nextBet);
   });
-
 
   seats.value = state.seats.map((s) => {
     const isMe =
@@ -424,9 +468,13 @@ function handleTableState(state) {
     currentBet.value = Number(state.game.currentBet || 0);
     activeTurnIdx.value = Number(state.game.activeTurnIdx ?? -1);
     firstActorIdx.value = Number(state.game.firstActorIdx ?? -1);
-    handNumber.value = Number(state.handNo || 0);
+    handNumber.value = incomingHandNo;
     logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
+
+    if (!isHandInProgress.value) {
+      modeSwitchNotice.value = '';
+    }
 
     const mySeat = seats.value.find((s) => s.isHuman);
     const mySettle = resolveMySettlement(state.game.settlements, mySeat?.seatIndex ?? -1);
@@ -440,12 +488,14 @@ function handleTableState(state) {
         }
       : null;
 
-    const handNo = Number(state.handNo || mySettle?.handNo || 0);
-    if (mySettle && handNo > lastSettledHandNo && settledDelta !== 0) {
-      lastSettledHandNo = handNo;
+    const settleHandNo = Number(state.handNo || mySettle?.handNo || 0);
+    if (isFirstSync && ['SHOWDOWN', 'FINISHED', 'ENDED'].includes(String(street.value).toUpperCase())) {
+      lastSettledHandNo = Math.max(lastSettledHandNo, settleHandNo);
+    } else if (mySettle && settleHandNo > lastSettledHandNo && settledDelta !== 0) {
+      lastSettledHandNo = settleHandNo;
       emit('settle', {
         delta: settledDelta,
-        memo: `SEVEN CARD MULTI HAND #${handNo}`,
+        memo: `SEVEN CARD MULTI HAND #${settleHandNo}`,
       });
     }
   }
@@ -457,7 +507,12 @@ watch(
     clearTimeout(autoNextTimer);
     if (!banner || !autoNextHand.value || isSettling.value) return;
     autoNextTimer = setTimeout(() => {
-      if (!isSettling.value && resultBanner.value && pokerVariant.value === 'SEVEN_CARD') {
+      if (
+        !isSettling.value &&
+        !isStartingHand.value &&
+        resultBanner.value &&
+        pokerVariant.value === 'SEVEN_CARD'
+      ) {
         onStartOrNextHand();
       }
     }, 1800);
@@ -467,7 +522,9 @@ watch(
 function handleKeydown(e) {
   if (pokerVariant.value !== 'SEVEN_CARD') return;
   const tag = e.target?.tagName?.toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+    return;
+  }
 
   if (showRules.value || showHandGuide.value) {
     if (e.key === 'Escape') {
@@ -478,7 +535,7 @@ function handleKeydown(e) {
   }
 
   const key = e.key.toLowerCase();
-  if (e.code === 'Space' && resultBanner.value && !isSettling.value) {
+  if (e.code === 'Space' && resultBanner.value && !isSettling.value && !isStartingHand.value) {
     e.preventDefault();
     onStartOrNextHand();
     return;
@@ -498,15 +555,17 @@ function handleKeydown(e) {
 }
 
 function bindSocketSync() {
-  bindGuardSocket();
-  if (!props.socket) return;
+  if (!props.socket || pokerVariant.value !== 'SEVEN_CARD') return;
+  isSubmitting.value = false;
   props.socket.off('table:state', handleTableState);
   props.socket.on('table:state', handleTableState);
+  bindGuardSocket();
 
   if (props.socket.connected) {
     props.socket.emit('room:join', {
       roomId: scopedRoomId.value,
-      gameType: 'SEVEN_CARD', // 각 뷰에 맞게 'SEOTDA' / 'SEVEN_CARD'
+      gameType: 'SEVEN_CARD',
+      aiCount: Number(selectedBotCount.value),
       user: {
         userId: getUserId(),
         nickname: props.user?.nickname || 'PLAYER',
@@ -519,15 +578,37 @@ function bindSocketSync() {
     props.socket.emit('table:sync', {
       roomId: scopedRoomId.value,
       gameType: 'SEVEN_CARD',
+      aiCount: Number(selectedBotCount.value),
     });
   }
 }
 
+watch(
+  () => props.socket,
+  (nextSock, prevSock) => {
+    if (prevSock) {
+      prevSock.off('connect', bindSocketSync);
+      prevSock.off('table:state', handleTableState);
+    }
+    if (nextSock) {
+      nextSock.off('connect', bindSocketSync);
+      nextSock.on('connect', bindSocketSync);
+      if (pokerVariant.value === 'SEVEN_CARD') {
+        hasInitialSync = false;
+        lastSeenHandNo = -1;
+        prevRoundBets.clear();
+        bindSocketSync();
+      }
+    }
+  },
+);
+
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown);
   if (props.socket) {
-    bindSocketSync();
+    props.socket.off('connect', bindSocketSync);
     props.socket.on('connect', bindSocketSync);
+    bindSocketSync();
   }
 });
 
@@ -559,7 +640,12 @@ onBeforeUnmount(() => {
       <div class="left">
         <div class="title-col">
           <span class="tag">SEVEN CARD POKER</span>
-          <select v-model="pokerVariant" class="mode-dropdown" aria-label="포커 게임 모드 선택">
+          <select
+            v-model="pokerVariant"
+            class="mode-dropdown"
+            aria-label="포커 게임 모드 선택"
+            :disabled="isHandInProgress || handLocked"
+          >
             <option value="HOLDEM">텍사스 홀덤</option>
             <option value="SEVEN_CARD">세븐 포커</option>
             <option value="SEOTDA">섯다🎴</option>
@@ -570,6 +656,7 @@ onBeforeUnmount(() => {
         <span class="turn-info">
           턴: <strong>{{ currentTurnName }}</strong> · 선: <strong>{{ firstActorName }}</strong>
         </span>
+        <span v-if="modeSwitchNotice" class="mode-notice">{{ modeSwitchNotice }}</span>
       </div>
 
       <div class="right">
@@ -688,9 +775,10 @@ onBeforeUnmount(() => {
         <button
           v-if="street === 'IDLE' && !resultBanner"
           class="b-btn start-btn"
+          :disabled="isStartingHand || isSitting"
           @click="onStartOrNextHand"
         >
-          핸드 시작
+          {{ isStartingHand ? '시작 중...' : !humanSeat ? '착석 후 핸드 시작' : '핸드 시작' }}
         </button>
 
         <div v-if="resultBanner" class="banner gold-celebrate">
@@ -707,8 +795,15 @@ onBeforeUnmount(() => {
               {{ wc.label }}
             </div>
           </div>
-          <button class="b-btn" :disabled="isSettling" @click="onStartOrNextHand">
-            {{ isSettling ? '정산 중...' : '다음 핸드 시작' }}
+          <div class="b-delta" :class="{ up: resultBanner.delta > 0, dn: resultBanner.delta < 0 }">
+            {{ resultBanner.delta > 0 ? '+' : '' }}{{ Number(resultBanner.delta || 0).toLocaleString() }} CHIPS
+          </div>
+          <button
+            class="b-btn"
+            :disabled="isSettling || isStartingHand"
+            @click="onStartOrNextHand"
+          >
+            {{ isSettling ? '정산 중...' : isStartingHand ? '시작 중...' : '다음 핸드 시작' }}
           </button>
         </div>
       </section>
@@ -850,7 +945,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-
 .seven-view {
   position: fixed;
   inset: 0;
@@ -895,6 +989,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-weight: 800;
 }
+.mode-dropdown:disabled { opacity: 0.5; cursor: not-allowed; }
 .round-pill {
   padding: 3px 10px;
   border-radius: 999px;
@@ -906,6 +1001,7 @@ onBeforeUnmount(() => {
 }
 .meta, .turn-info { font-size: 12px; color: #e2e8f0; }
 .turn-info strong, .bal strong { color: #fde047; }
+.mode-notice { font-size: 11px; color: #fca5a5; font-weight: 700; }
 .bal {
   padding: 5px 12px;
   border-radius: 999px;
@@ -944,7 +1040,13 @@ onBeforeUnmount(() => {
   gap: 16px;
   align-items: center;
 }
-.col { display: flex; flex-direction: column; gap: 16px; }
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  max-height: 100%;
+}
 .seat-card {
   padding: 14px;
   border-radius: 14px;
@@ -957,6 +1059,7 @@ onBeforeUnmount(() => {
 .seat-card.empty { border-style: dashed; cursor: pointer; opacity: 0.85; }
 .seat-card.turn { border-color: #fde047; box-shadow: 0 0 18px rgba(253, 224, 71, 0.35); }
 .seat-card.folded { opacity: 0.55; filter: grayscale(70%); }
+.seat-card.disconnected { border-color: rgba(248, 113, 113, 0.6); }
 .seat-head { display: flex; align-items: center; gap: 10px; }
 .avatar {
   width: 38px;
@@ -967,7 +1070,7 @@ onBeforeUnmount(() => {
   place-items: center;
   font-size: 18px;
 }
-.name { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+.name { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .badge { font-style: normal; font-size: 10px; padding: 2px 6px; border-radius: 999px; }
 .badge.first { background: #fde047; color: #0f172a; }
 .badge.wait { background: #38bdf8; color: #0f172a; }
@@ -1009,12 +1112,13 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background: rgba(10, 14, 22, 0.85);
   border: 1px solid rgba(251, 191, 36, 0.4);
+  z-index: 2;
 }
 .pot-row { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; }
 .pot-row.sub { margin-top: 3px; font-size: 12px; color: #cbd5e1; }
 .pot-val { color: #fde047; font-size: 16px; }
 .pot-call { color: #7dd3fc; }
-.center-msg { font-size: 13px; font-weight: 800; color: #e2e8f0; }
+.center-msg { font-size: 13px; font-weight: 800; color: #e2e8f0; z-index: 2; text-align: center; }
 
 .banner.gold-celebrate {
   position: fixed;
@@ -1036,6 +1140,9 @@ onBeforeUnmount(() => {
 .celebrate-badge { color: #fde047; font-size: 11px; font-weight: 900; }
 .b-title { font-size: 22px; font-weight: 900; color: #fde047; }
 .b-sub { font-size: 13px; color: #e2e8f0; }
+.b-delta { font-size: 18px; font-weight: 900; }
+.b-delta.up { color: #86efac; }
+.b-delta.dn { color: #fca5a5; }
 .win-cards-stage { display: flex; gap: 10px; margin: 4px 0; flex-wrap: wrap; justify-content: center; }
 .win-big-card {
   width: 58px;
@@ -1058,7 +1165,9 @@ onBeforeUnmount(() => {
   color: #0f172a;
   font-weight: 900;
   cursor: pointer;
+  z-index: 3;
 }
+.b-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .dock {
   display: grid;

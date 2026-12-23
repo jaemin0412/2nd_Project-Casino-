@@ -1,7 +1,14 @@
 <!-- src/three/rooms/holdem/SevenCardGameView.vue -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { isRedSuit } from './deckAndEval.js';
+import SevenCardHand from './sevenCard/SevenCardHand.vue';
+import SevenCardSeat from './sevenCard/SevenCardSeat.vue';
+import SevenCardGuide from './sevenCard/SevenCardGuide.vue';
+import SevenCardActions from './sevenCard/SevenCardActions.vue';
+import SevenCardEffects from './sevenCard/SevenCardEffects.vue';
+import { backImage, chipTier, chipCount } from './sevenCard/sevenCardVisuals.js';
+import { useSevenCardPresentation } from './sevenCard/useSevenCardPresentation.js';
+import './sevenCard/sevenCardView.css';
 import { useRoomGuards } from './useRoomGuards.js';
 
 const props = defineProps({
@@ -50,7 +57,8 @@ const activeTurnIdx = ref(-1);
 const firstActorIdx = ref(-1);
 const handNumber = ref(0);
 const logs = ref([]);
-const thrownChips = ref([]);
+const view = ref(null);
+const {pending,flights,popups,dealing,sync} = useSevenCardPresentation(view);
 const resultBanner = ref(null);
 const winnerShowcase = ref(null);
 const isSettling = ref(false);
@@ -59,22 +67,9 @@ const modeSwitchNotice = ref('');
 let autoNextTimer = null;
 let isRevertingVariant = false;
 let lastSettledHandNo = 0;
-let lastSeenHandNo = -1;
-let hasInitialSync = false;
-const prevRoundBets = new Map();
 
-const HAND_RANKINGS = [
-  { rank: 1, name: '로열 스트레이트 플러시', desc: '같은 무늬의 A, K, Q, J, 10' },
-  { rank: 2, name: '스트레이트 플러시', desc: '같은 무늬로 이어지는 연속 5장' },
-  { rank: 3, name: '포카드', desc: '같은 숫자 4장' },
-  { rank: 4, name: '풀하우스', desc: '트리플 3장 + 원페어 2장' },
-  { rank: 5, name: '플러시', desc: '같은 무늬 5장' },
-  { rank: 6, name: '스트레이트', desc: '연속된 숫자 5장 (A-2-3-4-5 포함)' },
-  { rank: 7, name: '트리플', desc: '같은 숫자 3장' },
-  { rank: 8, name: '투페어', desc: '서로 다른 숫자 페어 2쌍' },
-  { rank: 9, name: '원페어', desc: '같은 숫자 2장' },
-  { rank: 10, name: '하이카드', desc: '족보 없음, 가장 높은 카드' },
-];
+let hasInitialSync = false;
+
 
 watch(
   () => props.chipBalance,
@@ -214,7 +209,7 @@ function calcRaiseTarget(mult) {
   const maxBet = Number(me.roundBet || 0) + Math.max(0, Number(me.stack || 0));
   const base = Math.max(Number(currentBet.value || 0), BB);
   const raw = Number(me.roundBet || 0) + Math.max(BB, Math.round(base * mult));
-  return Math.min(maxBet, raw);
+  return Math.min(maxBet, Math.max(Number(currentBet.value || 0) + BB, raw));
 }
 
 async function sitFirstAvailableSeat() {
@@ -256,7 +251,7 @@ async function sitFirstAvailableSeat() {
 
 async function onStartOrNextHand() {
   clearTimeout(autoNextTimer);
-  if (isStartingHand.value || !props.socket?.connected) return;
+  if (isStartingHand.value || !props.socket?.connected || dealing.value) return;
   isStartingHand.value = true;
   try {
     if (!humanSeat.value) {
@@ -277,15 +272,6 @@ async function onStartOrNextHand() {
   } finally {
     isStartingHand.value = false;
   }
-}
-
-function isCardVisible(seat, card, cardIdx) {
-  if (!card || card.hidden) return false;
-  if (seat?.isHuman || street.value === 'SHOWDOWN') return true;
-  // 세븐포커는 기본적으로 1·2·7번째(인덱스 0,1,6) 비공개, 3~6번째 오픈
-  if (card.open === true) return true;
-  if (card.open === false) return false;
-  return cardIdx >= 2 && cardIdx <= 5;
 }
 
 async function onSitSeat(seat) {
@@ -334,7 +320,7 @@ async function onChangeBotCount() {
 }
 
 function onTableAction(type, mult = 2) {
-  if (!props.socket?.connected || !isHumanTurn.value || isSubmitting.value) return;
+  if (!props.socket?.connected || !isHumanTurn.value || isSubmitting.value || dealing.value) return;
   const me = humanSeat.value;
   const raiseTo =
     type === 'RAISE'
@@ -386,17 +372,6 @@ function resolveMySettlement(settlements = [], mySeatIndex = -1) {
   });
 }
 
-function pushThrownChips(fromSeatId, amount, kind = 'CALL') {
-  const amt = Number(amount || 0);
-  if (!fromSeatId || amt <= 0) return;
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const chipCount = Math.min(5, Math.max(2, Math.ceil(amt / 1000)));
-  thrownChips.value.push({ id, fromSeatId, amount: amt, kind, chipCount });
-  setTimeout(() => {
-    thrownChips.value = thrownChips.value.filter((item) => item.id !== id);
-  }, 700);
-}
-
 function handleTableState(state) {
   if (!state || state.roomId !== scopedRoomId.value || !Array.isArray(state.seats)) return;
   if (state.gameType && state.gameType !== 'SEVEN_CARD') return;
@@ -410,10 +385,6 @@ function handleTableState(state) {
   }
 
   const incomingHandNo = Number(state.handNo || 0);
-  if (incomingHandNo !== lastSeenHandNo) {
-    prevRoundBets.clear();
-    lastSeenHandNo = incomingHandNo;
-  }
 
   const isFirstSync = !hasInitialSync;
   hasInitialSync = true;
@@ -421,20 +392,7 @@ function handleTableState(state) {
   const myUserId = String(getUserId() ?? '');
   const mySocketId = String(props.socket?.id ?? '');
 
-  state.seats.forEach((s) => {
-    const key = `${incomingHandNo}:${s.seatIndex}`;
-    const prevBet = Number(prevRoundBets.get(key) ?? 0);
-    const nextBet = Number(s.roundBet || 0);
-    if (!isFirstSync && nextBet > prevBet && !s.isEmpty && s.type !== 'empty') {
-      const isMe =
-        s.type === 'human' &&
-        ((mySocketId && String(s.socketId) === mySocketId) ||
-          (myUserId && String(s.userId) === myUserId));
-      const kind = String(s.lastAction || '').toUpperCase().includes('RAISE') ? 'RAISE' : 'CALL';
-      pushThrownChips(isMe ? 'human' : `bot-${s.seatIndex}`, nextBet - prevBet, kind);
-    }
-    prevRoundBets.set(key, nextBet);
-  });
+  sync(state, isFirstSync);
 
   seats.value = state.seats.map((s) => {
     const isMe =
@@ -502,14 +460,14 @@ function handleTableState(state) {
 }
 
 watch(
-  () => resultBanner.value,
-  (banner) => {
+  () => [resultBanner.value, dealing.value, autoNextHand.value],
+  ([banner, busy]) => {
     clearTimeout(autoNextTimer);
-    if (!banner || !autoNextHand.value || isSettling.value) return;
+    if (!banner || busy || !autoNextHand.value || isSettling.value) return;
     autoNextTimer = setTimeout(() => {
       if (
         !isSettling.value &&
-        !isStartingHand.value &&
+        !isStartingHand.value && !dealing.value &&
         resultBanner.value &&
         pokerVariant.value === 'SEVEN_CARD'
       ) {
@@ -595,9 +553,7 @@ watch(
       nextSock.on('connect', bindSocketSync);
       if (pokerVariant.value === 'SEVEN_CARD') {
         hasInitialSync = false;
-        lastSeenHandNo = -1;
-        prevRoundBets.clear();
-        bindSocketSync();
+            bindSocketSync();
       }
     }
   },
@@ -623,7 +579,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="seven-view">
+  <div ref="view" class="seven-view">
     <transition name="toast-fade">
       <div v-if="roomNotice" class="room-lock-toast" role="alert">{{ roomNotice }}</div>
     </transition>
@@ -675,258 +631,48 @@ onBeforeUnmount(() => {
           <span>자동 다음 핸드</span>
         </label>
         <span class="bal">보유 칩: <strong>{{ displayBalance.toLocaleString() }}</strong></span>
-        <button class="guide-btn" @click="showHandGuide = true">📖 족보 보기</button>
-        <button class="rules-btn" @click="showRules = true">📜 게임 룰</button>
+        <button class="guide-btn" @click="showHandGuide = true">족보 보기</button>
+        <button class="rules-btn" @click="showRules = true">게임 룰</button>
         <button class="exit" @click="onExit">✕ 나가기</button>
       </div>
     </header>
 
     <main class="stage">
-      <div class="col">
-        <div
-          v-for="s in leftOpponents"
-          :key="s.id"
-          class="seat-card"
-          :class="{
-            empty: s.isEmpty,
-            turn: s.seatIndex === activeTurnIdx,
-            folded: s.folded,
-            disconnected: s.disconnected,
-          }"
-          @click="s.isEmpty || s.isBot ? onSitSeat(s) : null"
-        >
-          <div class="seat-head">
-            <span class="avatar">{{ s.avatar }}</span>
-            <div class="seat-meta">
-              <div class="name">
-                {{ s.name }}
-                <em v-if="s.seatIndex === firstActorIdx" class="badge first">선</em>
-                <em v-if="s.queuedForNextHand" class="badge wait">다음판 대기</em>
-                <em v-if="s.disconnected" class="badge dc">재접속 대기</em>
-              </div>
-              <div class="stack">{{ s.isEmpty ? '클릭하여 착석' : `${s.stack.toLocaleString()} 칩` }}</div>
-            </div>
-          </div>
-
-          <div class="seat-cards">
-            <div
-              v-for="(c, i) in s.cards"
-              :key="c?.id || i"
-              class="mini-card"
-              :class="{
-                hidden: !isCardVisible(s, c, i),
-                red: isCardVisible(s, c, i) && isRedSuit(c.suit),
-              }"
-            >
-              {{ isCardVisible(s, c, i) ? c.label : '✦' }}
-            </div>
-          </div>
-
-          <div class="seat-foot">
-            <span>{{ s.lastAction }}</span>
-            <span v-if="s.roundBet > 0" class="bet">+{{ s.roundBet.toLocaleString() }}</span>
-          </div>
-        </div>
+      <div class="col" v-for="(column,colIndex) in [leftOpponents,rightOpponents]" :key="colIndex" :style="{gridColumn:colIndex===0?1:3,gridRow:1}">
+        <SevenCardSeat v-for="seat in column" :key="seat.seatIndex" :seat="seat" :active="activeTurnIdx" :first="firstActorIdx"
+          :showdown="street==='SHOWDOWN'" :pending="pending" :popups="popups.filter(p=>p.seatIndex===seat.seatIndex)" :disabled="isSitting" @sit="onSitSeat" />
       </div>
-
-      <section class="felt">
-        <div class="pot-box">
-          <div class="pot-row">
-            <span class="pot-label">Total Pot</span>
-            <span class="pot-val">{{ effectiveTotalPot.toLocaleString() }} 칩</span>
-          </div>
-          <div class="pot-row sub">
-            <span class="pot-label">현재 콜</span>
-            <span class="pot-call">{{ currentBet.toLocaleString() }} 칩</span>
-          </div>
-          <div class="pot-row sub">
-            <span class="pot-label">앤티(Ante)</span>
-            <span class="pot-first">{{ ANTE.toLocaleString() }} 칩</span>
-          </div>
+      <section class="felt" style="grid-column:2;grid-row:1">
+        <div class="table-brand">CASH-NO · SEVEN CARD</div>
+        <div class="shoe-wrap"><div class="seven-card-shoe"><img :src="backImage" alt="카드 덱"/></div><small>DEALER</small></div>
+        <div class="pot-box"><span class="pot-label">TOTAL POT</span><strong>{{effectiveTotalPot.toLocaleString()}}</strong><small>CHIPS</small>
+          <div class="pot-details"><span>CALL {{currentBet.toLocaleString()}}</span><span>ANTE {{ANTE.toLocaleString()}}</span></div>
         </div>
-
-        <div
-          v-for="tc in thrownChips"
-          :key="tc.id"
-          class="thrown-chip-burst"
-          :class="[`from-${tc.fromSeatId}`, String(tc.kind || 'CALL').toLowerCase()]"
-        >
-          <span
-            v-for="n in tc.chipCount"
-            :key="n"
-            class="burst-disc"
-            :style="{
-              '--dx': `${(n - (tc.chipCount + 1) / 2) * 14}px`,
-              '--dy': `${-(n % 3) * 6}px`,
-            }"
-          />
-          <span class="burst-label">
-            {{ tc.kind === 'RAISE' ? '레이즈' : tc.kind === 'BLIND' ? '블라인드' : '콜' }}
-            +{{ Number(tc.amount || 0).toLocaleString() }}
-          </span>
-        </div>
-
-        <div class="center-msg">
-          <span v-if="!humanSeat">빈 좌석이나 AI 좌석을 클릭해 착석하세요.</span>
-          <span v-else-if="street === 'IDLE'">다음 핸드를 시작하려면 아래 버튼을 누르세요.</span>
-          <span v-else>{{ currentTurnName }}님의 차례</span>
-        </div>
-
-        <button
-          v-if="street === 'IDLE' && !resultBanner"
-          class="b-btn start-btn"
-          :disabled="isStartingHand || isSitting"
-          @click="onStartOrNextHand"
-        >
-          {{ isStartingHand ? '시작 중...' : !humanSeat ? '착석 후 핸드 시작' : '핸드 시작' }}
-        </button>
-
-        <div v-if="resultBanner" class="banner gold-celebrate">
-          <div class="celebrate-badge">✦ ROUND WINNER ✦</div>
-          <div class="b-title">{{ winnerShowcase?.winnerName || resultBanner.title }}</div>
-          <div class="b-sub">{{ resultBanner.subtitle }}</div>
-          <div v-if="winnerShowcase?.cards?.length" class="win-cards-stage">
-            <div
-              v-for="wc in winnerShowcase.cards"
-              :key="wc.id"
-              class="win-big-card"
-              :class="{ red: isRedSuit(wc.suit) }"
-            >
-              {{ wc.label }}
-            </div>
-          </div>
-          <div class="b-delta" :class="{ up: resultBanner.delta > 0, dn: resultBanner.delta < 0 }">
-            {{ resultBanner.delta > 0 ? '+' : '' }}{{ Number(resultBanner.delta || 0).toLocaleString() }} CHIPS
-          </div>
-          <button
-            class="b-btn"
-            :disabled="isSettling || isStartingHand"
-            @click="onStartOrNextHand"
-          >
-            {{ isSettling ? '정산 중...' : isStartingHand ? '시작 중...' : '다음 핸드 시작' }}
-          </button>
+        <div class="seven-pot-pile"><i v-for="n in (effectiveTotalPot>0?chipCount(effectiveTotalPot):0)" :key="n" class="seven-chip" :class="chipTier(effectiveTotalPot)" /></div>
+        <div v-if="!resultBanner || dealing" class="center-msg">{{dealing?'카드를 나누는 중':!humanSeat?'빈 좌석에 착석하세요':street==='IDLE'?'핸드를 시작하세요':currentTurnName+'님의 차례'}}</div>
+        <button v-if="street==='IDLE'&&!resultBanner" class="start-btn" :disabled="isStartingHand||isSitting" @click="onStartOrNextHand">{{isStartingHand?'시작 중...':humanSeat?'핸드 시작':'착석 후 핸드 시작'}}</button>
+        <div v-if="resultBanner&&!dealing" class="banner" :class="{royal:/로열|ROYAL/i.test(winnerShowcase?.handLabel||'')}">
+          <div class="celebrate-badge">ROUND WINNER</div><div class="b-title">{{winnerShowcase?.winnerName||resultBanner.title}}</div>
+          <div class="b-sub">{{winnerShowcase?.handLabel||resultBanner.subtitle}}</div>
+          <SevenCardHand v-if="winnerShowcase?.cards?.length" :cards="winnerShowcase.cards" own highlight />
+          <div class="b-delta" :class="{up:resultBanner.delta>0,dn:resultBanner.delta<0}">{{resultBanner.delta>0?'+':''}}{{Number(resultBanner.delta||0).toLocaleString()}} CHIPS</div>
+          <button class="b-btn" :disabled="isSettling||isStartingHand" @click="onStartOrNextHand">{{isStartingHand?'시작 중...':'다음 핸드 시작'}}</button>
         </div>
       </section>
-
-      <div class="col">
-        <div
-          v-for="s in rightOpponents"
-          :key="s.id"
-          class="seat-card"
-          :class="{
-            empty: s.isEmpty,
-            turn: s.seatIndex === activeTurnIdx,
-            folded: s.folded,
-            disconnected: s.disconnected,
-          }"
-          @click="s.isEmpty || s.isBot ? onSitSeat(s) : null"
-        >
-          <div class="seat-head">
-            <span class="avatar">{{ s.avatar }}</span>
-            <div class="seat-meta">
-              <div class="name">
-                {{ s.name }}
-                <em v-if="s.seatIndex === firstActorIdx" class="badge first">선</em>
-                <em v-if="s.queuedForNextHand" class="badge wait">다음판 대기</em>
-                <em v-if="s.disconnected" class="badge dc">재접속 대기</em>
-              </div>
-              <div class="stack">{{ s.isEmpty ? '클릭하여 착석' : `${s.stack.toLocaleString()} 칩` }}</div>
-            </div>
-          </div>
-
-          <div class="seat-cards">
-            <div
-              v-for="(c, i) in s.cards"
-              :key="c?.id || i"
-              class="mini-card"
-              :class="{
-                hidden: !isCardVisible(s, c, i),
-                red: isCardVisible(s, c, i) && isRedSuit(c.suit),
-              }"
-            >
-              {{ isCardVisible(s, c, i) ? c.label : '✦' }}
-            </div>
-          </div>
-
-          <div class="seat-foot">
-            <span>{{ s.lastAction }}</span>
-            <span v-if="s.roundBet > 0" class="bet">+{{ s.roundBet.toLocaleString() }}</span>
-          </div>
-        </div>
-      </div>
     </main>
-
     <footer class="dock">
-      <div class="logs">
-        <div class="logs-title">진행 로그</div>
-        <div class="logs-body">
-          <div v-for="(line, i) in logs" :key="i" class="log-line" :class="{ latest: i === 0 }">
-            {{ line }}
-          </div>
-        </div>
+      <div class="logs"><div class="logs-title">TABLE LOG</div><div class="logs-body"><div v-for="(line,i) in logs" :key="i" :class="{latest:i===0}">{{line}}</div></div></div>
+      <div class="mine" :class="{turn:isHumanTurn}" :data-seven-seat="humanSeat?.seatIndex">
+        <div class="mine-head"><span>{{humanSeat?.folded?'내 핸드 · FOLD':humanSeat?'MY HAND':'빈 좌석에 착석'}}</span><span>{{dealing?'':humanSeat?.handLabel}}</span></div>
+        <SevenCardHand v-if="humanSeat" :cards="humanSeat.cards" :seat-index="humanSeat.seatIndex" :pending="pending" own :highlight="!!resultBanner&&!dealing&&!humanSeat.folded" />
+        <div v-else class="seat-picker"><button v-for="seat in dedupedSeats.filter(s=>s.isEmpty||s.isBot)" :key="seat.seatIndex" :disabled="isSitting" @click="onSitSeat(seat)">{{seat.seatIndex+1}}번 {{seat.isBot?'AI':'좌석'}}</button><span v-if="!dedupedSeats.length">좌석 확인 중...</span></div>
+        <div class="mine-sub">{{humanSeat?'스택 '+humanSeat.stack.toLocaleString()+' · 내 베팅 '+humanSeat.potContribution.toLocaleString():'원하는 좌석을 선택하세요'}}</div>
+        <div v-for="pop in popups.filter(p=>p.seatIndex===humanSeat?.seatIndex)" :key="pop.id" class="seven-pop" :class="pop.kind.toLowerCase()">{{pop.kind}}<small v-if="pop.amount">+{{pop.amount.toLocaleString()}}</small></div>
       </div>
-
-      <div class="mine" :class="{ turn: isHumanTurn, 'folded-view': Boolean(humanSeat?.folded) }">
-        <div class="mine-head">
-          <span>{{ humanSeat?.folded ? '내 핸드 (폴드)' : '내 핸드 (세븐포커)' }}</span>
-          <span v-if="humanSeat?.handLabel" class="eval">{{ humanSeat.handLabel }}</span>
-        </div>
-        <div class="hole">
-          <div
-            v-for="(c, i) in humanSeat?.cards || []"
-            :key="c?.id || i"
-            class="hcard"
-            :class="{ red: c && !c.hidden && isRedSuit(c.suit) }"
-          >
-            {{ c && !c.hidden ? c.label : '✦' }}
-          </div>
-        </div>
-        <div class="mine-sub">
-          스택 {{ Number(humanSeat?.stack || 0).toLocaleString() }} · 내 투입
-          {{ Number(humanSeat?.potContribution || 0).toLocaleString() }} · {{ humanSeat?.lastAction || '미착석' }}
-        </div>
-      </div>
-
-      <div class="action-panel">
-        <div class="shortcut-hint">단축키: <b>F</b> 폴드 · <b>C</b> 체크/콜 · <b>R</b> 레이즈 2x · <b>Space</b> 다음 핸드</div>
-        <div class="base-btns">
-          <button class="b fold" :disabled="!isHumanTurn || isSubmitting" @click="onTableAction('FOLD')">폴드 (F)</button>
-          <button class="b check" :disabled="!isHumanTurn || isSubmitting || callAmount > 0" @click="onTableAction('CHECK')">체크 (C)</button>
-          <button class="b call" :disabled="!isHumanTurn || isSubmitting || callAmount <= 0" @click="onTableAction('CALL')">
-            콜 {{ callAmount > 0 ? `(${callAmount.toLocaleString()})` : '(C)' }}
-          </button>
-        </div>
-        <div class="raise-btns">
-          <button class="b raise" :disabled="!canRaise" @click="onTableAction('RAISE', 2)">
-            2x ({{ raise2Target.toLocaleString() }})
-          </button>
-          <button class="b raise" :disabled="!canRaise" @click="onTableAction('RAISE', 3)">
-            3x ({{ raise3Target.toLocaleString() }})
-          </button>
-          <button class="b allin" :disabled="!isHumanTurn || isSubmitting || Number(humanSeat?.stack || 0) <= 0" @click="onTableAction('RAISE', 'ALLIN')">
-            ALL-IN
-          </button>
-        </div>
-      </div>
+      <SevenCardActions :enabled="isHumanTurn&&!isSubmitting&&!dealing" :can-raise="canRaise&&!dealing" :call="callAmount" :raise2="Math.max(0,raise2Target-(humanSeat?.roundBet||0))" :raise3="Math.max(0,raise3Target-(humanSeat?.roundBet||0))" :stack="humanSeat?.stack||0" @action="onTableAction" />
     </footer>
-
-    <div v-if="showHandGuide" class="guide-backdrop" @click.self="showHandGuide = false">
-      <div class="guide-modal">
-        <div class="guide-head">
-          <h3>세븐 포커 족보 순위</h3>
-          <button class="guide-close" @click="showHandGuide = false">✕ 닫기</button>
-        </div>
-        <div class="guide-list">
-          <div v-for="item in HAND_RANKINGS" :key="item.rank" class="guide-item">
-            <span class="g-rank">{{ item.rank }}위</span>
-            <div class="g-body">
-              <div class="g-name">{{ item.name }}</div>
-              <div class="g-desc">{{ item.desc }}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <SevenCardEffects :flights="flights" />
+    <SevenCardGuide v-if="showHandGuide" @close="showHandGuide=false" />
 
     <div v-if="showRules" class="guide-backdrop" @click.self="showRules = false">
       <div class="guide-modal">
@@ -936,408 +682,10 @@ onBeforeUnmount(() => {
         </div>
         <div class="guide-list">
           <div class="guide-item"><div class="g-body"><div class="g-name">1. 카드 구성</div><div class="g-desc">총 7장 중 히든 3장(1·2·7번째), 오픈 4장(3~6번째)으로 진행합니다.</div></div></div>
-          <div class="guide-item"><div class="g-body"><div class="g-name">2. 베팅 라운드</div><div class="g-desc">4구·5구·6구·7구마다 베팅을 진행하고 쇼다운에서 가장 높은 5장 족보가 승리합니다.</div></div></div>
+          <div class="guide-item"><div class="g-body"><div class="g-name">2. 베팅 라운드</div><div class="g-desc">처음 3장을 받은 후 베팅하고, 4구·5구·6구·7구마다 한 장씩 받아 베팅합니다. 이후 쇼다운에서 가장 높은 5장 족보가 승리합니다.</div></div></div>
           <div class="guide-item"><div class="g-body"><div class="g-name">3. 멀티플레이</div><div class="g-desc">빈 좌석이나 AI 좌석을 클릭해 착석하며, 핸드 도중 착석 시 다음 핸드부터 참여합니다.</div></div></div>
         </div>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.seven-view {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 18px;
-  color: #f8fafc;
-  background: radial-gradient(circle at 50% 35%, #1e3a34 0%, #122320 65%, #091210 100%);
-}
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 16px;
-  border-radius: 12px;
-  background: rgba(10, 20, 18, 0.92);
-  border: 1px solid rgba(251, 191, 36, 0.35);
-}
-.left, .right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.title-col { display: flex; flex-direction: column; gap: 3px; }
-.tag {
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: rgba(251, 191, 36, 0.18);
-  border: 1px solid #fbbf24;
-  color: #fde047;
-  font-size: 13px;
-  font-weight: 900;
-}
-.mode-dropdown {
-  background: rgba(15, 23, 42, 0.94);
-  color: #fde047;
-  border: 1px solid rgba(251, 191, 36, 0.55);
-  border-radius: 6px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 800;
-}
-.mode-dropdown:disabled { opacity: 0.5; cursor: not-allowed; }
-.round-pill {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(56, 189, 248, 0.18);
-  border: 1px solid rgba(56, 189, 248, 0.5);
-  color: #7dd3fc;
-  font-size: 12px;
-  font-weight: 800;
-}
-.meta, .turn-info { font-size: 12px; color: #e2e8f0; }
-.turn-info strong, .bal strong { color: #fde047; }
-.mode-notice { font-size: 11px; color: #fca5a5; font-weight: 700; }
-.bal {
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(253, 224, 71, 0.35);
-  font-size: 13px;
-}
-.ai-select-wrap, .auto-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(251, 191, 36, 0.35);
-  font-size: 12px;
-  font-weight: 700;
-}
-.ai-select-wrap select { background: #0f172a; color: #f8fafc; border-radius: 6px; padding: 2px 6px; }
-.guide-btn, .rules-btn, .exit {
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-.guide-btn { background: rgba(251, 191, 36, 0.16); border: 1px solid rgba(251, 191, 36, 0.55); color: #fde047; }
-.rules-btn { background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.55); color: #7dd3fc; }
-.exit { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(248, 113, 113, 0.55); color: #fecaca; }
-
-.stage {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(380px, 1.1fr) minmax(380px, 0.9fr) minmax(380px, 1.1fr);
-  gap: 16px;
-  align-items: center;
-}
-.col {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-  max-height: 100%;
-}
-.seat-card {
-  padding: 14px;
-  border-radius: 14px;
-  background: rgba(15, 25, 23, 0.88);
-  border: 1px solid rgba(148, 163, 184, 0.3);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.seat-card.empty { border-style: dashed; cursor: pointer; opacity: 0.85; }
-.seat-card.turn { border-color: #fde047; box-shadow: 0 0 18px rgba(253, 224, 71, 0.35); }
-.seat-card.folded { opacity: 0.55; filter: grayscale(70%); }
-.seat-card.disconnected { border-color: rgba(248, 113, 113, 0.6); }
-.seat-head { display: flex; align-items: center; gap: 10px; }
-.avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: rgba(251, 191, 36, 0.2);
-  display: grid;
-  place-items: center;
-  font-size: 18px;
-}
-.name { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.badge { font-style: normal; font-size: 10px; padding: 2px 6px; border-radius: 999px; }
-.badge.first { background: #fde047; color: #0f172a; }
-.badge.wait { background: #38bdf8; color: #0f172a; }
-.badge.dc { background: #f87171; color: #0f172a; }
-.stack { font-size: 12px; color: #cbd5e1; }
-.seat-cards { display: flex; flex-wrap: wrap; gap: 6px; min-height: 54px; }
-.mini-card {
-  width: 40px;
-  height: 56px;
-  border-radius: 6px;
-  background: #f8fafc;
-  color: #0f172a;
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  font-weight: 900;
-}
-.mini-card.hidden { background: #1e293b; color: #64748b; border: 1px dashed #64748b; }
-.mini-card.red { color: #dc2626; }
-.seat-foot { display: flex; justify-content: space-between; font-size: 12px; color: #e2e8f0; }
-.bet { color: #fde047; font-weight: 800; }
-
-.felt {
-  position: relative;
-  min-height: 280px;
-  border-radius: 120px;
-  background: radial-gradient(ellipse at center, #14532d 0%, #0b3b22 75%, #062516 100%);
-  border: 5px solid rgba(251, 191, 36, 0.45);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 20px;
-}
-.pot-box {
-  min-width: 240px;
-  padding: 10px 16px;
-  border-radius: 10px;
-  background: rgba(10, 14, 22, 0.85);
-  border: 1px solid rgba(251, 191, 36, 0.4);
-  z-index: 2;
-}
-.pot-row { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; }
-.pot-row.sub { margin-top: 3px; font-size: 12px; color: #cbd5e1; }
-.pot-val { color: #fde047; font-size: 16px; }
-.pot-call { color: #7dd3fc; }
-.center-msg { font-size: 13px; font-weight: 800; color: #e2e8f0; z-index: 2; text-align: center; }
-
-.banner.gold-celebrate {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: min(460px, 90vw);
-  border-radius: 20px;
-  background: rgba(15, 18, 12, 0.96);
-  border: 2px solid #fde047;
-  padding: 20px 24px;
-  text-align: center;
-  z-index: 95;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-.celebrate-badge { color: #fde047; font-size: 11px; font-weight: 900; }
-.b-title { font-size: 22px; font-weight: 900; color: #fde047; }
-.b-sub { font-size: 13px; color: #e2e8f0; }
-.b-delta { font-size: 18px; font-weight: 900; }
-.b-delta.up { color: #86efac; }
-.b-delta.dn { color: #fca5a5; }
-.win-cards-stage { display: flex; gap: 10px; margin: 4px 0; flex-wrap: wrap; justify-content: center; }
-.win-big-card {
-  width: 58px;
-  height: 82px;
-  border-radius: 10px;
-  background: #fffbeb;
-  color: #0f172a;
-  border: 2px solid #fde047;
-  display: grid;
-  place-items: center;
-  font-size: 20px;
-  font-weight: 900;
-}
-.win-big-card.red { color: #dc2626; }
-.b-btn {
-  padding: 9px 20px;
-  border-radius: 10px;
-  border: none;
-  background: linear-gradient(135deg, #f59e0b, #fde047);
-  color: #0f172a;
-  font-weight: 900;
-  cursor: pointer;
-  z-index: 3;
-}
-.b-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
-.dock {
-  display: grid;
-  grid-template-columns: 280px 1fr 385px;
-  gap: 16px;
-  padding: 14px 18px;
-  border-radius: 16px;
-  background: rgba(10, 20, 18, 0.94);
-  border: 1px solid rgba(251, 191, 36, 0.35);
-}
-.logs { background: rgba(10, 14, 22, 0.78); border-radius: 10px; padding: 8px 10px; max-height: 122px; display: flex; flex-direction: column; gap: 4px; }
-.logs-title { font-size: 11px; font-weight: 800; color: #fde047; }
-.logs-body { overflow-y: auto; font-size: 11px; color: #94a3b8; display: flex; flex-direction: column; gap: 3px; }
-.log-line.latest { color: #fde047; font-weight: 800; }
-
-.mine {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border-radius: 12px;
-  background: rgba(15, 27, 24, 0.8);
-  border: 1px solid rgba(251, 191, 36, 0.25);
-}
-.mine.turn { border-color: #fde047; }
-.mine.folded-view { opacity: 0.55; filter: grayscale(100%); }
-.mine-head { display: flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 800; }
-.eval { padding: 3px 10px; border-radius: 999px; background: rgba(251, 191, 36, 0.22); color: #fde047; font-size: 12px; }
-.hole { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.hcard {
-  width: 54px;
-  height: 76px;
-  border-radius: 8px;
-  background: #f8fafc;
-  color: #0f172a;
-  font-size: 20px;
-  font-weight: 900;
-  display: grid;
-  place-items: center;
-}
-.hcard.red { color: #dc2626; }
-.mine-sub { font-size: 12px; color: #cbd5e1; }
-
-.action-panel { display: flex; flex-direction: column; gap: 7px; justify-content: center; }
-.shortcut-hint { font-size: 11px; color: #94a3b8; text-align: right; }
-.shortcut-hint b { color: #fde047; }
-.base-btns, .raise-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.b { padding: 9px 6px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.18); font-size: 12px; font-weight: 800; color: #f8fafc; cursor: pointer; }
-.b:disabled { opacity: 0.35; cursor: not-allowed; }
-.b.fold { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
-.b.check { background: rgba(148, 163, 184, 0.22); color: #e2e8f0; }
-.b.call { background: rgba(56, 189, 248, 0.24); color: #7dd3fc; }
-.b.raise { background: linear-gradient(135deg, #f59e0b, #fde047); color: #0f172a; }
-.b.allin { background: linear-gradient(135deg, #ef4444, #f97316); color: #fff; }
-
-.guide-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(4, 7, 12, 0.72); display: flex; justify-content: flex-end; padding: 18px; }
-.guide-modal { width: min(420px, 92vw); max-height: 100%; overflow-y: auto; border-radius: 16px; background: #101622; border: 1px solid rgba(251, 191, 36, 0.45); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
-.guide-head { display: flex; justify-content: space-between; align-items: center; }
-.guide-head h3 { margin: 0; color: #fde047; }
-.guide-close { padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.2); cursor: pointer; }
-.guide-list { display: flex; flex-direction: column; gap: 8px; }
-.guide-item { display: flex; gap: 12px; padding: 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.85); }
-.g-rank { min-width: 38px; color: #fbbf24; font-weight: 900; font-size: 12px; }
-.g-name { font-size: 13px; font-weight: 800; }
-.g-desc { font-size: 11px; color: #94a3b8; }
-.room-lock-toast {
-  position: fixed;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 9999;
-  padding: 10px 18px;
-  border-radius: 10px;
-  background: rgba(24, 24, 27, 0.95);
-  border: 1px solid #f59e0b;
-  color: #fef3c7;
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  pointer-events: none;
-  white-space: nowrap;
-}
-.viewer-waiting-banner {
-  position: fixed;
-  top: 64px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 9990;
-  padding: 8px 16px;
-  border-radius: 8px;
-  background: rgba(30, 58, 138, 0.92);
-  border: 1px solid #60a5fa;
-  color: #eff6ff;
-  font-size: 12px;
-  font-weight: 700;
-}
-.waiting-queue-bar {
-  position: fixed;
-  top: 64px;
-  right: 16px;
-  z-index: 9980;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  max-width: 320px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-}
-.waiting-queue-title { font-size: 11px; font-weight: 700; color: #94a3b8; }
-.waiting-queue-chip {
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(245, 158, 11, 0.18);
-  border: 1px solid rgba(245, 158, 11, 0.5);
-  color: #fde68a;
-  font-size: 11px;
-  font-weight: 700;
-}
-.toast-fade-enter-active, .toast-fade-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
-.toast-fade-enter-from, .toast-fade-leave-to { opacity: 0; transform: translate(-50%, -8px); }
-.thrown-chip-burst {
-  position: absolute;
-  left: 50%;
-  top: 44%;
-  z-index: 8;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: flyToCenter 0.65s cubic-bezier(0.2, 0.85, 0.3, 1) forwards;
-}
-.thrown-chip-burst.from-bot-0,
-.thrown-chip-burst.from-bot-1 { --sx: -260px; --sy: -90px; }
-.thrown-chip-burst.from-bot-2,
-.thrown-chip-burst.from-bot-3 { --sx: 260px; --sy: -90px; }
-.thrown-chip-burst.from-bot-4,
-.thrown-chip-burst.from-bot-5 { --sx: 260px; --sy: 70px; }
-.thrown-chip-burst.from-human { --sx: 0px; --sy: 190px; }
-.burst-disc {
-  position: absolute;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 2px dashed #ffffff;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
-  background: radial-gradient(circle at 35% 30%, #fde047, #d97706);
-  transform: translate(var(--dx, 0px), var(--dy, 0px));
-}
-.thrown-chip-burst.call .burst-disc {
-  background: radial-gradient(circle at 35% 30%, #5eead4, #0f766e);
-}
-.burst-label {
-  margin-top: 34px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.94);
-  border: 1px solid #fbbf24;
-  color: #fde047;
-  font-size: 11px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-@keyframes flyToCenter {
-  0% { opacity: 1; transform: translate(var(--sx, 0px), var(--sy, 0px)) scale(0.85); }
-  75% { opacity: 1; transform: translate(0px, 0px) scale(1.08); }
-  100% { opacity: 0; transform: translate(0px, 0px) scale(0.9); }
-}
-</style>

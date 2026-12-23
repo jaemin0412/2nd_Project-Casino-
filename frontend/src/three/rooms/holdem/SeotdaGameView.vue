@@ -5,6 +5,7 @@ import { useRoomGuards } from './useRoomGuards.js';
 import SeotdaSeat from './seotda/SeotdaSeat.vue';
 import SeotdaSeatPicker from './seotda/SeotdaSeatPicker.vue';
 import SeotdaCard from './seotda/SeotdaCard.vue';
+import SeotdaThirdCardFocus from './seotda/SeotdaThirdCardFocus.vue';
 import SeotdaScroll from './seotda/SeotdaScroll.vue';
 import SeotdaEffects from './seotda/SeotdaEffects.vue';
 import { useSeotdaPresentation } from './seotda/useSeotdaPresentation.js';
@@ -172,6 +173,9 @@ const isDiscardStage = computed(() => {
   );
 });
 
+const focusedThirdCard = computed(() => isDiscardStage.value && peekCardId.value
+  ? humanSeat.value?.cards.find(c => String(c.id) === peekCardId.value) || null
+  : null);
 const canFold = computed(
   () => (isHumanTurn.value || isDiscardStage.value) && !isSettling.value && !dealing.value,
 );
@@ -581,7 +585,7 @@ watch(
       if (!isSettling.value && !isStartingHand.value && resultBanner.value && pokerVariant.value === 'SEOTDA') {
         onStartOrNextHand();
       }
-    }, 1800);
+    }, 3000);
   },
 );
 
@@ -767,7 +771,7 @@ onBeforeUnmount(() => {
             :class="{selected: selectedDiscardId === String(c.id ?? c.label)}" :disabled="!isDiscardStage || isDiscarding || dealing"
             :aria-label="c.label || '내 패'" :aria-pressed="selectedDiscardId === String(c.id ?? c.label)" @click="onSelectDiscardCard(c)">
             <SeotdaCard :card="c" :index="i" :src="resolveHwatuImg(c)" :visible="!c.hidden" own
-              :pending="Boolean(pendingCards[humanSeat.seatIndex+':'+i])" :peek="peekCardId === String(c.id) && isDiscardStage"/>
+              :pending="Boolean(pendingCards[humanSeat.seatIndex+':'+i])"/>
           </button>
           <span v-if="!humanSeat?.cards?.length" class="mine-wait">패를 기다리는 중</span>
         </div>
@@ -789,6 +793,7 @@ onBeforeUnmount(() => {
       </div>
     </footer>
     <SeotdaEffects :flights="flights" :popups="popups"/>
+    <SeotdaThirdCardFocus :card="focusedThirdCard" :src="focusedThirdCard ? resolveHwatuImg(focusedThirdCard) : null" />
     <div v-if="showRules" class="modal-backdrop" @click.self="showRules = false">
       <div class="modal-card">
         <h3>섯다 진행 요약</h3>

@@ -3,8 +3,9 @@ import { moneyTier, newActionLogs } from './seotdaVisuals.js';
 import { SeotdaAudio } from './SeotdaAudio.js';
 
 const DISCARD_DURATION = 10000;
-const DEAL_DURATION = 380;
-const DEAL_STEP = 105;
+const DEAL_DURATION = 550;
+const DEAL_STEP = 155;
+const THIRD_FOCUS_DURATION = 2700;
 
 export function useSeotdaPresentation(root, onTimeout) {
   const audio = new SeotdaAudio();
@@ -17,7 +18,7 @@ export function useSeotdaPresentation(root, onTimeout) {
   const soundEnabled = ref(true);
   const remainingMs = ref(DISCARD_DURATION);
   const discardRunning = ref(false);
-  const dealing = computed(() => Object.keys(pendingCards.value).length > 0);
+  const dealing = computed(() => Object.keys(pendingCards.value).length > 0 || Boolean(peekCardId.value));
   const timers = new Set();
   let previous = null;
   let serial = 0;
@@ -73,12 +74,12 @@ export function useSeotdaPresentation(root, onTimeout) {
     const anchor = { x: edge + (center < base.width / 2 ? -55 : 55), y: box.top - base.top + box.height * .36 };
     const id = ++serial;
     popups.value.push({ id, type, anchor });
-    later(() => { popups.value = popups.value.filter(item => item.id !== id); }, 1200);
+    later(() => { popups.value = popups.value.filter(item => item.id !== id); }, 1550);
   }
 
   function deal(cards, third = false) {
     cards.forEach(({ seat, index }, order) => {
-      if (third && seat.isHuman) ownThirdReadyAt = performance.now() + order * DEAL_STEP + DEAL_DURATION + 750;
+      if (third && seat.isHuman) ownThirdReadyAt = performance.now() + order * DEAL_STEP + DEAL_DURATION + THIRD_FOCUS_DURATION + 320;
       pendingCards.value[seat.seatIndex + ':' + index] = true;
       if (third && seat.cards.length < 3) extraThird.value[seat.seatIndex] = true;
     });
@@ -88,9 +89,12 @@ export function useSeotdaPresentation(root, onTimeout) {
         audio.deal();
         later(() => {
           delete pendingCards.value[seat.seatIndex + ':' + index];
-          if (third && seat.isHuman && seat.cards[2]?.id) peekCardId.value = String(seat.cards[2].id);
+          if (third && seat.isHuman && seat.cards[2]?.id) {
+            peekCardId.value = String(seat.cards[2].id);
+            later(() => { peekCardId.value = null; }, THIRD_FOCUS_DURATION);
+          }
           if (third && extraThird.value[seat.seatIndex]) {
-            later(() => { delete extraThird.value[seat.seatIndex]; }, 540);
+            later(() => { delete extraThird.value[seat.seatIndex]; }, 900);
           }
         }, DEAL_DURATION);
       }, i * DEAL_STEP);

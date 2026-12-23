@@ -115,6 +115,7 @@ async function handleJumpVipPool() {
 const HoldemGameView = defineAsyncComponent(() =>
   import('../three/rooms/holdem/HoldemGameView.vue')
 );
+const holdemInitialVariant = ref('HOLDEM');
 const activeHoldem = ref(false);
 const holdemSocket = shallowRef(null);
 

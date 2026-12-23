@@ -206,7 +206,7 @@ function sitFirstAvailableSeat() {
         nickname: props.user?.nickname || 'PLAYER',
         avatar: '🎴',
         stack: Number(displayBalance.value || 0),
-        gameType: 'SEOTDA', // SevenCardGameView는 'SEVEN_CARD'
+        gameType: 'SEVEN_CARD', // SevenCardGameView는 'SEVEN_CARD'
         replaceBot: true,
       },
       (res) => {
@@ -299,16 +299,6 @@ function onChangeBotCount() {
       }
     },
   );
-}
-
-function onStartOrNextHand() {
-  clearTimeout(autoNextTimer);
-  if (!props.socket?.connected) return;
-  props.socket.emit('table:start', { roomId: scopedRoomId.value }, (res) => {
-    if (!res?.ok && res?.reason) {
-      console.warn('[SEVEN_CARD] 핸드 시작 대기:', res.reason);
-    }
-  });
 }
 
 // 3) onTableAction & onExit: 잠금 적용 및 퇴장 시 room:leave 전송

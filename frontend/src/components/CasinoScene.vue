@@ -98,6 +98,7 @@ import { HeadLook } from '../three/common/tracking/headLook.js';
 import { SkinAvatarController } from '../three/skins/SkinAvatarController.js';
 import { CombatAudio } from '../three/skins/combat/CombatAudio.js';
 import { RemoteSkillEffects, IRONMAN_TRANSFORM_ACTIONS } from '../three/skins/combat/RemoteSkillEffects.js';
+import { createAvatarSnapshot } from '../three/skins/avatarSnapshot.js';
 import { SPECIAL_ACTIONS, isUltimate } from '../three/skins/combat/UltimateController.js';
 import { receiveHulkScream, constrainHulkBody } from '../three/skins/hulk/hulkMovement.js';
 import { addSkinWardrobe, wardrobeZone } from '../three/skins/wardrobeDisplay.js';
@@ -300,7 +301,8 @@ let remotePlayers = null;
 let combatAudio=null,remoteSkillEffects=null,combatShake=null;
 const hulkKnockback = new THREE.Vector3();
 let lastSocketSyncTime = 0;
-const lastSentSocketState = { roomId: '', nickname: '', x: NaN, y: NaN, z: NaN, rotY: NaN };
+const lastSentSocketState = { roomId: '', nickname: '', x: NaN, y: NaN, z: NaN, rotY: NaN, avatarKey: '' };
+let avatarMotion = {};
 let isThirdPerson = false;
 let roomColliders = null;
 
@@ -845,7 +847,7 @@ const triggerLocalAction = (action, timeScale = 1.0) => {
   if(special&&isUltimate(special))resetMoveState();
   if(!special&&playerAvatar?.isUltimateActive)return;
   if (lobbySocket?.connected) {
-    lobbySocket.emit('lobby:action', {roomId:currentRoom?.id||DEFAULT_ROOM_ID,action:special||action,timeScale:special?1:timeScale});
+    lobbySocket.emit('lobby:action', {roomId:currentRoom?.id||DEFAULT_ROOM_ID,action:special||action,timeScale:special?1:timeScale,avatarState:createAvatarSnapshot(playerAvatar,avatarMotion)});
   }
 };
 
@@ -909,7 +911,7 @@ const onKeyDown = (e) => {
   }
   if(e.code==='KeyT'&&!e.repeat&&controls?.isLocked&&playerAvatar?.toggleIronMan(combatContext())){
     enterThirdPerson();resetMoveState();e.preventDefault();
-    lobbySocket?.emit('lobby:action',{roomId:currentRoom?.id,action:playerAvatar.skin.armored?'ironman-transform-on':'ironman-transform-off',timeScale:1});return;
+    lobbySocket?.emit('lobby:action',{roomId:currentRoom?.id,action:playerAvatar.skin.armored?'ironman-transform-on':'ironman-transform-off',timeScale:1,avatarState:createAvatarSnapshot(playerAvatar,avatarMotion)});return;
   }
   if (e.code === 'KeyT' && !e.repeat && controls?.isLocked && playerAvatar?.toggleHulk(() => lobbySocket?.emit('lobby:action', {roomId: currentRoom?.id, action:'hulk-scream', timeScale:1}))) {
     enterThirdPerson();
@@ -997,6 +999,7 @@ const emitLobbyJoin = () => {
     roomId: currentRoom?.id || DEFAULT_ROOM_ID,
     position: { x: feetPosVec.x, y: feetPosVec.y, z: feetPosVec.z },
     rotationY: getCameraYaw(),
+    avatarState: createAvatarSnapshot(playerAvatar, avatarMotion),
   });
 };
 
@@ -1080,8 +1083,20 @@ onMounted(() => {
   lobbySocket.on('lobby:playerMoved', (p) => {
     if (p?.socketId && p.socketId !== lobbySocket?.id) remotePlayers?.upsertPlayer(p);
   });
-  lobbySocket.on('lobby:playerAction', ({ socketId, action, timeScale, roomId }) => {
-    if(SPECIAL_ACTIONS.has(action)||IRONMAN_TRANSFORM_ACTIONS.has(action)){if(socketId!==lobbySocket?.id)void remoteSkillEffects?.trigger(socketId,action,roomId);return;}
+  lobbySocket.on('lobby:playerAction', ({ socketId, action, timeScale, roomId, avatarState }) => {
+    if (!socketId || socketId === lobbySocket?.id || roomId !== currentRoom?.id) return;
+    const remote = remotePlayers?.players.get(socketId);
+    if (!remote || remote.roomId !== roomId) return;
+    if (avatarState !== undefined) remotePlayers.upsertPlayer({ socketId, roomId, avatarState });
+    if (remote.avatarState !== undefined && action !== 'hulk-scream') {
+      const context = combatContext();
+      context.players = context.players.filter(player => player !== remote);
+      context.players.push({ currentPos: playerEyePos.clone().add(new THREE.Vector3(0, -EYE_HEIGHT, 0)) });
+      context.shake = duration => { if (playerEyePos.distanceTo(remote.currentPos) < 8) shakeCombatCamera(duration); };
+      remotePlayers.triggerPlayerAction(socketId, action, timeScale, context);
+      return;
+    }
+    if(SPECIAL_ACTIONS.has(action)||IRONMAN_TRANSFORM_ACTIONS.has(action)){void remoteSkillEffects?.trigger(socketId,action,roomId);return;}
     if (action === 'hulk-scream') {
       if (socketId === lobbySocket?.id || roomId !== currentRoom?.id || seatedZone.value) return;
       const source = remotePlayers?.players.get(socketId);
@@ -1283,7 +1298,7 @@ onMounted(() => {
 
     feetPosVec.set(playerEyePos.x, feetYPos, playerEyePos.z);
     playerAvatar?.syncTransform(feetPosVec, yaw);
-    playerAvatar?.update(delta, {
+    avatarMotion = {
       isMoving,
       isRunning,
       isSeated: isSeatedNow,
@@ -1292,7 +1307,8 @@ onMounted(() => {
       isJumping: !isGrounded && !isSwimming,
       isClimbingStairs,
       climbTimeScale: isRunning ? 1.35 : 1.0,
-    });
+    };
+    playerAvatar?.update(delta, avatarMotion);
 
     if (isFreeLookActive.value && currentRoom) {
       const clampHalfW = currentRoom.size.width / 2 - 0.5;
@@ -1369,8 +1385,11 @@ onMounted(() => {
     if (lobbySocket?.connected && currentRoom) {
       const nickname = hudProfile.value?.nickname || 'Guest';
       const roomChanged = currentRoom.id !== lastSentSocketState.roomId;
+      const avatarState = createAvatarSnapshot(playerAvatar, avatarMotion);
+      const avatarKey = JSON.stringify(avatarState);
       const changed =
         roomChanged ||
+        avatarKey !== lastSentSocketState.avatarKey ||
         nickname !== lastSentSocketState.nickname ||
         Math.abs(feetPosVec.x - lastSentSocketState.x) > 0.01 ||
         Math.abs(feetPosVec.y - lastSentSocketState.y) > 0.01 ||
@@ -1385,6 +1404,7 @@ onMounted(() => {
         lastSentSocketState.y = feetPosVec.y;
         lastSentSocketState.z = feetPosVec.z;
         lastSentSocketState.rotY = yaw;
+        lastSentSocketState.avatarKey = avatarKey;
 
         lobbySocket.emit('lobby:move', {
           userId: hudProfile.value?.userId ?? hudProfile.value?.id ?? null,
@@ -1392,6 +1412,7 @@ onMounted(() => {
           roomId: currentRoom.id,
           position: { x: feetPosVec.x, y: feetPosVec.y, z: feetPosVec.z },
           rotationY: yaw,
+          avatarState,
         });
       }
     }

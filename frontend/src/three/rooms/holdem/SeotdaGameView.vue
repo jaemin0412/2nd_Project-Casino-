@@ -366,16 +366,6 @@ function onChangeBotCount() {
   );
 }
 
-function onStartOrNextHand() {
-  clearTimeout(autoNextTimer);
-  selectedDiscardId.value = null;
-  isDiscarding.value = false;
-  if (!props.socket?.connected) return;
-  props.socket.emit('table:start', { roomId: scopedRoomId.value }, (res) => {
-    if (!res?.ok && res?.reason) console.warn('[SEOTDA] 핸드 시작 대기:', res.reason);
-  });
-}
-
 function onExit() {
   clearTimeout(autoNextTimer);
   if (props.socket?.connected) {
@@ -419,26 +409,26 @@ function handleTableState(state) {
   if (!state || state.roomId !== scopedRoomId.value || !Array.isArray(state.seats)) return;
   if (state.gameType && state.gameType !== 'SEOTDA') return;
   syncQueueAndLock(state);
-  
+
   if (typeof state.aiCount === 'number') selectedBotCount.value = state.aiCount;
 
   const myUserId = String(getUserId() ?? '');
   const mySocketId = String(props.socket?.id ?? '');
 
   state.seats.forEach((s) => {
-  const key = `${state.handNo || 0}:${s.seatIndex}`;
-  const prevBet = Number(prevRoundBets.get(key) ?? 0);
-  const nextBet = Number(s.roundBet || 0);
-  if (nextBet > prevBet && !s.isEmpty) {
-    const isMe =
-      s.type === 'human' &&
-      ((props.socket?.id && String(s.socketId) === String(props.socket.id)) ||
-        (getUserId() && String(s.userId) === String(getUserId())));
-    const kind = String(s.lastAction || '').toUpperCase().includes('RAISE') ? 'RAISE' : 'CALL';
-    pushThrownChips(isMe ? 'human' : `bot-${s.seatIndex}`, nextBet - prevBet, kind);
-  }
-  prevRoundBets.set(key, nextBet);
-});
+    const key = `${state.handNo || 0}:${s.seatIndex}`;
+    const prevBet = Number(prevRoundBets.get(key) ?? 0);
+    const nextBet = Number(s.roundBet || 0);
+    if (nextBet > prevBet && !s.isEmpty) {
+      const isMe =
+        s.type === 'human' &&
+        ((props.socket?.id && String(s.socketId) === String(props.socket.id)) ||
+          (getUserId() && String(s.userId) === String(getUserId())));
+      const kind = String(s.lastAction || '').toUpperCase().includes('RAISE') ? 'RAISE' : 'CALL';
+      pushThrownChips(isMe ? 'human' : `bot-${s.seatIndex}`, nextBet - prevBet, kind);
+    }
+    prevRoundBets.set(key, nextBet);
+  });
 
   seats.value = state.seats.map((s) => {
     const isMe =
@@ -465,14 +455,16 @@ function handleTableState(state) {
   });
 
   if (state.game) {
+    phase.value = state.game.phase || state.game.street || 'IDLE';
     roundNumber.value = Number(state.game.roundNumber || 0);
     currentBet.value = Number(state.game.currentBet || 0);
+    lastRaiseAmount.value = Number(state.game.lastRaiseAmount || BB);
     activeTurnIdx.value = Number(state.game.activeTurnIdx ?? -1);
     firstActorIdx.value = Number(state.game.firstActorIdx ?? -1);
     handNumber.value = Number(state.handNo || 0);
-    communityCards.value = Array.isArray(state.game.communityCards) ? state.game.communityCards : [];
     logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
+    if (phase.value !== 'DISCARD_ONE') isDiscarding.value = false;
 
     const mySeat = seats.value.find((s) => s.isHuman);
     const mySettle = resolveMySettlement(state.game.settlements, mySeat?.seatIndex ?? -1);

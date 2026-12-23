@@ -25,6 +25,7 @@ const BB = 1000;
 const PING_AMOUNT = 1000;
 
 const pokerVariant = ref('SEOTDA');
+const scopedRoomId = computed(() => `${props.roomId}:SEOTDA`);
 const selectedBotCount = ref(4);
 const autoNextHand = ref(false);
 const showRules = ref(false);
@@ -52,16 +53,16 @@ let isRevertingVariant = false;
 let lastSettledHandNo = 0;
 
 const JOKBO_LIST = [
-  { rank: '1위', name: '38광땡', desc: '3광 + 8광 (최상위 족보)' },
-  { rank: '2위', name: '18광땡 / 13광땡', desc: '1광+8광 또는 1광+3광' },
-  { rank: '3위', name: '장땡 ~ 1땡', desc: '같은 월 2장 (10땡 > 9땡 > ... > 1땡)' },
-  { rank: '4위', name: '알리', desc: '1월 + 2월' },
-  { rank: '5위', name: '독사', desc: '1월 + 4월' },
-  { rank: '6위', name: '구삥', desc: '1월 + 9월' },
-  { rank: '7위', name: '장삥', desc: '1월 + 10월' },
-  { rank: '8위', name: '장사', desc: '4월 + 10월' },
-  { rank: '9위', name: '세륙', desc: '4월 + 6월' },
-  { rank: '10위', name: '갑오 ~ 망통', desc: '(월 합 % 10), 9끗이 최고 · 0끗 망통' },
+  { rank: '1위', name: '38광땡', desc: '3광 + 8광 (최상위 족보)', thumbs: ['3-kwang', '8-kwang'] },
+  { rank: '2위', name: '18광땡 / 13광땡', desc: '1광+8광 또는 1광+3광', thumbs: ['1-kwang', '8-kwang'] },
+  { rank: '3위', name: '장땡 ~ 1땡', desc: '같은 월 2장 (10땡 > 9땡 > ... > 1땡)', thumbs: ['10-yul', '10-yul'] },
+  { rank: '4위', name: '알리', desc: '1월 + 2월', thumbs: ['1-kwang', '2-yul'] },
+  { rank: '5위', name: '독사', desc: '1월 + 4월', thumbs: ['1-kwang', '4-yul'] },
+  { rank: '6위', name: '구삥', desc: '1월 + 9월', thumbs: ['1-kwang', '9-yul'] },
+  { rank: '7위', name: '장삥', desc: '1월 + 10월', thumbs: ['1-kwang', '10-yul'] },
+  { rank: '8위', name: '장사', desc: '4월 + 10월', thumbs: ['4-yul', '10-yul'] },
+  { rank: '9위', name: '세륙', desc: '4월 + 6월', thumbs: ['4-yul', '6-yul'] },
+  { rank: '10위', name: '갑오 ~ 망통', desc: '(월 합 % 10), 9끗이 최고 · 0끗 망통', thumbs: ['9-yul', '10-yul'] },
 ];
 
 watch(
@@ -81,22 +82,25 @@ watch(pokerVariant, (next, prev) => {
     return;
   }
   if (next === 'SEOTDA') return;
+
   if (isHandInProgress.value) {
     isRevertingVariant = true;
     pokerVariant.value = prev || 'SEOTDA';
     modeSwitchNotice.value = '핸드 진행 중에는 게임 모드를 변경할 수 없습니다.';
+    notifyRoomLock(modeSwitchNotice.value);
     return;
   }
+
   modeSwitchNotice.value = '';
   clearTimeout(autoNextTimer);
-  const modeCode = next === 'SEVEN_CARD' ? 'sevencard' : 'holdem';
-  emit('change-mode', modeCode);
   if (props.socket?.connected) {
-    props.socket.emit('table:setGameType', {
-      roomId: props.roomId,
-      gameType: next,
+    props.socket.emit('room:leave', {
+      roomId: scopedRoomId.value,
+      userId: getUserId(),
     });
   }
+  const modeCode = next === 'SEVEN_CARD' ? 'sevencard' : 'holdem';
+  emit('change-mode', modeCode);
 });
 
 const dedupedSeats = computed(() => {
@@ -178,14 +182,12 @@ function resolveHwatuImg(card) {
   return `${base}${path}`;
 }
 
-function onHwatuImgError(e, card) {
+function onHwatuImgError(e) {
   const img = e?.target;
   if (!img || img.dataset.fallbackDone === '1') return;
   img.dataset.fallbackDone = '1';
-
   const base = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
-  const month = Number(card?.month ?? card?.rank ?? 1);
-  img.src = `${base}/images/hwatu/${month}-yul.jpg`;
+  img.src = `${base}/images/hwatu/1-kwang.jpg`;
 }
 
 function calcBetTarget(betType) {
@@ -229,7 +231,7 @@ function onConfirmDiscardOne() {
     props.socket.emit(
       'table:action',
       {
-        roomId: props.roomId,
+        roomId: scopedRoomId.value,
         type: 'DISCARD_ONE',
         discardCardId: discarded?.id ?? null,
         discardCard: discarded ?? null,
@@ -249,7 +251,7 @@ function onBetAction(type) {
   props.socket.emit(
     'table:action',
     {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       type,
       raiseTo: target,
     },
@@ -270,7 +272,7 @@ function onSitSeat(seat) {
   props.socket.emit(
     'table:sit',
     {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       seatIndex,
       userId: getUserId(),
       nickname: props.user?.nickname || 'PLAYER',
@@ -296,7 +298,7 @@ function onChangeBotCount() {
   if (!props.socket?.connected) return;
   props.socket.emit(
     'table:setAiCount',
-    { roomId: props.roomId, aiCount: Number(selectedBotCount.value) },
+    { roomId: scopedRoomId.value, aiCount: Number(selectedBotCount.value) },
     (res) => {
       if (res?.ok && typeof res.aiCount === 'number') selectedBotCount.value = res.aiCount;
     },
@@ -308,7 +310,7 @@ function onStartOrNextHand() {
   selectedDiscardId.value = null;
   isDiscarding.value = false;
   if (!props.socket?.connected) return;
-  props.socket.emit('table:start', { roomId: props.roomId }, (res) => {
+  props.socket.emit('table:start', { roomId: scopedRoomId.value }, (res) => {
     if (!res?.ok && res?.reason) console.warn('[SEOTDA] 핸드 시작 대기:', res.reason);
   });
 }
@@ -317,7 +319,7 @@ function onExit() {
   clearTimeout(autoNextTimer);
   if (props.socket?.connected) {
     props.socket.emit('room:leave', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       userId: getUserId(),
     });
   }
@@ -325,11 +327,9 @@ function onExit() {
 }
 
 function handleTableState(state) {
+  if (!state || state.roomId !== scopedRoomId.value || !Array.isArray(state.seats)) return;
+  if (state.gameType && state.gameType !== 'SEOTDA') return;
   syncQueueAndLock(state);
-  if (!state || state.roomId !== props.roomId || !Array.isArray(state.seats)) return;
-  if (state.gameType && state.gameType !== 'SEOTDA') {
-    pokerVariant.value = state.gameType;
-    return;
   }
   if (typeof state.aiCount === 'number') selectedBotCount.value = state.aiCount;
 
@@ -389,7 +389,6 @@ function handleTableState(state) {
       });
     }
   }
-}
 
 watch(
   () => resultBanner.value,
@@ -412,13 +411,13 @@ function bindSocketSync() {
 
   if (props.socket.connected) {
     props.socket.emit('room:join', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       gameType: 'SEOTDA',
       aiCount: Number(selectedBotCount.value),
       user: { userId: getUserId(), nickname: props.user?.nickname || 'PLAYER' },
     });
-    props.socket.emit('table:setGameType', { roomId: props.roomId, gameType: 'SEOTDA' });
-    props.socket.emit('table:sync', { roomId: props.roomId, gameType: 'SEOTDA' });
+    props.socket.emit('table:setGameType', { roomId: scopedRoomId.value, gameType: 'SEOTDA' });
+    props.socket.emit('table:sync', { roomId: scopedRoomId.value, gameType: 'SEOTDA' });
   }
 }
 

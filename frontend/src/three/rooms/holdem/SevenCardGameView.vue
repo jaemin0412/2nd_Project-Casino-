@@ -29,6 +29,7 @@ const serverTotalPot = ref(null);
 const isSubmitting = ref(false);
 
 const pokerVariant = ref('SEVEN_CARD');
+const scopedRoomId = computed(() => `${props.roomId}:SEVEN_CARD`);
 const selectedBotCount = ref(4);
 const autoNextHand = ref(false);
 const showHandGuide = ref(false);
@@ -88,23 +89,23 @@ watch(pokerVariant, (next, prev) => {
 
   // 라운드 진행 중 모드 전환 차단 + 드롭다운 원복
   if (isHandInProgress.value) {
-    notifyRoomLock(modeSwitchNotice.value);
     isRevertingVariant = true;
     pokerVariant.value = prev || 'SEVEN_CARD';
     modeSwitchNotice.value = '라운드 진행 중에는 게임 모드를 변경할 수 없습니다. (폴드 또는 라운드 종료 후 변경)';
+    notifyRoomLock(modeSwitchNotice.value);
     return;
   }
 
   modeSwitchNotice.value = '';
   clearTimeout(autoNextTimer);
-  const modeCode = next === 'SEOTDA' ? 'seotda' : 'holdem';
-  emit('change-mode', modeCode);
   if (props.socket?.connected) {
-    props.socket.emit('table:setGameType', {
-      roomId: props.roomId,
-      gameType: next,
+    props.socket.emit('room:leave', {
+      roomId: scopedRoomId.value,
+      userId: getUserId(),
     });
   }
+  const modeCode = next === 'SEOTDA' ? 'seotda' : 'holdem';
+  emit('change-mode', modeCode);
 });
 
 const dedupedSeats = computed(() => {
@@ -205,7 +206,7 @@ function onSitSeat(seat) {
   props.socket.emit(
     'table:sit',
     {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       seatIndex,
       userId: getUserId(),
       nickname: props.user?.nickname || 'PLAYER',
@@ -232,7 +233,7 @@ function onChangeBotCount() {
   props.socket.emit(
     'table:setAiCount',
     {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       aiCount: Number(selectedBotCount.value),
     },
     (res) => {
@@ -250,7 +251,7 @@ function onChangeBotCount() {
 function onStartOrNextHand() {
   clearTimeout(autoNextTimer);
   if (!props.socket?.connected) return;
-  props.socket.emit('table:start', { roomId: props.roomId }, (res) => {
+  props.socket.emit('table:start', { roomId: scopedRoomId.value }, (res) => {
     if (!res?.ok && res?.reason) {
       console.warn('[SEVEN_CARD] 핸드 시작 대기:', res.reason);
     }
@@ -269,7 +270,7 @@ function onTableAction(type, mult = 2) {
       : 0;
 
   isSubmitting.value = true;
-  props.socket.emit('table:action', { roomId: props.roomId, type, raiseTo }, (res) => {
+  props.socket.emit('table:action', { roomId: scopedRoomId.value, type, raiseTo }, (res) => {
     if (!res?.ok) {
       isSubmitting.value = false;
       if (res?.reason) console.warn('[SEVEN_CARD] 액션 거부:', res.reason);
@@ -281,7 +282,7 @@ function onExit() {
   clearTimeout(autoNextTimer);
   if (props.socket?.connected) {
     props.socket.emit('room:leave', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       userId: getUserId(),
     });
   }
@@ -289,12 +290,9 @@ function onExit() {
 }
 
 function handleTableState(state) {
+  if (!state || state.roomId !== scopedRoomId.value || !Array.isArray(state.seats)) return;
+  if (state.gameType && state.gameType !== 'SEVEN_CARD') return;
   syncQueueAndLock(state);
-  if (!state || state.roomId !== props.roomId || !Array.isArray(state.seats)) return;
-
-  if (state.gameType && state.gameType !== 'SEVEN_CARD') {
-    pokerVariant.value = state.gameType;
-    return;
   }
   // 2) handleTableState: serverTotalPot 저장
   if (typeof state.totalPot === 'number') {
@@ -362,7 +360,6 @@ function handleTableState(state) {
       });
     }
   }
-}
 
 watch(
   () => resultBanner.value,
@@ -418,7 +415,7 @@ function bindSocketSync() {
 
   if (props.socket.connected) {
     props.socket.emit('room:join', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       gameType: 'SEVEN_CARD',
       aiCount: Number(selectedBotCount.value),
       user: {
@@ -427,11 +424,11 @@ function bindSocketSync() {
       },
     });
     props.socket.emit('table:setGameType', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       gameType: 'SEVEN_CARD',
     });
     props.socket.emit('table:sync', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       gameType: 'SEVEN_CARD',
     });
   }

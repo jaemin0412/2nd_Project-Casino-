@@ -921,6 +921,27 @@ function applyGameAction(io, room, idx, type, raiseTo = 0) {
   }
 }
 
+function resetRoomForGameTypeSwitch(room, nextType) {
+  clearBotTimer(room.roomId);
+  room.gameType = nextType;
+  room.pendingQueue = [];
+  room.game = createInitialGameState();
+
+  for (const s of room.seats) {
+    if (!s || s.isEmpty) continue;
+    s.cards = [];
+    s.discardedCard = null;
+    s.handLabel = '';
+    s.folded = false;
+    s.acted = false;
+    s.roundBet = 0;
+    s.potContribution = 0;
+    s.queuedForNextHand = false;
+    s.lastAction = s.isBot ? '대기 중' : '착석 완료';
+  }
+  room.updatedAt = Date.now();
+}
+
 function startRoomHand(io, room) {
   clearBotTimer(room.roomId);
   reconcilePendingQueueBeforeHand(room);

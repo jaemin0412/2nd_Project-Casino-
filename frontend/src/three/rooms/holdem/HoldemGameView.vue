@@ -45,6 +45,7 @@ function normalizeVariant(val) {
 }
 
 const pokerVariant = ref(normalizeVariant(props.initialVariant));
+const scopedRoomId = computed(() => `${props.roomId}:HOLDEM`);
 const showHandGuide = ref(false);
 const showRules = ref(false);
 const selectedBotCount = ref(4);
@@ -135,17 +136,18 @@ watch(pokerVariant, (next, prev) => {
   if (isHandInProgress.value) {
     isRevertingVariant = true;
     pokerVariant.value = prev || 'HOLDEM';
+    notifyRoomLock('라운드 진행 중에는 게임 모드를 변경할 수 없습니다.');
     return;
   }
   clearTimeout(autoNextTimer);
-  const modeCode = next === 'SEOTDA' ? 'seotda' : next === 'SEVEN_CARD' ? 'sevencard' : 'holdem';
-  emit('change-mode', modeCode);
-  if (props.socket?.connected) {
-    props.socket.emit('table:setGameType', {
-      roomId: props.roomId,
-      gameType: next,
+  if (prev === 'HOLDEM' && props.socket?.connected) {
+    props.socket.emit('room:leave', {
+      roomId: scopedRoomId.value,
+      userId: getUserId(),
     });
   }
+  const modeCode = next === 'SEOTDA' ? 'seotda' : next === 'SEVEN_CARD' ? 'sevencard' : 'holdem';
+  emit('change-mode', modeCode);
 });
 
 const dedupedSeats = computed(() => {
@@ -183,7 +185,7 @@ function getUserId() {
 function onStartOrNextHand() {
   clearTimeout(autoNextTimer);
   if (props.socket?.connected) {
-    props.socket.emit('table:start', { roomId: props.roomId }, (res) => {
+    props.socket.emit('table:start', { roomId: scopedRoomId.value }, (res) => {
       if (!res?.ok && res?.reason) {
         console.warn('[HOLDEM] 핸드 시작 대기:', res.reason);
       }
@@ -217,7 +219,7 @@ function onSitSeat(seat) {
   props.socket.emit(
     'table:sit',
     {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       seatIndex,
       userId: getUserId(),
       nickname: props.user?.nickname || 'PLAYER',
@@ -244,7 +246,7 @@ function onChangeBotCount() {
     props.socket.emit(
       'table:setAiCount',
       {
-        roomId: props.roomId,
+        roomId: scopedRoomId.value,
         aiCount: Number(selectedBotCount.value),
       },
       (res) => {
@@ -276,7 +278,7 @@ function onTableAction(type, mult = 2) {
           Math.max(BB, Math.round(Math.max(Number(currentBet.value || 0), BB) * Number(mult || 2)))
       : 0;
 
-  props.socket.emit('table:action', { roomId: props.roomId, type, raiseTo }, (res) => {
+  props.socket.emit('table:action', { roomId: scopedRoomId.value, type, raiseTo }, (res) => {
     if (!res?.ok && res?.reason) {
       console.warn('[HOLDEM] 액션 거부:', res.reason);
     }
@@ -288,7 +290,7 @@ function onExit() {
   clearTimeout(autoNextTimer);
   if (props.socket?.connected) {
     props.socket.emit('room:leave', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       userId: getUserId(),
     });
   }
@@ -336,11 +338,11 @@ function handleKeydown(e) {
 }
 
 function handleTableState(state) {
-  if (!state || state.roomId !== props.roomId || !Array.isArray(state.seats)) return;
+  if (!state || state.roomId !== scopedRoomId.value || !Array.isArray(state.seats)) return;
+  const incomingVariant = normalizeVariant(state.gameType);
+  if (incomingVariant !== 'HOLDEM') return;
+
   syncQueueAndLock(state);
-  if (typeof state.totalPot === 'number') {
-    serverTotalPot.value = Number(state.totalPot);
-  }
 
   const nextVariant = normalizeVariant(state.gameType);
   if (nextVariant !== pokerVariant.value) {
@@ -415,7 +417,7 @@ function bindSocketSync() {
 
   if (props.socket.connected) {
     props.socket.emit('room:join', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       gameType: pokerVariant.value,
       aiCount: Number(selectedBotCount.value),
       user: {
@@ -424,7 +426,7 @@ function bindSocketSync() {
       },
     });
     props.socket.emit('table:sync', {
-      roomId: props.roomId,
+      roomId: scopedRoomId.value,
       gameType: pokerVariant.value,
     });
   }

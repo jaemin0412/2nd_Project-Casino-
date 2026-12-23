@@ -11,13 +11,15 @@ const props = defineProps({
 
 const emit = defineEmits(['sit']);
 
-function isCardFaceUp(idx) {
+// 1) 서버 hidden 플래그 우선 반영
+function isCardFaceUp(card, idx) {
   if (props.seat.folded) return false;
+  if (card?.hidden) return false;
   if (props.revealCards) return true;
   if (props.sevenCardMode) {
     return idx >= 2 && idx <= 5;
   }
-  return false;
+  return Boolean(card?.label);
 }
 </script>
 
@@ -46,6 +48,8 @@ function isCardFaceUp(idx) {
       <div class="badges-row">
         <span v-if="isFirst" class="first-badge">선</span>
         <span v-if="isTurn" class="turn-badge">턴</span>
+        <span v-if="seat.queuedForNextHand" class="turn-badge">대기</span>
+        <span v-if="seat.disconnected" class="first-badge">이탈</span>
       </div>
       <div class="meta">
         <div class="name" :title="seat.name">{{ seat.name }}</div>
@@ -58,19 +62,19 @@ function isCardFaceUp(idx) {
 
     <div class="hand-panel">
       <div class="fanned-cards">
-          <div
-            v-for="(c, idx) in seat.cards"
-            :key="c.id"
-            class="mini-card"
-            :class="{
-              back: !isCardFaceUp(idx),
-              red: isCardFaceUp(idx) && isRedSuit(c.suit),
-            }"
-            :style="{ transform: `translateX(${idx * -8}px)` }"
-          >
-            {{ isCardFaceUp(idx) ? c.label : '✦' }}
-          </div>
+        <div
+          v-for="(c, idx) in seat.cards || []"
+          :key="c?.id || idx"
+          class="mini-card"
+          :class="{
+            back: !isCardFaceUp(c, idx),
+            red: isCardFaceUp(c, idx) && isRedSuit(c?.suit),
+          }"
+          :style="{ transform: `translateX(${idx * -8}px)` }"
+        >
+          {{ isCardFaceUp(c, idx) ? c.label : '✦' }}
         </div>
+      </div>
 
       <div class="hand-info">
         <span class="hand-tag">
@@ -78,7 +82,7 @@ function isCardFaceUp(idx) {
         </span>
         <div class="bet-line">
           <span class="bet-caption">베팅</span>
-          <span class="bet-amt">{{ Number(seat.roundBet || seat.potContribution || 0).toLocaleString() }}</span>
+          <span class="bet-amt">{{ Number(seat.roundBet || 0).toLocaleString() }}</span>
         </div>
       </div>
     </div>

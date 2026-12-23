@@ -3,6 +3,28 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
 
+// 1) 서버 totalPot 동기화 + 액션 연타 방지
+const serverTotalPot = ref(null);
+const isSubmitting = ref(false);
+
+const effectiveTotalPot = computed(() =>
+  props.socket?.connected && typeof serverTotalPot.value === 'number'
+    ? serverTotalPot.value
+    : Number(totalPot.value || 0),
+);
+
+const canRaise = computed(() => {
+  const stack = Number(humanSeat.value?.stack || 0);
+  return isHumanTurn.value && !isSubmitting.value && stack > Number(callAmount.value || 0);
+});
+
+watch(
+  () => [isHumanTurn.value, currentBet.value, callAmount.value, humanSeat.value?.potContribution],
+  () => {
+    isSubmitting.value = false;
+  },
+);
+
 const props = defineProps({
   chipBalance: { type: Number, default: 0 },
   roomId: { type: String, default: 'holdem-room-1' },
@@ -187,8 +209,9 @@ function onStartOrNextHand() {
   });
 }
 
+// 3) onTableAction & onExit: 잠금 적용 및 퇴장 시 room:leave 전송
 function onTableAction(type, mult = 2) {
-  if (!props.socket?.connected || !isHumanTurn.value) return;
+  if (!props.socket?.connected || !isHumanTurn.value || isSubmitting.value) return;
   const me = humanSeat.value;
   const raiseTo =
     type === 'RAISE'
@@ -197,15 +220,23 @@ function onTableAction(type, mult = 2) {
         : calcRaiseTarget(Number(mult || 2))
       : 0;
 
+  isSubmitting.value = true;
   props.socket.emit('table:action', { roomId: props.roomId, type, raiseTo }, (res) => {
-    if (!res?.ok && res?.reason) {
-      console.warn('[SEVEN_CARD] 액션 거부:', res.reason);
+    if (!res?.ok) {
+      isSubmitting.value = false;
+      if (res?.reason) console.warn('[SEVEN_CARD] 액션 거부:', res.reason);
     }
   });
 }
 
 function onExit() {
   clearTimeout(autoNextTimer);
+  if (props.socket?.connected) {
+    props.socket.emit('room:leave', {
+      roomId: props.roomId,
+      userId: getUserId(),
+    });
+  }
   emit('exit');
 }
 
@@ -215,6 +246,10 @@ function handleTableState(state) {
   if (state.gameType && state.gameType !== 'SEVEN_CARD') {
     pokerVariant.value = state.gameType;
     return;
+  }
+  // 2) handleTableState: serverTotalPot 저장
+  if (typeof state.totalPot === 'number') {
+    serverTotalPot.value = Number(state.totalPot);
   }
 
   if (typeof state.aiCount === 'number') {
@@ -393,7 +428,10 @@ onBeforeUnmount(() => {
         <label class="ai-select-wrap">
           <span>AI</span>
           <select v-model.number="selectedBotCount" @change="onChangeBotCount">
-            <option v-for="n in MAX_SEATS - 1" :key="n - 1" :value="n - 1">{{ n - 1 }}명</option>
+            <option :value="0">0명</option>
+            <option :value="1">1명</option>
+            <option :value="2">2명</option>
+            <option :value="3">3명</option>
             <option :value="4">4명</option>
           </select>
         </label>
@@ -460,7 +498,7 @@ onBeforeUnmount(() => {
         <div class="pot-box">
           <div class="pot-row">
             <span class="pot-label">Total Pot</span>
-            <span class="pot-val">{{ totalPot.toLocaleString() }} 칩</span>
+            <span class="pot-val">{{ effectiveTotalPot.toLocaleString() }} 칩</span>
           </div>
           <div class="pot-row sub">
             <span class="pot-label">현재 콜</span>
@@ -588,20 +626,20 @@ onBeforeUnmount(() => {
       <div class="action-panel">
         <div class="shortcut-hint">단축키: <b>F</b> 폴드 · <b>C</b> 체크/콜 · <b>R</b> 레이즈 2x · <b>Space</b> 다음 핸드</div>
         <div class="base-btns">
-          <button class="b fold" :disabled="!isHumanTurn" @click="onTableAction('FOLD')">폴드 (F)</button>
-          <button class="b check" :disabled="!isHumanTurn || callAmount > 0" @click="onTableAction('CHECK')">체크 (C)</button>
-          <button class="b call" :disabled="!isHumanTurn || callAmount <= 0" @click="onTableAction('CALL')">
+          <button class="b fold" :disabled="!isHumanTurn || isSubmitting" @click="onTableAction('FOLD')">폴드 (F)</button>
+          <button class="b check" :disabled="!isHumanTurn || isSubmitting || callAmount > 0" @click="onTableAction('CHECK')">체크 (C)</button>
+          <button class="b call" :disabled="!isHumanTurn || isSubmitting || callAmount <= 0" @click="onTableAction('CALL')">
             콜 {{ callAmount > 0 ? `(${callAmount.toLocaleString()})` : '(C)' }}
           </button>
         </div>
         <div class="raise-btns">
-          <button class="b raise" :disabled="!isHumanTurn" @click="onTableAction('RAISE', 2)">
+          <button class="b raise" :disabled="!canRaise" @click="onTableAction('RAISE', 2)">
             2x ({{ raise2Target.toLocaleString() }})
           </button>
-          <button class="b raise" :disabled="!isHumanTurn" @click="onTableAction('RAISE', 3)">
+          <button class="b raise" :disabled="!canRaise" @click="onTableAction('RAISE', 3)">
             3x ({{ raise3Target.toLocaleString() }})
           </button>
-          <button class="b allin" :disabled="!isHumanTurn || Number(humanSeat?.stack || 0) <= 0" @click="onTableAction('RAISE', 'ALLIN')">
+          <button class="b allin" :disabled="!isHumanTurn || isSubmitting || Number(humanSeat?.stack || 0) <= 0" @click="onTableAction('RAISE', 'ALLIN')">
             ALL-IN
           </button>
         </div>

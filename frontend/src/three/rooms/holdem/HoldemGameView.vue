@@ -9,6 +9,13 @@ import HoldemRulesModal from './HoldemRulesModal.vue';
 import SevenCardGameView from './SevenCardGameView.vue';
 import SeotdaGameView from './SeotdaGameView.vue';
 
+const serverTotalPot = ref(null);
+const effectiveTotalPot = computed(() =>
+  props.socket?.connected && typeof serverTotalPot.value === 'number'
+    ? serverTotalPot.value
+    : Number(totalPot.value || 0),
+);
+
 const props = defineProps({
   chipBalance: { type: Number, default: 0 },
   initialVariant: { type: String, default: 'HOLDEM' }, // 'HOLDEM' | 'SEVEN_CARD' | 'SEOTDA'
@@ -242,8 +249,15 @@ function onTableAction(type, mult = 2) {
   });
 }
 
+// 3) onExit: 실제 나가기에서만 room:leave 전송
 function onExit() {
   clearTimeout(autoNextTimer);
+  if (props.socket?.connected) {
+    props.socket.emit('room:leave', {
+      roomId: props.roomId,
+      userId: getUserId(),
+    });
+  }
   cleanup();
   emit('exit');
 }
@@ -289,6 +303,10 @@ function handleKeydown(e) {
 
 function handleTableState(state) {
   if (!state || state.roomId !== props.roomId || !Array.isArray(state.seats)) return;
+  if (typeof state.totalPot === 'number') {
+  serverTotalPot.value = Number(state.totalPot);
+}
+  
 
   const nextVariant = normalizeVariant(state.gameType);
   if (nextVariant !== pokerVariant.value) {
@@ -486,7 +504,7 @@ onBeforeUnmount(() => {
         <div class="pot-box">
           <div class="pot-row">
             <span class="pot-label">Total</span>
-            <span class="pot-val">{{ totalPot.toLocaleString() }} 칩</span>
+            <span class="pot-val">{{ effectiveTotalPot.toLocaleString() }} 칩</span>
           </div>
           <div class="pot-row sub">
             <span class="pot-label">Call</span>

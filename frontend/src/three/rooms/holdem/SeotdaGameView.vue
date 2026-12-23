@@ -245,8 +245,15 @@ function onStartOrNextHand() {
   });
 }
 
+// 3) 실제 나가기에서만 room:leave 전송
 function onExit() {
   clearTimeout(autoNextTimer);
+  if (props.socket?.connected) {
+    props.socket.emit('room:leave', {
+      roomId: props.roomId,
+      userId: getUserId(),
+    });
+  }
   emit('exit');
 }
 
@@ -359,6 +366,37 @@ onBeforeUnmount(() => {
     props.socket.off('table:state', handleTableState);
   }
 });
+
+// 1) 1장 버리기 중복 전송 방지 + 쇼다운 카드 노출 보정
+const isDiscarding = ref(false);
+
+// 2) 베팅 가능 여부 계산
+const canActBet = computed(() => isHumanTurn.value && !isSettling.value && Number(humanSeat.value?.stack || 0) > 0);
+
+function onConfirmDiscardOne() {
+  if (isDiscarding.value || !props.socket?.connected) return;
+  const cards = humanSeat.value?.cards || [];
+  if (cards.length < 3) return;
+
+  const targetKey = selectedDiscardId.value ?? String(cards[cards.length - 1]?.id ?? '');
+  const discarded = cards.find((c) => String(c?.id ?? c?.label) === targetKey) || cards[cards.length - 1];
+
+  isDiscarding.value = true;
+  props.socket.emit(
+    'table:action',
+    {
+      roomId: props.roomId,
+      type: 'DISCARD_ONE',
+      discardCardId: discarded?.id ?? null,
+      discardCard: discarded ?? null,
+    },
+    (res) => {
+      isDiscarding.value = false;
+      if (res?.ok) selectedDiscardId.value = null;
+      else console.warn('[SEOTDA] 패 버리기 거부:', res?.reason);
+    },
+  );
+}
 </script>
 
 <template>
@@ -462,8 +500,8 @@ onBeforeUnmount(() => {
                 <span>{{ selectedDiscardId === String(c?.id ?? c?.label) ? '버림 선택' : '유지' }}</span>
               </button>
             </div>
-            <button type="button" class="confirm-discard-btn" @click="onConfirmDiscardOne">
-              선택한 1장 버리고 확정
+            <button type="button" class="confirm-discard-btn" :disabled="isDiscarding" @click="onConfirmDiscardOne">
+              {{ isDiscarding ? '확정 중...' : '선택한 1장 버리고 확정' }}
             </button>
           </div>
 
@@ -508,7 +546,7 @@ onBeforeUnmount(() => {
               <img
                 v-for="(c, i) in s.cards"
                 :key="c?.id || i"
-                :src="getCardImageSrc(phase === 'SHOWDOWN' ? c : { ...c, hidden: true })"
+                :src="getCardImageSrc(c)"
                 class="hwatu-mini"
                 alt="상대 패"
               />
@@ -573,14 +611,14 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="bet-grid">
-        <button class="b die" :disabled="!isHumanTurn" @click="onBetAction('FOLD')">다이</button>
-        <button class="b ping" :disabled="!isHumanTurn" @click="onBetAction('PING')">삥</button>
-        <button class="b ddadang" :disabled="!isHumanTurn" @click="onBetAction('DDADANG')">따당</button>
-        <button class="b call" :disabled="!isHumanTurn || callAmount <= 0" @click="onBetAction('CALL')">
+        <button class="b die" :disabled="!isHumanTurn || isSettling" @click="onBetAction('FOLD')">다이</button>
+        <button class="b ping" :disabled="!canActBet" @click="onBetAction('PING')">삥</button>
+        <button class="b ddadang" :disabled="!canActBet" @click="onBetAction('DDADANG')">따당</button>
+        <button class="b call" :disabled="!canActBet || callAmount <= 0" @click="onBetAction('CALL')">
           콜 ({{ callAmount.toLocaleString() }})
         </button>
-        <button class="b half" :disabled="!isHumanTurn" @click="onBetAction('HALF')">하프</button>
-        <button class="b allin" :disabled="!isHumanTurn" @click="onBetAction('ALLIN')">올인</button>
+        <button class="b half" :disabled="!canActBet" @click="onBetAction('HALF')">하프</button>
+        <button class="b allin" :disabled="!canActBet" @click="onBetAction('ALLIN')">올인</button>
       </div>
     </footer>
 

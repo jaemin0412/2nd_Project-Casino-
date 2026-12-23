@@ -26,6 +26,7 @@ export function useHoldemEngine(getChipBalance, emit) {
   const logs = ref([]);
   const thrownChips = ref([]);
   const potChipStacks = ref([]);
+  const isMultiplayer = () => Boolean(options?.isMultiplayer?.());
 
   let currentBotCount = HOLDEM_BOTS.length;
   let raiseCount = 0;
@@ -232,7 +233,8 @@ export function useHoldemEngine(getChipBalance, emit) {
       delta,
     };
 
-    if (delta !== 0) {
+    // 3) finishWithWinner: 멀티플레이에서는 서버 settlements만 반영하도록 로컬 settle 차단
+    if (delta !== 0 && !isMultiplayer()) {
       isSettling.value = true;
       emit('settle', {
         delta,
@@ -267,8 +269,10 @@ export function useHoldemEngine(getChipBalance, emit) {
     finishWithWinner(winners, pot, label, true);
   }
 
+  // 2) queueBotTurn / nextStreet: 멀티플레이 중에는 로컬 타이머 차단
   function queueBotTurn() {
     clearTimeout(botTimer);
+    if (isMultiplayer()) return;
     const idx = activeTurnIdx.value;
     if (idx < 0 || isSettling.value || street.value === 'FINISHED' || street.value === 'SHOWDOWN') {
       return;
@@ -277,7 +281,7 @@ export function useHoldemEngine(getChipBalance, emit) {
     if (!actor || actor.isHuman || actor.isEmpty) return;
 
     botTimer = setTimeout(() => {
-      if (activeTurnIdx.value !== idx || isSettling.value) return;
+      if (isMultiplayer() || activeTurnIdx.value !== idx || isSettling.value) return;
       const act = decideBotAction(actor, communityCards.value, currentBet.value, BB, {
         raiseCount,
         maxRaises: MAX_RAISES_PER_STREET,
@@ -568,5 +572,6 @@ export function useHoldemEngine(getChipBalance, emit) {
     startHand,
     actHuman,
     cleanup: clearTimers,
+    stopLocalTimers: clearTimers,
   };
 }

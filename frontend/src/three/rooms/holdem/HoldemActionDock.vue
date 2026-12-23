@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
 
 const props = defineProps({
@@ -27,6 +27,26 @@ const calcRaiseTarget = (mult) => {
 
 const raise2Amount = computed(() => calcRaiseTarget(2));
 const raise3Amount = computed(() => calcRaiseTarget(3));
+
+const isSubmitting = ref(false);
+watch(
+  () => [props.isTurn, props.currentBet, props.callAmount, props.seat?.potContribution],
+  () => {
+    isSubmitting.value = false;
+  },
+);
+
+function triggerAction(type, mult = 2) {
+  if (!props.isTurn || isSubmitting.value) return;
+  isSubmitting.value = true;
+  emit('action', type, mult);
+}
+
+// 2) 레이즈 가능 여부 계산
+const canRaise = computed(() => {
+  const stack = Number(props.seat?.stack || 0);
+  return props.isTurn && !isSubmitting.value && stack > Number(props.callAmount || 0);
+});
 </script>
 
 <template>
@@ -79,25 +99,30 @@ const raise3Amount = computed(() => calcRaiseTarget(3));
     <div class="action-panel">
       <div class="shortcut-hint">단축키: <b>F</b> 폴드 · <b>C</b> 체크/콜 · <b>R</b> 레이즈 2x · <b>Space</b> 다음 핸드</div>
 
-      <div class="base-btns">
-        <button class="b fold" :disabled="!isTurn" @click="emit('action', 'FOLD')">폴드 (F)</button>
-        <button class="b check" :disabled="!isTurn || callAmount > 0" @click="emit('action', 'CHECK')">체크 (C)</button>
-        <button class="b call" :disabled="!isTurn || callAmount <= 0" @click="emit('action', 'CALL')">
-          콜 {{ callAmount > 0 ? `(${callAmount.toLocaleString()})` : '(C)' }}
-        </button>
-      </div>
+      <!-- 3) 템플릿 버튼 및 내 핸드 서브텍스트 보강 -->
+        <div class="base-btns">
+          <button class="b fold" :disabled="!isTurn || isSubmitting" @click="triggerAction('FOLD')">폴드 (F)</button>
+          <button class="b check" :disabled="!isTurn || isSubmitting || callAmount > 0" @click="triggerAction('CHECK')">체크 (C)</button>
+          <button class="b call" :disabled="!isTurn || isSubmitting || callAmount <= 0" @click="triggerAction('CALL')">
+            콜 {{ callAmount > 0 ? `(${callAmount.toLocaleString()})` : '(C)' }}
+          </button>
+        </div>
 
-      <div class="raise-btns">
-        <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 2)">
-          2x ({{ raise2Amount.toLocaleString() }})
-        </button>
-        <button class="b raise" :disabled="!isTurn" @click="emit('action', 'RAISE', 3)">
-          3x ({{ raise3Amount.toLocaleString() }})
-        </button>
-        <button class="b allin" :disabled="!isTurn || !canAllIn" @click="emit('action', 'RAISE', 'ALLIN')">
-          ALL-IN
-        </button>
-      </div>
+        <div class="raise-btns">
+          <button class="b raise" :disabled="!canRaise" @click="triggerAction('RAISE', 2)">
+            2x ({{ raise2Amount.toLocaleString() }})
+          </button>
+          <button class="b raise" :disabled="!canRaise" @click="triggerAction('RAISE', 3)">
+            3x ({{ raise3Amount.toLocaleString() }})
+          </button>
+          <button class="b allin" :disabled="!isTurn || isSubmitting || !canAllIn" @click="triggerAction('RAISE', 'ALLIN')">
+            ALL-IN
+          </button>
+        </div>
+
+        <div class="mine-sub">
+          스택 {{ Number(seat?.stack || 0).toLocaleString() }} · 내 투입 {{ Number(seat?.potContribution || 0).toLocaleString() }} · {{ seat?.lastAction || '대기 중' }}
+        </div>
     </div>
   </footer>
 </template>

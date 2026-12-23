@@ -364,6 +364,7 @@ function serializeTableStateForSocket(room, viewerSocketId) {
       resultBanner: room.game.resultBanner,
       settlements: room.game.settlements,
     },
+    // 1) serializeTableStateForSocket: SEVEN_CARD 오픈카드 & SEOTDA 마스킹 보강
     seats: room.seats.map((s) => {
       const isOwner = s.type === 'human' && s.socketId === viewerSocketId;
       const cards = (s.cards || []).map((c, i) => {
@@ -697,7 +698,7 @@ function applyGameAction(io, room, idx, type, raiseTo = 0) {
     s.acted = true;
     s.lastAction = s.isBot ? '대기 중' : s.stack === 0 ? `ALL-IN ${pay.toLocaleString()}` : `콜 ${pay.toLocaleString()}`;
     pushRoomLog(room, `${s.nickname} 콜 ${pay.toLocaleString()}`);
-  } else if (['RAISE', 'PING', 'DDADANG', 'HALF', 'ALLIN'].includes(type)) {
+    } else if (['RAISE', 'PING', 'DDADANG', 'HALF', 'ALLIN'].includes(type)) {
     const maxBet = (s.roundBet || 0) + s.stack;
     let target = Number(raiseTo) || room.game.currentBet + BB;
     if (type === 'PING') {
@@ -723,7 +724,7 @@ function applyGameAction(io, room, idx, type, raiseTo = 0) {
       room.game.currentBet = target;
       room.game.raiseCount += 1;
       room.seats.forEach((other, oIdx) => {
-        if (oIdx !== idx && !other.isEmpty && !other.folded && other.stack > 0) {
+        if (oIdx !== idx && !other.isEmpty && !other.folded && !other.disconnected && other.stack > 0) {
           other.acted = false;
         }
       });
@@ -779,7 +780,7 @@ function startRoomHand(io, room) {
     s.lastAction = s.disconnected ? '재접속 대기' : s.folded ? '시드 부족' : '대기 중';
   }
 
-  const playable = room.seats.filter((s) => !s.isEmpty && !s.folded);
+  const playable = room.seats.filter((s) => !s.isEmpty && !s.folded && !s.disconnected);
   if (playable.length < 2) {
     room.game.street = 'IDLE';
     room.game.phase = 'IDLE';
@@ -1042,7 +1043,9 @@ module.exports = (io, socket) => {
       if (!room) return reply({ ok: false, reason: 'ROOM_NOT_FOUND' });
 
       if (room.gameType === 'SEOTDA' && room.game.street === 'DISCARD_ONE' && type === 'DISCARD_ONE') {
-        const seat = room.seats.find((s) => s.isHuman && s.socketId === socket.id && !s.folded);
+        const seat = room.seats.find(
+          (s) => s.isHuman && s.socketId === socket.id && !s.folded && !s.disconnected,
+        );
         if (!seat || seat.cards.length < 3) return reply({ ok: false, reason: 'INVALID_DISCARD' });
         const targetId = String(discardCardId ?? discardCard?.id ?? '');
         let dropIdx = seat.cards.findIndex((c) => String(c?.id ?? '') === targetId);

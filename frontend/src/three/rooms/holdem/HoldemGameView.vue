@@ -41,6 +41,7 @@ const autoNextHand = ref(false);
 const displayBalance = ref(Number(props.chipBalance || 0));
 let autoNextTimer = null;
 let isSitting = false;
+let isRevertingVariant = false;
 let lastSettledHandNo = 0;
 
 watch(
@@ -57,19 +58,6 @@ watch(
     if (next !== pokerVariant.value) pokerVariant.value = next;
   },
 );
-
-watch(pokerVariant, (next, prev) => {
-  if (next === prev) return;
-  clearTimeout(autoNextTimer);
-  const modeCode = next === 'SEOTDA' ? 'seotda' : next === 'SEVEN_CARD' ? 'sevencard' : 'holdem';
-  emit('change-mode', modeCode);
-  if (props.socket?.connected) {
-    props.socket.emit('table:setGameType', {
-      roomId: props.roomId,
-      gameType: next,
-    });
-  }
-});
 
 const BB = 1000;
 
@@ -121,6 +109,33 @@ const {
     emit(eventName, payload);
   },
 );
+
+const isHandInProgress = computed(() => {
+  const s = street.value;
+  return Boolean(s && s !== 'IDLE' && s !== 'SHOWDOWN' && s !== 'FINISHED');
+});
+
+watch(pokerVariant, (next, prev) => {
+  if (isRevertingVariant) {
+    isRevertingVariant = false;
+    return;
+  }
+  if (next === prev) return;
+  if (isHandInProgress.value) {
+    isRevertingVariant = true;
+    pokerVariant.value = prev || 'HOLDEM';
+    return;
+  }
+  clearTimeout(autoNextTimer);
+  const modeCode = next === 'SEOTDA' ? 'seotda' : next === 'SEVEN_CARD' ? 'sevencard' : 'holdem';
+  emit('change-mode', modeCode);
+  if (props.socket?.connected) {
+    props.socket.emit('table:setGameType', {
+      roomId: props.roomId,
+      gameType: next,
+    });
+  }
+});
 
 const dedupedSeats = computed(() => {
   const byIdx = new Map();
@@ -304,9 +319,8 @@ function handleKeydown(e) {
 function handleTableState(state) {
   if (!state || state.roomId !== props.roomId || !Array.isArray(state.seats)) return;
   if (typeof state.totalPot === 'number') {
-  serverTotalPot.value = Number(state.totalPot);
-}
-  
+    serverTotalPot.value = Number(state.totalPot);
+  }
 
   const nextVariant = normalizeVariant(state.gameType);
   if (nextVariant !== pokerVariant.value) {
@@ -411,12 +425,6 @@ onBeforeUnmount(() => {
   if (props.socket) {
     props.socket.off('connect', bindSocketSync);
     props.socket.off('table:state', handleTableState);
-    if (props.socket.connected) {
-      props.socket.emit('room:leave', {
-        roomId: props.roomId,
-        userId: getUserId(),
-      });
-    }
   }
   cleanup();
 });
@@ -452,7 +460,12 @@ onBeforeUnmount(() => {
       <div class="left">
         <div class="title-col">
           <span class="tag">HOLD'EM POKER</span>
-          <select v-model="pokerVariant" class="mode-dropdown" aria-label="포커 게임 모드 선택">
+          <select
+            v-model="pokerVariant"
+            class="mode-dropdown"
+            aria-label="포커 게임 모드 선택"
+            :disabled="isHandInProgress"
+          >
             <option value="HOLDEM">텍사스 홀덤</option>
             <option value="SEVEN_CARD">세븐 포커</option>
             <option value="SEOTDA">섯다🎴</option>
@@ -489,7 +502,7 @@ onBeforeUnmount(() => {
 
     <main class="stage">
       <div class="col">
-       <HoldemSeatCard
+        <HoldemSeatCard
           v-for="s in leftBots"
           :key="s.id"
           :seat="s"
@@ -623,8 +636,8 @@ onBeforeUnmount(() => {
           v-for="s in rightBots"
           :key="s.id"
           :seat="s"
-          :is-turn="seats[activeTurnIdx]?.id === s.id"
-          :is-first="seats[firstActorIdx]?.id === s.id"
+          :is-turn="s.seatIndex === activeTurnIdx"
+          :is-first="s.seatIndex === firstActorIdx"
           :reveal-cards="street === 'SHOWDOWN'"
           @sit="onSitSeat"
         />

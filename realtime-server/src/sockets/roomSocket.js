@@ -31,6 +31,21 @@ function normalizeGameType(gameType) {
   return 'HOLDEM';
 }
 
+function isHandActiveInRoom(room) {
+  const game = room?.game;
+  if (!game) return false;
+
+  const street = String(game.street || game.phase || 'IDLE').toUpperCase();
+  if (!['IDLE', 'WAITING', 'SHOWDOWN', 'FINISHED', 'ENDED'].includes(street)) {
+    return true;
+  }
+
+  const seats = Array.isArray(room?.seats) ? room.seats : [];
+  return seats.some(
+    (s) => s && !s.isEmpty && !s.disconnected && s.type === 'human' && s.folded === false && (s.cards?.length || 0) > 0,
+  );
+}
+
 function rankLabel(rank) {
   if (rank === 14) return 'A';
   if (rank === 13) return 'K';
@@ -931,11 +946,23 @@ module.exports = (io, socket) => {
     withRoomLock(key, () => {
       const room = getOrCreateRoom(key, gameType);
       const nextType = normalizeGameType(gameType);
-      if (room.gameType !== nextType) {
-        clearBotTimer(key);
-        room.gameType = nextType;
-        room.game = createInitialGameState();
+
+      if (room.gameType === nextType) {
+        return reply({ ok: true, gameType: room.gameType, unchanged: true });
       }
+
+      if (isHandActiveInRoom(room)) {
+        return reply({
+          ok: false,
+          code: 'HAND_IN_PROGRESS',
+          reason: '라운드 진행 중에는 게임 모드를 변경할 수 없습니다.',
+          currentGameType: room.gameType,
+        });
+      }
+
+      clearBotTimer(key);
+      room.gameType = nextType;
+      room.game = createInitialGameState();
       room.updatedAt = Date.now();
       emitRoomState(io, room);
       reply({ ok: true, gameType: room.gameType });
@@ -1015,7 +1042,9 @@ module.exports = (io, socket) => {
       room.updatedAt = Date.now();
       emitRoomState(io, room);
 
-      const playableCount = room.seats.filter((s) => !s.isEmpty && !s.disconnected && s.stack > 0).length;
+      const playableCount = room.seats.filter(
+        (s) => s && !s.isEmpty && !s.disconnected && s.folded !== true && Number(s.stack || 0) > 0,
+      ).length;
       if (playableCount >= 2 && ['IDLE', 'FINISHED', 'SHOWDOWN'].includes(room.game.street)) {
         startRoomHand(io, room);
       }

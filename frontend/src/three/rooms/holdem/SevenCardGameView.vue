@@ -3,28 +3,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
 
-// 1) 서버 totalPot 동기화 + 액션 연타 방지
-const serverTotalPot = ref(null);
-const isSubmitting = ref(false);
-
-const effectiveTotalPot = computed(() =>
-  props.socket?.connected && typeof serverTotalPot.value === 'number'
-    ? serverTotalPot.value
-    : Number(totalPot.value || 0),
-);
-
-const canRaise = computed(() => {
-  const stack = Number(humanSeat.value?.stack || 0);
-  return isHumanTurn.value && !isSubmitting.value && stack > Number(callAmount.value || 0);
-});
-
-watch(
-  () => [isHumanTurn.value, currentBet.value, callAmount.value, humanSeat.value?.potContribution],
-  () => {
-    isSubmitting.value = false;
-  },
-);
-
 const props = defineProps({
   chipBalance: { type: Number, default: 0 },
   roomId: { type: String, default: 'holdem-room-1' },
@@ -37,6 +15,9 @@ const emit = defineEmits(['settle', 'sync-balance', 'change-mode', 'exit']);
 const BB = 1000;
 const ANTE = 500;
 const MAX_SEATS = 6;
+
+const serverTotalPot = ref(null);
+const isSubmitting = ref(false);
 
 const pokerVariant = ref('SEVEN_CARD');
 const selectedBotCount = ref(4);
@@ -81,8 +62,30 @@ watch(
   },
 );
 
-watch(pokerVariant, (next) => {
+const isHandInProgress = computed(() => {
+  const s = street.value;
+  return Boolean(s && s !== 'IDLE' && s !== 'SHOWDOWN' && s !== 'FINISHED');
+});
+
+const modeSwitchNotice = ref('');
+let isRevertingVariant = false;
+
+watch(pokerVariant, (next, prev) => {
+  if (isRevertingVariant) {
+    isRevertingVariant = false;
+    return;
+  }
   if (next === 'SEVEN_CARD') return;
+
+  // 라운드 진행 중 모드 전환 차단 + 드롭다운 원복
+  if (isHandInProgress.value) {
+    isRevertingVariant = true;
+    pokerVariant.value = prev || 'SEVEN_CARD';
+    modeSwitchNotice.value = '라운드 진행 중에는 게임 모드를 변경할 수 없습니다. (폴드 또는 라운드 종료 후 변경)';
+    return;
+  }
+
+  modeSwitchNotice.value = '';
   clearTimeout(autoNextTimer);
   const modeCode = next === 'SEOTDA' ? 'seotda' : 'holdem';
   emit('change-mode', modeCode);
@@ -112,6 +115,12 @@ const totalPot = computed(() =>
   dedupedSeats.value.reduce((sum, s) => sum + Number(s.potContribution || 0), 0),
 );
 
+const effectiveTotalPot = computed(() =>
+  props.socket?.connected && typeof serverTotalPot.value === 'number'
+    ? serverTotalPot.value
+    : Number(totalPot.value || 0),
+);
+
 const callAmount = computed(() => {
   const me = humanSeat.value;
   if (!me || me.folded) return 0;
@@ -119,9 +128,28 @@ const callAmount = computed(() => {
 });
 
 const isHumanTurn = computed(() => {
-  const active = dedupedSeats.value.find((s) => s.seatIndex === activeTurnIdx.value);
-  return Boolean(active?.isHuman && !active.folded && !['IDLE', 'SHOWDOWN', 'FINISHED'].includes(street.value));
+  const me = humanSeat.value;
+  if (!me || me.folded || me.disconnected || me.isBot) return false;
+  if (street.value === 'IDLE' || street.value === 'SHOWDOWN' || street.value === 'FINISHED') {
+    return false;
+  }
+  return Number(activeTurnIdx.value) === Number(me.seatIndex);
 });
+
+const canRaise = computed(() => {
+  const stack = Number(humanSeat.value?.stack || 0);
+  return isHumanTurn.value && !isSubmitting.value && stack > Number(callAmount.value || 0);
+});
+
+watch(
+  () => [handNumber.value, activeTurnIdx.value, street.value],
+  () => {
+    if (!isHumanTurn.value) {
+      isSubmitting.value = false;
+    }
+  },
+  { immediate: false },
+);
 
 const currentTurnName = computed(() => {
   const active = dedupedSeats.value.find((s) => s.seatIndex === activeTurnIdx.value);

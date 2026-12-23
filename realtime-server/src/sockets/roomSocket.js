@@ -650,15 +650,15 @@ function releaseUserSeatsInRoom(io, room, socketId, userId = null) {
   let changed = removeFromPendingQueue(room, socketId, userId);
   const handActive = isHandActiveInRoom(room);
   let activeTurnReleasedIdx = -1;
-  if (room.game.firstActorIdx === seat.seatIndex) {
-  room.game.firstActorIdx = -1;
-  }
   let releasedDuringHand = false;
 
   for (const seat of room.seats) {
     const matchSocket = socketId && seat.socketId === socketId;
     const matchUser = userId && seat.userId === String(userId);
     if (seat.type === 'human' && (matchSocket || matchUser)) {
+      if (room.game.firstActorIdx === seat.seatIndex) {
+        room.game.firstActorIdx = -1;
+      }
       clearDisconnectTimer(room.roomId, seat.userId);
       const carriedPot = handActive ? Number(seat.potContribution || 0) : 0;
       if (handActive) {

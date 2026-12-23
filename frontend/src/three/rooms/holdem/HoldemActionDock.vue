@@ -191,7 +191,6 @@ const canRaise = computed(() => {
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
 }
 .hcard.red { color: #dc2626; }
-.mine-sub { font-size: 12px; color: #cbd5e1; }
 
 .action-panel {
   display: flex;

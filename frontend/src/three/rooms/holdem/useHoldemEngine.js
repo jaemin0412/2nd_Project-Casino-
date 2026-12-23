@@ -8,7 +8,7 @@ const SB = 500;
 const BB = 1000;
 const MAX_RAISES_PER_STREET = 3;
 
-export function useHoldemEngine(getChipBalance, emit) {
+export function useHoldemEngine(getChipBalance, emit, options = {}) {
   const seats = ref([]);
   const deck = ref([]);
   const communityCards = ref([]);

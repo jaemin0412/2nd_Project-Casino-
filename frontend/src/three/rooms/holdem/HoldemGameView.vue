@@ -489,12 +489,12 @@ onBeforeUnmount(() => {
 
     <main class="stage">
       <div class="col">
-        <HoldemSeatCard
+       <HoldemSeatCard
           v-for="s in leftBots"
           :key="s.id"
           :seat="s"
-          :is-turn="seats[activeTurnIdx]?.id === s.id"
-          :is-first="seats[firstActorIdx]?.id === s.id"
+          :is-turn="s.seatIndex === activeTurnIdx"
+          :is-first="s.seatIndex === firstActorIdx"
           :reveal-cards="street === 'SHOWDOWN'"
           @sit="onSitSeat"
         />

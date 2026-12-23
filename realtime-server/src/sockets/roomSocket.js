@@ -1015,7 +1015,7 @@ module.exports = (io, socket) => {
       room.updatedAt = Date.now();
       emitRoomState(io, room);
 
-      const playableCount = room.seats.filter((s) => !s.isEmpty && s.stack > 0).length;
+      const playableCount = room.seats.filter((s) => !s.isEmpty && !s.disconnected && s.stack > 0).length;
       if (playableCount >= 2 && ['IDLE', 'FINISHED', 'SHOWDOWN'].includes(room.game.street)) {
         startRoomHand(io, room);
       }

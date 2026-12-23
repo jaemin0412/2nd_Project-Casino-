@@ -416,6 +416,7 @@ onBeforeUnmount(() => {
           <div
             v-for="s in leftOpponents"
             :key="s.id"
+            :src="getCardImageSrc(c)"
             class="seat-card"
             :class="{ empty: s.isEmpty, turn: s.seatIndex === activeTurnIdx, folded: s.folded }"
             @click="s.isEmpty || s.isBot ? onSitSeat(s) : null"
@@ -435,7 +436,7 @@ onBeforeUnmount(() => {
               <img
                 v-for="(c, i) in s.cards"
                 :key="c?.id || i"
-                :src="getCardImageSrc(phase === 'SHOWDOWN' ? c : { ...c, hidden: true })"
+                :src="getCardImageSrc(c)"
                 class="hwatu-mini"
                 alt="상대 패"
               />

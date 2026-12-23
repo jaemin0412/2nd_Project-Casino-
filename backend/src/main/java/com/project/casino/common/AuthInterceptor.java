@@ -6,23 +6,32 @@ import javax.servlet.http.HttpSession;
 
 import org.springframework.web.servlet.HandlerInterceptor;
 
+
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.project.casino.service.AccountRecoveryService;
 
 public class AuthInterceptor implements HandlerInterceptor {
 
     public static final String SESSION_USER_ID = "LOGIN_USER_ID";
     public static final String SESSION_USER_ROLE = "LOGIN_USER_ROLE";
 
+    public static final String SESSION_CREDENTIAL_VERSION = "LOGIN_CREDENTIAL_VERSION";
+
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private final AccountRecoveryService recovery;
+
+    public AuthInterceptor(AccountRecoveryService recovery) {
+        this.recovery = recovery;
+    }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        // CORS Preflight ¿äÃ»Àº Åë°ú
+        // CORS Preflight ï¿½ï¿½Ã»ï¿½ï¿½ ï¿½ï¿½ï¿½
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
 
-        // Ä«Å»·Î±× / ·Îºñ ¸ñ·Ï µî °ø°³ GET ¿£µåÆ÷ÀÎÆ®´Â ºñ·Î±×ÀÎ Çã¿ë
+        // Ä«Å»ï¿½Î±ï¿½ / ï¿½Îºï¿½ ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ GET ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Æ®ï¿½ï¿½ ï¿½ï¿½Î±ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½
         if ("GET".equalsIgnoreCase(request.getMethod()) && isPublicGetPath(request)) {
             return true;
         }
@@ -30,20 +39,23 @@ public class AuthInterceptor implements HandlerInterceptor {
         HttpSession session = request.getSession(false);
         Object userIdObj = (session != null) ? session.getAttribute(SESSION_USER_ID) : null;
 
-        if (userIdObj == null) {
+        if (!(userIdObj instanceof Number)
+                || !recovery.hasCurrentCredentials(((Number) userIdObj).longValue(),
+                        session.getAttribute(SESSION_CREDENTIAL_VERSION))) {
+            if (session != null && userIdObj != null) session.invalidate();
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType("application/json;charset=UTF-8");
-            ApiResponse<Void> failBody = ApiResponse.fail("·Î±×ÀÎÀÌ ÇÊ¿äÇÕ´Ï´Ù.");
+            ApiResponse<Void> failBody = ApiResponse.fail("ï¿½Î±ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¿ï¿½ï¿½Õ´Ï´ï¿½.");
             response.getWriter().write(OBJECT_MAPPER.writeValueAsString(failBody));
             return false;
         }
         
-     // AuthInterceptor.preHandle ³»ºÎ¿¡ °ü¸®ÀÚ °æ·Î Ã¼Å© Ãß°¡ ¿¹½Ã
+     // AuthInterceptor.preHandle ï¿½ï¿½ï¿½Î¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ Ã¼Å© ï¿½ß°ï¿½ ï¿½ï¿½ï¿½ï¿½
         String uri = request.getRequestURI();
         if (uri.contains("/api/admin/")) {
             Object role = session.getAttribute(SESSION_USER_ROLE);
             if (!"ADMIN".equals(String.valueOf(role))) {
-                throw new SecurityException("°ü¸®ÀÚ ±ÇÇÑÀÌ ÇÊ¿äÇÑ ¿äÃ»ÀÔ´Ï´Ù.");
+                throw new SecurityException("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¿ï¿½ï¿½ï¿½ ï¿½ï¿½Ã»ï¿½Ô´Ï´ï¿½.");
             }
         }
 

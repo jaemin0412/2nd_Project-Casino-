@@ -25,14 +25,23 @@
         <interceptor>
             <mapping path="/api/**"/>
             <exclude-mapping path="/api/health"/>
+            <exclude-mapping path="/api/auth/nickname-availability"/>
+            <exclude-mapping path="/api/auth/login-name-availability"/>
+            <exclude-mapping path="/api/auth/email-availability"/>
+            <exclude-mapping path="/api/auth/signup-password-policy"/>
             <exclude-mapping path="/api/auth/register"/>
             <exclude-mapping path="/api/auth/login"/>
             <exclude-mapping path="/api/auth/verify-adult"/>
             <exclude-mapping path="/api/auth/logout"/>
+            <exclude-mapping path="/api/auth/recovery/send-code"/>
+            <exclude-mapping path="/api/auth/recovery/verify-code"/>
+            <exclude-mapping path="/api/auth/recovery/reset-password"/>
             <exclude-mapping path="/api/chips/vip-tiers"/>
             <exclude-mapping path="/api/ranks/live"/>
             <exclude-mapping path="/api/ranks/snapshots"/>
-            <beans:bean class="com.project.casino.common.AuthInterceptor"/>
+            <beans:bean class="com.project.casino.common.AuthInterceptor">
+            <beans:constructor-arg ref="accountRecoveryService"/>
+            </beans:bean>
         </interceptor>
     </interceptors>
 

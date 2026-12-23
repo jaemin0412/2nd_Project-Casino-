@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.project.casino.common.ApiResponse;
@@ -25,21 +26,42 @@ public class AuthController {
     @Autowired
     private AuthService authService;
 
+    @PostMapping("/email-availability")
+    public ApiResponse<Boolean> emailAvailability(@RequestBody UserDto req) {
+        return ApiResponse.ok(authService.isEmailAvailable(req.getEmail()));
+    }
+
+    @GetMapping("/signup-password-policy")
+    public ApiResponse<Integer> signupPasswordPolicy() {
+        return ApiResponse.ok(authService.getMinimumPasswordLength());
+    }
+
+    @GetMapping("/login-name-availability")
+    public ApiResponse<Boolean> loginNameAvailability(@RequestParam("loginName") String loginName) {
+        return ApiResponse.ok(authService.isLoginNameAvailable(loginName));
+    }
+
+    @GetMapping("/nickname-availability")
+    public ApiResponse<Boolean> nicknameAvailability(@RequestParam("nickname") String nickname) {
+        return ApiResponse.ok(authService.isNicknameAvailable(nickname));
+    }
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<UserDto>> register(@RequestBody UserDto req, HttpSession session) {
         UserDto created = authService.register(req);
         session.setAttribute(AuthInterceptor.SESSION_USER_ID, created.getUserId());
         session.setAttribute(AuthInterceptor.SESSION_USER_ROLE, created.getRole());
+        session.setAttribute(AuthInterceptor.SESSION_CREDENTIAL_VERSION, created.getCredentialVersion());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "È¸¿ø°¡ÀÔÀÌ ¿Ï·áµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(created, "È¸ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ï·ï¿½Ç¾ï¿½ï¿½ï¿½ï¿½Ï´ï¿½."));
     }
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<UserDto>> login(@RequestBody UserDto req, HttpSession session) {
-        UserDto user = authService.login(req.getEmail(), req.getPassword());
+        UserDto user = authService.login(req.getEmail(), req.getLoginName(), req.getPassword());
         session.setAttribute(AuthInterceptor.SESSION_USER_ID, user.getUserId());
         session.setAttribute(AuthInterceptor.SESSION_USER_ROLE, user.getRole());
-        return ResponseEntity.ok(ApiResponse.ok(user, "·Î±×ÀÎ¿¡ ¼º°øÇß½À´Ï´Ù."));
+        session.setAttribute(AuthInterceptor.SESSION_CREDENTIAL_VERSION, user.getCredentialVersion());
+        return ResponseEntity.ok(ApiResponse.ok(user, "ï¿½Î±ï¿½ï¿½Î¿ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ß½ï¿½ï¿½Ï´ï¿½."));
     }
 
     @PostMapping("/verify-adult")
@@ -48,7 +70,8 @@ public class AuthController {
                 req.getEmail(), req.getPassword(), req.getBirthDate());
         session.setAttribute(AuthInterceptor.SESSION_USER_ID, verifiedUser.getUserId());
         session.setAttribute(AuthInterceptor.SESSION_USER_ROLE, verifiedUser.getRole());
-        return ResponseEntity.ok(ApiResponse.ok(verifiedUser, "¼ºÀÎÀÎÁõÀÌ ¿Ï·áµÇ¾ú½À´Ï´Ù."));
+        session.setAttribute(AuthInterceptor.SESSION_CREDENTIAL_VERSION, verifiedUser.getCredentialVersion());
+        return ResponseEntity.ok(ApiResponse.ok(verifiedUser, "ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ï·ï¿½Ç¾ï¿½ï¿½ï¿½ï¿½Ï´ï¿½."));
     }
 
     @PostMapping("/logout")
@@ -56,7 +79,7 @@ public class AuthController {
         if (session != null) {
             session.invalidate();
         }
-        return ResponseEntity.ok(ApiResponse.ok(null, "·Î±×¾Æ¿ôµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "ï¿½Î±×¾Æ¿ï¿½ï¿½Ç¾ï¿½ï¿½ï¿½ï¿½Ï´ï¿½."));
     }
 
     @GetMapping("/me")

@@ -2,6 +2,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
+import { useRoomGuards } from './useRoomGuards.js';
 
 const props = defineProps({
   chipBalance: { type: Number, default: 0 },
@@ -11,6 +12,14 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['settle', 'sync-balance', 'change-mode', 'exit']);
+const {
+  roomNotice,
+  waitingPlayers,
+  viewerWaiting,
+  notifyRoomLock,
+  syncQueueAndLock,
+  bindGuardSocket,
+} = useRoomGuards(() => props.socket);
 
 const BB = 1000;
 const ANTE = 500;
@@ -79,6 +88,7 @@ watch(pokerVariant, (next, prev) => {
 
   // 라운드 진행 중 모드 전환 차단 + 드롭다운 원복
   if (isHandInProgress.value) {
+    notifyRoomLock(modeSwitchNotice.value);
     isRevertingVariant = true;
     pokerVariant.value = prev || 'SEVEN_CARD';
     modeSwitchNotice.value = '라운드 진행 중에는 게임 모드를 변경할 수 없습니다. (폴드 또는 라운드 종료 후 변경)';
@@ -206,7 +216,13 @@ function onSitSeat(seat) {
     },
     (res) => {
       isSitting = false;
-      if (!res?.ok) console.warn('[SEVEN_CARD] 착석 실패:', res?.reason);
+      if (!res?.ok) {
+        notifyRoomLock(res?.reason || res?.message || '라운드 진행 중에는 좌석을 이동할 수 없습니다.');
+        return;
+      }
+      if (res?.queuedForNextHand) {
+        notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
+      };
     },
   );
 }
@@ -220,8 +236,12 @@ function onChangeBotCount() {
       aiCount: Number(selectedBotCount.value),
     },
     (res) => {
-      if (res?.ok && typeof res.aiCount === 'number') {
-        selectedBotCount.value = res.aiCount;
+      if (!res?.ok) {
+        notifyRoomLock(res?.reason || res?.message || '라운드 진행 중에는 좌석을 이동할 수 없습니다.');
+        return;
+      }
+      if (res?.queuedForNextHand) {
+        notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
       }
     },
   );
@@ -269,6 +289,7 @@ function onExit() {
 }
 
 function handleTableState(state) {
+  syncQueueAndLock(state);
   if (!state || state.roomId !== props.roomId || !Array.isArray(state.seats)) return;
 
   if (state.gameType && state.gameType !== 'SEVEN_CARD') {
@@ -390,6 +411,7 @@ function handleKeydown(e) {
 }
 
 function bindSocketSync() {
+  bindGuardSocket();
   if (!props.socket) return;
   props.socket.off('table:state', handleTableState);
   props.socket.on('table:state', handleTableState);
@@ -435,6 +457,18 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="seven-view">
+    <transition name="toast-fade">
+      <div v-if="roomNotice" class="room-lock-toast" role="alert">{{ roomNotice }}</div>
+    </transition>
+    <div v-if="viewerWaiting" class="viewer-waiting-banner">
+      대기중... 다음 라운드부터 입장합니다. (AI 만석 시 라운드 종료 후 자동 교체)
+    </div>
+    <div v-if="waitingPlayers.length" class="waiting-queue-bar">
+      <span class="waiting-queue-title">다음 라운드 대기</span>
+      <span v-for="w in waitingPlayers" :key="w.userId" class="waiting-queue-chip">
+        {{ w.nickname }} · {{ w.status || '대기중...' }}
+      </span>
+    </div>
     <header class="top">
       <div class="left">
         <div class="title-col">
@@ -984,4 +1018,62 @@ onBeforeUnmount(() => {
 .g-rank { min-width: 38px; color: #fbbf24; font-weight: 900; font-size: 12px; }
 .g-name { font-size: 13px; font-weight: 800; }
 .g-desc { font-size: 11px; color: #94a3b8; }
+.room-lock-toast {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: rgba(24, 24, 27, 0.95);
+  border: 1px solid #f59e0b;
+  color: #fef3c7;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.viewer-waiting-banner {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9990;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(30, 58, 138, 0.92);
+  border: 1px solid #60a5fa;
+  color: #eff6ff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.waiting-queue-bar {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 9980;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+.waiting-queue-title { font-size: 11px; font-weight: 700; color: #94a3b8; }
+.waiting-queue-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+}
+.toast-fade-enter-active, .toast-fade-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
+.toast-fade-enter-from, .toast-fade-leave-to { opacity: 0; transform: translate(-50%, -8px); }
 </style>

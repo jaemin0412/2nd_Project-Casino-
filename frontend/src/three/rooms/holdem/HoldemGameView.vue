@@ -3,11 +3,50 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
 import { useHoldemEngine } from './useHoldemEngine.js';
+import { useRoomGuards } from './useRoomGuards.js';
 import HoldemSeatCard from './HoldemSeatCard.vue';
 import HoldemActionDock from './HoldemActionDock.vue';
 import HoldemRulesModal from './HoldemRulesModal.vue';
 import SevenCardGameView from './SevenCardGameView.vue';
 import SeotdaGameView from './SeotdaGameView.vue';
+
+// --- 잠금 토스트 & 대기열 상태 ---
+const roomNotice = ref('');
+const waitingPlayers = ref([]);
+const viewerWaiting = ref(null);
+const handLocked = ref(false);
+let roomNoticeTimer = null;
+
+function notifyRoomLock(message) {
+  if (!message) return;
+  console.warn('[TABLE LOCK]', message);
+  roomNotice.value = message;
+  if (roomNoticeTimer) clearTimeout(roomNoticeTimer);
+  roomNoticeTimer = setTimeout(() => {
+    roomNotice.value = '';
+  }, 2600);
+}
+
+// table:state 수신 핸들러 내부에 추가
+function syncQueueAndLock(state = {}) {
+  handLocked.value = Boolean(state.handLocked);
+  waitingPlayers.value = Array.isArray(state.waitingPlayers) ? state.waitingPlayers : [];
+  viewerWaiting.value = state.viewerWaiting || null;
+}
+
+// table:error 수신 핸들러 등록
+function onTableError(err = {}) {
+  notifyRoomLock(err.message || '라운드 진행 중에는 해당 작업을 할 수 없습니다.');
+}
+
+// socket 바인딩 시점에 등록 (기존 socket.on('table:state', ...) 옆)
+socket.on('table:error', onTableError);
+
+// 기존 onBeforeUnmount 내부에 정리 추가
+onBeforeUnmount(() => {
+  if (roomNoticeTimer) clearTimeout(roomNoticeTimer);
+  socket.off('table:error', onTableError);
+});
 
 const serverTotalPot = ref(null);
 const effectiveTotalPot = computed(() =>
@@ -23,6 +62,16 @@ const props = defineProps({
   socket: { type: Object, default: null },
   user: { type: Object, default: null },
 });
+
+const {
+  roomNotice,
+  waitingPlayers,
+  viewerWaiting,
+  handLocked,
+  notifyRoomLock,
+  syncQueueAndLock,
+  bindGuardSocket,
+} = useRoomGuards(() => props.socket);
 
 const emit = defineEmits(['settle', 'sync-balance', 'exit', 'change-mode']);
 
@@ -218,7 +267,11 @@ function onSitSeat(seat) {
     (res) => {
       isSitting = false;
       if (!res?.ok) {
-        console.warn('[HOLDEM] 착석 실패:', res?.reason);
+        notifyRoomLock(res?.reason || res?.message || '라운드 진행 중에는 좌석을 이동할 수 없습니다.');
+        return;
+      }
+      if (res?.queuedForNextHand) {
+        notifyRoomLock('대기중... 다음 라운드부터 입장합니다.');
       }
     },
   );
@@ -233,7 +286,11 @@ function onChangeBotCount() {
         aiCount: Number(selectedBotCount.value),
       },
       (res) => {
-        if (res?.ok && typeof res.aiCount === 'number') {
+        if (!res?.ok) {
+          notifyRoomLock(res?.reason || res?.message || '봇 추가/제거는 라운드 시작 전에만 가능합니다.');
+          return;
+        }
+        if (typeof res.aiCount === 'number') {
           selectedBotCount.value = res.aiCount;
         }
       },
@@ -318,6 +375,7 @@ function handleKeydown(e) {
 
 function handleTableState(state) {
   if (!state || state.roomId !== props.roomId || !Array.isArray(state.seats)) return;
+  syncQueueAndLock(state);
   if (typeof state.totalPot === 'number') {
     serverTotalPot.value = Number(state.totalPot);
   }
@@ -391,6 +449,7 @@ function bindSocketSync() {
   if (!props.socket) return;
   props.socket.off('table:state', handleTableState);
   props.socket.on('table:state', handleTableState);
+  bindGuardSocket();
 
   if (props.socket.connected) {
     props.socket.emit('room:join', {
@@ -456,6 +515,18 @@ onBeforeUnmount(() => {
   />
 
   <div v-else class="holdem-view">
+    <transition name="toast-fade">
+      <div v-if="roomNotice" class="room-lock-toast" role="alert">{{ roomNotice }}</div>
+    </transition>
+    <div v-if="viewerWaiting" class="viewer-waiting-banner">
+      대기중... 다음 라운드부터 입장합니다. (AI 만석 시 라운드 종료 후 자동 교체)
+    </div>
+    <div v-if="waitingPlayers.length" class="waiting-queue-bar">
+      <span class="waiting-queue-title">다음 라운드 대기</span>
+      <span v-for="w in waitingPlayers" :key="w.userId" class="waiting-queue-chip">
+        {{ w.nickname }} · {{ w.status || '대기중...' }}
+      </span>
+    </div>
     <header class="top">
       <div class="left">
         <div class="title-col">
@@ -1151,4 +1222,62 @@ onBeforeUnmount(() => {
   font-weight: 700;
   cursor: pointer;
 }
+.room-lock-toast {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: rgba(24, 24, 27, 0.95);
+  border: 1px solid #f59e0b;
+  color: #fef3c7;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.viewer-waiting-banner {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9990;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(30, 58, 138, 0.92);
+  border: 1px solid #60a5fa;
+  color: #eff6ff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.waiting-queue-bar {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 9980;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+.waiting-queue-title { font-size: 11px; font-weight: 700; color: #94a3b8; }
+.waiting-queue-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+}
+.toast-fade-enter-active, .toast-fade-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
+.toast-fade-enter-from, .toast-fade-leave-to { opacity: 0; transform: translate(-50%, -8px); }
 </style>

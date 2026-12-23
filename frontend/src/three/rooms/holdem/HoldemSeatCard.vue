@@ -9,22 +9,33 @@ const props = defineProps({
   sevenCardMode: { type: Boolean, default: false },
 });
 
-function isCardFaceUp(idx) {
+const emit = defineEmits(['sit']);
+
+// 1) 서버 hidden 플래그 우선 반영
+function isCardFaceUp(card, idx) {
   if (props.seat.folded) return false;
+  if (card?.hidden) return false;
   if (props.revealCards) return true;
   if (props.sevenCardMode) {
     return idx >= 2 && idx <= 5;
   }
-  return false;
+  return Boolean(card?.label);
 }
 </script>
 
 <template>
-  <div v-if="seat.isEmpty" class="seat-slot empty-slot">
+  <div
+    v-if="seat.isEmpty"
+    class="seat-slot empty-slot clickable"
+    role="button"
+    tabindex="0"
+    @click="emit('sit', seat)"
+    @keydown.enter="emit('sit', seat)"
+  >
     <div class="empty-inner">
       <span class="empty-plus">+</span>
-      <div class="empty-title">빈 좌석</div>
-      <div class="empty-sub">멀티플레이 유저 또는 AI 대기</div>
+      <div class="empty-title">빈 좌석 (착석하기)</div>
+      <div class="empty-sub">클릭하면 이 자리에 앉습니다</div>
     </div>
   </div>
 
@@ -37,6 +48,8 @@ function isCardFaceUp(idx) {
       <div class="badges-row">
         <span v-if="isFirst" class="first-badge">선</span>
         <span v-if="isTurn" class="turn-badge">턴</span>
+        <span v-if="seat.queuedForNextHand" class="turn-badge">대기</span>
+        <span v-if="seat.disconnected" class="first-badge">이탈</span>
       </div>
       <div class="meta">
         <div class="name" :title="seat.name">{{ seat.name }}</div>
@@ -49,19 +62,19 @@ function isCardFaceUp(idx) {
 
     <div class="hand-panel">
       <div class="fanned-cards">
-          <div
-            v-for="(c, idx) in seat.cards"
-            :key="c.id"
-            class="mini-card"
-            :class="{
-              back: !isCardFaceUp(idx),
-              red: isCardFaceUp(idx) && isRedSuit(c.suit),
-            }"
-            :style="{ transform: `translateX(${idx * -8}px)` }"
-          >
-            {{ isCardFaceUp(idx) ? c.label : '✦' }}
-          </div>
+        <div
+          v-for="(c, idx) in seat.cards || []"
+          :key="c?.id || idx"
+          class="mini-card"
+          :class="{
+            back: !isCardFaceUp(c, idx),
+            red: isCardFaceUp(c, idx) && isRedSuit(c?.suit),
+          }"
+          :style="{ transform: `translateX(${idx * -8}px)` }"
+        >
+          {{ isCardFaceUp(c, idx) ? c.label : '✦' }}
         </div>
+      </div>
 
       <div class="hand-info">
         <span class="hand-tag">
@@ -69,7 +82,7 @@ function isCardFaceUp(idx) {
         </span>
         <div class="bet-line">
           <span class="bet-caption">베팅</span>
-          <span class="bet-amt">{{ Number(seat.roundBet || seat.potContribution || 0).toLocaleString() }}</span>
+          <span class="bet-amt">{{ Number(seat.roundBet || 0).toLocaleString() }}</span>
         </div>
       </div>
     </div>
@@ -261,6 +274,14 @@ function isCardFaceUp(idx) {
   border-color: rgba(148, 163, 184, 0.25);
   background: rgba(15, 23, 42, 0.45);
   box-shadow: none;
+}
+.seat-slot.empty-slot.clickable {
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+.seat-slot.empty-slot.clickable:hover {
+  border-color: #fde047;
+  background: rgba(251, 191, 36, 0.12);
 }
 .empty-inner {
   display: flex;

@@ -27,6 +27,7 @@
             <exclude-mapping path="/api/health"/>
             <exclude-mapping path="/api/auth/register"/>
             <exclude-mapping path="/api/auth/login"/>
+            <exclude-mapping path="/api/auth/verify-adult"/>
             <exclude-mapping path="/api/auth/logout"/>
             <exclude-mapping path="/api/chips/vip-tiers"/>
             <exclude-mapping path="/api/ranks/live"/>

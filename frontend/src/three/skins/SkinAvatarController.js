@@ -9,7 +9,8 @@ import { skillAction } from './combat/UltimateController.js';
 const SKINS = { IRONMAN: IronManSkin, SASUKE: SasukeSkin, HULK: HulkSkin };
 
 export class SkinAvatarController {
-  constructor({ scene }) {
+  constructor({ scene, remote = false }) {
+    this.remote = remote;
     this.scene = scene;
     this.defaultAvatar = createPlayerAvatarController({ scene });
     this.skin = null;
@@ -48,7 +49,7 @@ export class SkinAvatarController {
       this.setMode(this.mode);
       return;
     }
-    const pending = new SKINS[code](this.scene);
+    const pending = new SKINS[code](this.scene, { sound: !this.remote });
     try {
       const loaded = await pending.load();
       if (id !== this.loadingId || !loaded) { pending.dispose(); return; }

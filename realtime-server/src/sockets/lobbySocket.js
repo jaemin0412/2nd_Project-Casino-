@@ -1,4 +1,5 @@
 // C:\Users\keduit\Desktop\2nd_Project(Casino)\2nd_Project(Casino)\realtime-server\src\sockets\lobbySocket.js
+const { readAvatarSnapshot } = require('./readAvatarSnapshot');
 const activePlayers = new Map();
 
 function toFiniteNumber(value, fallback = 0) {
@@ -32,6 +33,7 @@ function registerLobbySocket(io, socket) {
       roomId: payload.roomId || prev.roomId || 'lobby',
       position,
       rotationY,
+      avatarState: readAvatarSnapshot(payload, prev.avatarState),
     };
 
     activePlayers.set(socket.id, player);
@@ -59,6 +61,7 @@ function registerLobbySocket(io, socket) {
         roomId: payload.roomId || 'lobby',
         position,
         rotationY,
+        avatarState: readAvatarSnapshot(payload),
       };
       activePlayers.set(socket.id, current);
     } else {
@@ -68,6 +71,7 @@ function registerLobbySocket(io, socket) {
       if (payload.roomId) current.roomId = payload.roomId;
       current.position = position;
       current.rotationY = rotationY;
+      current.avatarState = readAvatarSnapshot(payload, current.avatarState);
     }
 
     socket.broadcast.emit('lobby:playerMoved', {
@@ -77,6 +81,7 @@ function registerLobbySocket(io, socket) {
       roomId: current.roomId,
       position: current.position,
       rotationY: current.rotationY,
+      avatarState: current.avatarState,
     });
   });
 
@@ -85,11 +90,13 @@ function registerLobbySocket(io, socket) {
     if (!payload.action) return;
     const current = activePlayers.get(socket.id);
     const timeScale = Number(payload.timeScale);
+    if (current) current.avatarState = readAvatarSnapshot(payload, current.avatarState);
 
     socket.broadcast.emit('lobby:playerAction', {
       socketId: socket.id,
       roomId: payload.roomId || current?.roomId || 'lobby',
       action: payload.action,
+      avatarState: current?.avatarState,
       timeScale: Number.isFinite(timeScale) ? timeScale : 1.0,
     });
   });

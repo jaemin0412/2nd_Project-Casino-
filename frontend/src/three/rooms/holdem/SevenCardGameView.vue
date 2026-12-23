@@ -382,7 +382,6 @@ function handleTableState(state) {
     activeTurnIdx.value = Number(state.game.activeTurnIdx ?? -1);
     firstActorIdx.value = Number(state.game.firstActorIdx ?? -1);
     handNumber.value = Number(state.handNo || 0);
-    communityCards.value = Array.isArray(state.game.communityCards) ? state.game.communityCards : [];
     logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
 

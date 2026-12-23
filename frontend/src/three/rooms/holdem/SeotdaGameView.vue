@@ -412,7 +412,6 @@ function handleTableState(state) {
   });
 
   if (state.game) {
-    street.value = state.game.street || 'IDLE';
     roundNumber.value = Number(state.game.roundNumber || 0);
     currentBet.value = Number(state.game.currentBet || 0);
     activeTurnIdx.value = Number(state.game.activeTurnIdx ?? -1);
@@ -1050,5 +1049,18 @@ onBeforeUnmount(() => {
   0% { opacity: 1; transform: translate(var(--sx, 0px), var(--sy, 0px)) scale(0.85); }
   75% { opacity: 1; transform: translate(0px, 0px) scale(1.08); }
   100% { opacity: 0; transform: translate(0px, 0px) scale(0.9); }
+}
+.j-thumbs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-shrink: 0;
+}
+.j-thumbs img {
+  width: 28px;
+  height: 42px;
+  border-radius: 4px;
+  object-fit: cover;
+  border: 1px solid rgba(251, 191, 36, 0.35);
 }
 </style>

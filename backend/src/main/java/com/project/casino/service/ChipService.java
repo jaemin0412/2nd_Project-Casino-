@@ -166,15 +166,17 @@ public class ChipService {
         long appliedDelta = delta;
 
         if (delta > 0L) {
-            chipMapper.addChipBalance(userId, delta);
+            if (chipMapper.addChipBalance(userId, delta) != 1) {
+                throw new IllegalStateException("승리 칩 반영에 실패했습니다.");
+            }
         } else {
             long loss = Math.abs(delta);
             if (balanceBefore < loss) {
-                loss = balanceBefore; // 음수 잔액 방지(필요 시 예외 처리로 변경 가능)
+                loss = balanceBefore; // 음수 잔액 방지
             }
             appliedDelta = -loss;
-            if (loss > 0L) {
-                chipMapper.subtractChipBalance(userId, loss);
+            if (loss > 0L && chipMapper.subtractChipBalance(userId, loss) != 1) {
+                throw new IllegalStateException("보유 칩 변동으로 정산에 실패했습니다. 다시 시도해 주세요.");
             }
         }
 

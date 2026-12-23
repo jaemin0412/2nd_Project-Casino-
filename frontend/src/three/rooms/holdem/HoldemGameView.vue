@@ -48,7 +48,7 @@ const pokerVariant = ref(normalizeVariant(props.initialVariant));
 const scopedRoomId = computed(() => `${props.roomId}:HOLDEM`);
 const showHandGuide = ref(false);
 const showRules = ref(false);
-const selectedBotCount = ref(4);
+const selectedBotCount = ref(1);
 const autoNextHand = ref(false);
 const displayBalance = ref(Number(props.chipBalance || 0));
 let autoNextTimer = null;
@@ -337,6 +337,34 @@ function handleKeydown(e) {
   }
 }
 
+function resolveMySettlement(settlements = [], mySeatIndex = -1) {
+  const myUserId = String(getUserId() ?? '');
+  const mySocketId = String(props.socket?.id ?? '');
+  const myNickname = String(props.user?.nickname ?? '');
+
+  return (Array.isArray(settlements) ? settlements : []).find((item) => {
+    if (!item) return false;
+    if (mySocketId && item.socketId && String(item.socketId) === mySocketId) return true;
+    if (myUserId && item.userId && String(item.userId) === myUserId) return true;
+    if (Number.isInteger(item.seatIndex) && item.seatIndex === mySeatIndex) return true;
+    if (myNickname && item.nickname && String(item.nickname) === myNickname) return true;
+    return false;
+  });
+}
+
+const prevRoundBets = new Map();
+
+function pushThrownChips(fromSeatId, amount, kind = 'CALL') {
+  const amt = Number(amount || 0);
+  if (!fromSeatId || amt <= 0) return;
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const chipCount = Math.min(5, Math.max(2, Math.ceil(amt / 1000)));
+  thrownChips.value.push({ id, fromSeatId, amount: amt, kind, chipCount });
+  setTimeout(() => {
+    thrownChips.value = thrownChips.value.filter((item) => item.id !== id);
+  }, 700);
+}
+
 function handleTableState(state) {
   if (!state || state.roomId !== scopedRoomId.value || !Array.isArray(state.seats)) return;
   const incomingVariant = normalizeVariant(state.gameType);
@@ -354,6 +382,21 @@ function handleTableState(state) {
 
   const myUserId = String(getUserId() ?? '');
   const mySocketId = String(props.socket?.id ?? '');
+
+ state.seats.forEach((s) => {
+    const key = `${state.handNo || 0}:${s.seatIndex}`;
+    const prevBet = Number(prevRoundBets.get(key) ?? 0);
+    const nextBet = Number(s.roundBet || 0);
+    if (nextBet > prevBet && !s.isEmpty) {
+      const isMe =
+        s.type === 'human' &&
+        ((mySocketId && String(s.socketId) === mySocketId) ||
+          (myUserId && String(s.userId) === myUserId));
+      const kind = String(s.lastAction || '').toUpperCase().includes('RAISE') ? 'RAISE' : 'CALL';
+      pushThrownChips(isMe ? 'human' : `bot-${s.seatIndex}`, nextBet - prevBet, kind);
+    }
+    prevRoundBets.set(key, nextBet);
+  });
 
   seats.value = state.seats.map((s) => {
     const isMe =
@@ -392,18 +435,25 @@ function handleTableState(state) {
     communityCards.value = Array.isArray(state.game.communityCards) ? state.game.communityCards : [];
     logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
-    resultBanner.value = state.game.resultBanner || null;
 
-    const mySettle = (state.game.settlements || []).find(
-      (item) =>
-        (mySocketId && String(item.socketId) === mySocketId) ||
-        (myUserId && String(item.userId) === myUserId),
-    );
-    if (mySettle && Number(mySettle.handNo) > lastSettledHandNo && Number(mySettle.delta) !== 0) {
-      lastSettledHandNo = Number(mySettle.handNo);
+    const mySeat = seats.value.find((s) => s.isHuman);
+    const mySettle = resolveMySettlement(state.game.settlements, mySeat?.seatIndex ?? -1);
+    const rawBanner = state.game.resultBanner || null;
+    const settledDelta = Number(mySettle?.delta ?? rawBanner?.delta ?? 0);
+
+    resultBanner.value = rawBanner
+      ? {
+          ...rawBanner,
+          delta: settledDelta,
+        }
+      : null;
+
+    const handNo = Number(state.handNo || mySettle?.handNo || 0);
+    if (mySettle && handNo > lastSettledHandNo && settledDelta !== 0) {
+      lastSettledHandNo = handNo;
       emit('settle', {
-        delta: Number(mySettle.delta),
-        memo: `HOLDEM MULTI HAND #${mySettle.handNo}`,
+        delta: settledDelta,
+        memo: `MULTI HAND #${handNo}`,
       });
     }
   }
@@ -418,8 +468,7 @@ function bindSocketSync() {
   if (props.socket.connected) {
     props.socket.emit('room:join', {
       roomId: scopedRoomId.value,
-      gameType: pokerVariant.value,
-      aiCount: Number(selectedBotCount.value),
+      gameType: 'HOLDEM', // 각 뷰에 맞게 'SEOTDA' / 'SEVEN_CARD'
       user: {
         userId: getUserId(),
         nickname: props.user?.nickname || 'PLAYER',

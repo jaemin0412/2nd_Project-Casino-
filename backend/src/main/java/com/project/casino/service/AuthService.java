@@ -3,9 +3,12 @@ package com.project.casino.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 import org.mindrot.jbcrypt.BCrypt;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,103 +23,151 @@ public class AuthService {
     @Autowired
     private UserMapper userMapper;
 
+    private static final int MIN_PASSWORD_LENGTH = 6;
+    private static final Pattern LOGIN_NAME_PATTERN = Pattern.compile("[A-Za-z0-9_]{4,20}");
+
+    private String normalizeLoginName(String loginName) {
+        String candidate = loginName == null ? "" : loginName.trim();
+        if (!LOGIN_NAME_PATTERN.matcher(candidate).matches()) {
+            throw new IllegalArgumentException("ì•„ì´ë””ëŠ” ì˜ë¬¸, ìˆ«ì, ë°‘ì¤„ë¡œ 4~20ì ì…ë ¥í•´ ì£¼ì„¸ìš”.");
+        }
+        return candidate.toLowerCase(Locale.ROOT);
+    }
+
+    public boolean isLoginNameAvailable(String loginName) {
+        return userMapper.countByLoginName(normalizeLoginName(loginName)) == 0;
+    }
+
+    public boolean isEmailAvailable(String email) {
+        return !isBlank(email) && userMapper.countByEmail(email.trim()) == 0;
+    }
+
+    public int getMinimumPasswordLength() {
+        return MIN_PASSWORD_LENGTH;
+    }
+
+    public boolean isNicknameAvailable(String nickname) {
+        if (nickname == null) return false;
+        String candidate = nickname.trim();
+        return !candidate.isEmpty() && candidate.length() <= 30
+                && userMapper.countByNickname(candidate) == 0;
+    }
     @Transactional
     public UserDto register(UserDto req) {
         validateRegisterInput(req);
+        String loginName = normalizeLoginName(req.getLoginName());
+        if (userMapper.countByLoginName(loginName) > 0) {
+            throw new IllegalArgumentException("ì´ë¯¸ ì‚¬ìš© ì¤‘ì¸ ì•„ì´ë””ì˜ˆìš”.");
+        }
         LocalDate verifiedBirthDate = requireAdultBirthDate(req.getBirthDate());
 
         String email = req.getEmail().trim();
         String nickname = req.getNickname().trim();
 
         if (userMapper.countByEmail(email) > 0) {
-            throw new IllegalArgumentException("ÀÌ¹Ì »ç¿ë ÁßÀÎ ÀÌ¸ŞÀÏÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ì¸ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½.");
         }
         if (userMapper.countByNickname(nickname) > 0) {
-            throw new IllegalArgumentException("ÀÌ¹Ì »ç¿ë ÁßÀÎ ´Ğ³×ÀÓÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½Ì¹ï¿½ ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ğ³ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½.");
         }
 
         req.setEmail(email);
+        req.setLoginName(loginName);
         req.setNickname(nickname);
         req.setBirthDate(verifiedBirthDate);
         req.setAdultVerified(Boolean.TRUE);
         req.setAdultVerifiedAt(LocalDateTime.now());
         req.setPasswordHash(BCrypt.hashpw(req.getPassword(), BCrypt.gensalt()));
 
-        userMapper.insertUser(req);
+        try {
+            userMapper.insertUser(req);
+        } catch (DuplicateKeyException e) {
+            throw new IllegalArgumentException("ì´ë¯¸ ì‚¬ìš© ì¤‘ì¸ ì•„ì´ë””, ì´ë©”ì¼ ë˜ëŠ” ë‹‰ë„¤ì„ì´ ìˆì–´ìš”.", e);
+        }
         return userMapper.findById(req.getUserId());
     }
 
     @Transactional
-    public UserDto login(String email, String rawPassword) {
-        if (isBlank(email) || isBlank(rawPassword)) {
-            throw new IllegalArgumentException("ÀÌ¸ŞÀÏ°ú ºñ¹Ğ¹øÈ£¸¦ ¸ğµÎ ÀÔ·ÂÇØ ÁÖ¼¼¿ä.");
+    public UserDto login(String email, String loginName, String rawPassword) {
+        if ((isBlank(email) && isBlank(loginName)) || isBlank(rawPassword)) {
+            throw new IllegalArgumentException("ì•„ì´ë”” ë˜ëŠ” ì´ë©”ì¼ê³¼ ë¹„ë°€ë²ˆí˜¸ë¥¼ ì…ë ¥í•´ ì£¼ì„¸ìš”.");
         }
 
-        UserDto user = userMapper.findByEmail(email.trim());
+        UserDto user = null;
+        if (isBlank(loginName)) {
+            user = userMapper.findByEmail(email.trim());
+        } else if (LOGIN_NAME_PATTERN.matcher(loginName.trim()).matches()) {
+            user = userMapper.findByLoginName(normalizeLoginName(loginName));
+        }
+
         if (user == null || !BCrypt.checkpw(rawPassword, user.getPasswordHash())) {
-            throw new IllegalArgumentException("ÀÌ¸ŞÀÏ ¶Ç´Â ºñ¹Ğ¹øÈ£°¡ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù.");
+            throw new IllegalArgumentException("ì•„ì´ë””, ì´ë©”ì¼ ë˜ëŠ” ë¹„ë°€ë²ˆí˜¸ê°€ ì˜¬ë°”ë¥´ì§€ ì•ŠìŠµë‹ˆë‹¤.");
         }
         if (!"ACTIVE".equals(user.getStatus())) {
-            throw new IllegalArgumentException("ÀÌ¿ëÀÌ Á¦ÇÑµÇ¾ú°Å³ª Å»ÅğÇÑ °èÁ¤ÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½Ì¿ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ÑµÇ¾ï¿½ï¿½Å³ï¿½ Å»ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½.");
         }
         if (!Boolean.TRUE.equals(user.getAdultVerified())) {
-            throw new IllegalArgumentException("¼ºÀÎÀÎÁõÀÌ ÇÊ¿äÇÑ °èÁ¤ÀÔ´Ï´Ù. ¼ºÀÎÀÎÁõÀ» ¸ÕÀú ¿Ï·áÇØ ÁÖ¼¼¿ä.");
+            throw new IllegalArgumentException("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¿ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½. ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ ï¿½Ï·ï¿½ï¿½ï¿½ ï¿½Ö¼ï¿½ï¿½ï¿½.");
         }
 
         userMapper.updateLastLogin(user.getUserId());
-        return userMapper.findById(user.getUserId());
+        UserDto profile = userMapper.findById(user.getUserId());
+        profile.setCredentialVersion(user.getCredentialVersion());
+        return profile;
     }
 
     @Transactional
     public UserDto verifyAdultByCredentials(String email, String rawPassword, LocalDate birthDate) {
         if (isBlank(email) || isBlank(rawPassword)) {
-            throw new IllegalArgumentException("ÀÌ¸ŞÀÏ°ú ºñ¹Ğ¹øÈ£¸¦ ¸ğµÎ ÀÔ·ÂÇØ ÁÖ¼¼¿ä.");
+            throw new IllegalArgumentException("ï¿½Ì¸ï¿½ï¿½Ï°ï¿½ ï¿½ï¿½Ğ¹ï¿½È£ï¿½ï¿½ ï¿½ï¿½ï¿½ ï¿½Ô·ï¿½ï¿½ï¿½ ï¿½Ö¼ï¿½ï¿½ï¿½.");
         }
         LocalDate verifiedBirthDate = requireAdultBirthDate(birthDate);
 
         UserDto user = userMapper.findByEmail(email.trim());
         if (user == null || !BCrypt.checkpw(rawPassword, user.getPasswordHash())) {
-            throw new IllegalArgumentException("ÀÌ¸ŞÀÏ ¶Ç´Â ºñ¹Ğ¹øÈ£°¡ ¿Ã¹Ù¸£Áö ¾Ê½À´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½Ì¸ï¿½ï¿½ï¿½ ï¿½Ç´ï¿½ ï¿½ï¿½Ğ¹ï¿½È£ï¿½ï¿½ ï¿½Ã¹Ù¸ï¿½ï¿½ï¿½ ï¿½Ê½ï¿½ï¿½Ï´ï¿½.");
         }
         if (!"ACTIVE".equals(user.getStatus())) {
-            throw new IllegalArgumentException("ÀÌ¿ëÀÌ Á¦ÇÑµÇ¾ú°Å³ª Å»ÅğÇÑ °èÁ¤ÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½Ì¿ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ÑµÇ¾ï¿½ï¿½Å³ï¿½ Å»ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½Ô´Ï´ï¿½.");
         }
 
         LocalDateTime now = LocalDateTime.now();
         userMapper.updateAdultVerification(user.getUserId(), verifiedBirthDate, Boolean.TRUE, now);
         userMapper.updateLastLogin(user.getUserId());
-        return userMapper.findById(user.getUserId());
+        UserDto profile = userMapper.findById(user.getUserId());
+        profile.setCredentialVersion(user.getCredentialVersion());
+        return profile;
     }
 
     public UserDto getUserProfile(Long userId) {
         UserDto user = userMapper.findById(userId);
         if (user == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â È¸¿øÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê´ï¿½ È¸ï¿½ï¿½ï¿½Ô´Ï´ï¿½.");
         }
         return user;
     }
 
     private LocalDate requireAdultBirthDate(LocalDate birthDate) {
         if (birthDate == null) {
-            throw new IllegalArgumentException("»ı³â¿ùÀÏÀº ÇÊ¼ö ÀÔ·Â Ç×¸ñÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¼ï¿½ ï¿½Ô·ï¿½ ï¿½×¸ï¿½ï¿½Ô´Ï´ï¿½.");
         }
         LocalDate today = LocalDate.now();
         if (birthDate.isAfter(today)) {
-            throw new IllegalArgumentException("¿Ã¹Ù¸¥ »ı³â¿ùÀÏÀ» ÀÔ·ÂÇØ ÁÖ¼¼¿ä.");
+            throw new IllegalArgumentException("ï¿½Ã¹Ù¸ï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ô·ï¿½ï¿½ï¿½ ï¿½Ö¼ï¿½ï¿½ï¿½.");
         }
         int age = Period.between(birthDate, today).getYears();
         if (age < ADULT_AGE_LIMIT) {
-            throw new IllegalArgumentException("¸¸ 19¼¼ ÀÌ»ó¸¸ ÀÌ¿ëÇÒ ¼ö ÀÖ½À´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½ï¿½ 19ï¿½ï¿½ ï¿½Ì»ï¿½ ï¿½Ì¿ï¿½ï¿½ï¿½ ï¿½ï¿½ ï¿½Ö½ï¿½ï¿½Ï´ï¿½.");
         }
         return birthDate;
     }
 
     private void validateRegisterInput(UserDto req) {
         if (req == null || isBlank(req.getEmail()) || isBlank(req.getPassword()) || isBlank(req.getNickname())) {
-            throw new IllegalArgumentException("ÀÌ¸ŞÀÏ, ºñ¹Ğ¹øÈ£, ´Ğ³×ÀÓÀº ÇÊ¼ö ÀÔ·Â Ç×¸ñÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ï¿½Ì¸ï¿½ï¿½ï¿½, ï¿½ï¿½Ğ¹ï¿½È£, ï¿½Ğ³ï¿½ï¿½ï¿½ï¿½ï¿½ ï¿½Ê¼ï¿½ ï¿½Ô·ï¿½ ï¿½×¸ï¿½ï¿½Ô´Ï´ï¿½.");
         }
-        if (req.getPassword().length() < 6) {
-            throw new IllegalArgumentException("ºñ¹Ğ¹øÈ£´Â 6ÀÚ ÀÌ»óÀÌ¾î¾ß ÇÕ´Ï´Ù.");
+        if (req.getPassword().length() < MIN_PASSWORD_LENGTH) {
+            throw new IllegalArgumentException("ï¿½ï¿½Ğ¹ï¿½È£ï¿½ï¿½ 6ï¿½ï¿½ ï¿½Ì»ï¿½ï¿½Ì¾ï¿½ï¿½ ï¿½Õ´Ï´ï¿½.");
         }
     }
 

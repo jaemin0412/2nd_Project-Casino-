@@ -7,6 +7,7 @@
 
     <resultMap id="UserResultMap" type="com.project.casino.dto.UserDto">
         <id property="userId" column="user_id"/>
+        <result property="credentialVersion" column="credential_version"/>
         <result property="email" column="email"/>
         <result property="birthDate" column="birth_date" javaType="java.time.LocalDate"/>
         <result property="adultVerified" column="adult_verified" javaType="java.lang.Boolean"/>
@@ -26,19 +27,28 @@
 
     <insert id="insertUser" parameterType="com.project.casino.dto.UserDto"
             useGeneratedKeys="true" keyProperty="userId">
-        INSERT INTO users (email, password_hash, nickname, birth_date, adult_verified, adult_verified_at)
-        VALUES (#{email}, #{passwordHash}, #{nickname}, #{birthDate}, #{adultVerified}, #{adultVerifiedAt})
+        INSERT INTO users (email, login_name, password_hash, nickname, birth_date, adult_verified, adult_verified_at)
+        VALUES (#{email}, #{loginName}, #{passwordHash}, #{nickname}, #{birthDate}, #{adultVerified}, #{adultVerifiedAt})
     </insert>
 
-    <select id="findByEmail" parameterType="string" resultMap="UserResultMap">
+    <sql id="loginUserColumns">
         SELECT u.user_id, u.email, u.birth_date, u.adult_verified, u.adult_verified_at,
-               u.password_hash, u.nickname, u.role,
+               u.credential_version, u.password_hash, u.nickname, u.role,
                u.chip_balance, u.total_wagered, u.total_profit, u.vip_tier_level,
                vt.tier_code AS vip_tier_code, vt.tier_name AS vip_tier_name, vt.badge_color,
                u.status
         FROM users u
         LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
+    </sql>
+
+    <select id="findByEmail" parameterType="string" resultMap="UserResultMap">
+        <include refid="loginUserColumns"/>
         WHERE u.email = #{email}
+    </select>
+
+    <select id="findByLoginName" resultMap="UserResultMap">
+        <include refid="loginUserColumns"/>
+        WHERE u.login_name = #{loginName}
     </select>
 
     <select id="findById" parameterType="long" resultMap="UserResultMap">
@@ -56,6 +66,12 @@
         SELECT COUNT(*)
         FROM users
         WHERE email = #{email}
+    </select>
+
+    <select id="countByLoginName" resultType="int">
+        SELECT COUNT(*)
+        FROM users
+        WHERE login_name = #{loginName}
     </select>
 
     <select id="countByNickname" parameterType="string" resultType="int">

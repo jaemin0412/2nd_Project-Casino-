@@ -12,9 +12,11 @@ import com.project.casino.dto.VipTierDto;
 public interface UserMapper {
     int insertUser(UserDto user);
     UserDto findByEmail(String email);
+    UserDto findByLoginName(@Param("loginName") String loginName);
     UserDto findById(Long userId);
     int countByEmail(String email);
     int countByNickname(String nickname);
+    int countByLoginName(@Param("loginName") String loginName);
     int updateLastLogin(Long userId);
 
     int updateAdultVerification(@Param("userId") Long userId,

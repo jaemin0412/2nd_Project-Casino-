@@ -6,12 +6,13 @@ defineProps({
   own: Boolean,
   pending: Boolean,
   peek: Boolean,
+  closeup: Boolean,
   index: Number,
 });
 </script>
 
 <template>
-  <div class="seotda-card" :class="{ 'await-deal': pending, 'peek-card': peek && own }" :data-card-index="index">
+  <div class="seotda-card" :class="{ 'await-deal': pending, 'peek-card': peek && own, 'closeup-card': closeup }" :data-card-index="index">
     <div class="card-face" :class="{ 'hwatu-back': !visible }">
       <img v-if="visible && src" :src="src" :alt="card?.label || '화투패'" draggable="false" />
       <span v-else class="back-motif" aria-label="화투 뒷면"></span>
@@ -36,5 +37,7 @@ defineProps({
 .peek-hand{position:absolute;width:190%;max-width:none;bottom:-72%;left:-36%;z-index:3;pointer-events:none;animation:seotda-thumb .88s .1s both;filter:drop-shadow(0 3px 4px #2d130d77)}
 @keyframes seotda-reveal{0%{opacity:1;clip-path:inset(0 0 0 0)}85%{opacity:1;clip-path:inset(100% 0 0 0)}100%{opacity:0;clip-path:inset(100% 0 0 0)}}
 @keyframes seotda-thumb{0%{opacity:1;transform:translateY(-10%)}65%{opacity:1;transform:translateY(46%)}100%{opacity:0;transform:translateY(82%)}}
+.closeup-card.peek-card .peek-cover{animation:seotda-reveal 1.3s .3s both}
+.closeup-card .peek-hand{animation:seotda-thumb 1.85s .3s both}
 @media(prefers-reduced-motion:reduce){.peek-cover,.peek-hand{animation-duration:.01s!important}}
 </style>

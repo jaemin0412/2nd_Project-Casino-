@@ -1,4 +1,5 @@
 // realtime-server/src/sockets/roomSocket.js
+const { SEVEN_CARD_STREETS, dealOpeningCards, dealNextStreet } = require('./sevenCardDeal');
 const MAX_SEATS = 5;
 const SB = 500;
 const BB = 1000;
@@ -930,18 +931,7 @@ function advanceStreet(io, room) {
   }
 
   if (room.gameType === 'SEVEN_CARD') {
-    if (room.game.roundNumber < 4) {
-      room.game.roundNumber += 1;
-      const streetMap = { 2: '5TH', 3: '6TH', 4: '7TH' };
-      room.game.street = streetMap[room.game.roundNumber] || '7TH';
-      room.game.phase = room.game.street;
-      for (const s of room.seats) {
-        if (!s.isEmpty && !s.folded && s.cards.length < 7 && room.game.deck.length > 0) {
-          const card = room.game.deck.pop();
-          card.open = s.cards.length >= 2 && s.cards.length <= 5;
-          s.cards.push(card);
-        }
-      }
+    if (dealNextStreet(room.game, room.seats)) {
       pushRoomLog(room, `${room.game.street} 스트리트 카드 배분`);
     } else {
       runShowdown(io, room);
@@ -1197,25 +1187,13 @@ function startRoomHand(io, room) {
     }
   } else {
     for (const idx of activeOrder) postBlind(idx, ANTE, 'ANTE');
-    for (const s of room.seats) {
-      if (!s.isEmpty && !s.folded) {
-        const hand = [];
-        for (let i = 0; i < 7; i++) {
-          const card = deck.pop();
-          if (card) {
-            card.open = i >= 2 && i <= 5;
-            hand.push(card);
-          }
-        }
-        s.cards = hand;
-      }
-    }
+    dealOpeningCards(deck, room.seats, activeOrder);
   }
 
   const firstActor =
     room.gameType === 'HOLDEM' ? findNextActor(room, activeOrder[1]) : findNextActor(room, dealer);
   const startStreet =
-    room.gameType === 'HOLDEM' ? 'PREFLOP' : room.gameType === 'SEOTDA' ? 'BETTING_1' : '4TH';
+    room.gameType === 'HOLDEM' ? 'PREFLOP' : room.gameType === 'SEOTDA' ? 'BETTING_1' : SEVEN_CARD_STREETS[0];
 
   room.game = {
     street: startStreet,

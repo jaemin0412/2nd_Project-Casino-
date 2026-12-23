@@ -693,7 +693,7 @@ export function useSeotdaEngine(getChipBalance, emit, options = {}) {
     if (type === 'CHECK') return applyTurn(idx, 'CHECK');
     if (type === 'CALL') return applyTurn(idx, 'CALL');
     if (type === 'PING') return applyTurn(idx, 'PING');
-    if (type === 'DDANDANG') return applyTurn(idx, 'DDADANG');
+    if (type === 'DDADANG') return applyTurn(idx, 'DDADANG');
     if (type === 'HALF') return applyTurn(idx, 'HALF');
     if (type === 'ALLIN') return applyTurn(idx, 'ALLIN');
     if (type === 'RAISE') {

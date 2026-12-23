@@ -32,7 +32,8 @@ function normalizeGameType(gameType) {
 }
 
 function isHandActiveInRoom(room) {
-  const game = room?.game;
+  if (!room || typeof room !== 'object') return false;
+  const game = room.game;
   if (!game) return false;
 
   const street = String(game.street || game.phase || 'IDLE').toUpperCase();
@@ -40,9 +41,15 @@ function isHandActiveInRoom(room) {
     return true;
   }
 
-  const seats = Array.isArray(room?.seats) ? room.seats : [];
+  const seats = Array.isArray(room.seats) ? room.seats : [];
   return seats.some(
-    (s) => s && !s.isEmpty && !s.disconnected && s.type === 'human' && s.folded === false && (s.cards?.length || 0) > 0,
+    (s) =>
+      s &&
+      !s.isEmpty &&
+      !s.disconnected &&
+      s.type === 'human' &&
+      s.folded === false &&
+      (s.cards?.length || 0) > 0,
   );
 }
 

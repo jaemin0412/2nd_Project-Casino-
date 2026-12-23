@@ -6,7 +6,8 @@ import { HeadLook } from '../../common/tracking/headLook.js';
 import { RightRig } from '../../common/tracking/rightHandRig.js';
 import { DealerRig } from '../../common/DealerRig.js';
 import { createPlayingCard, bendCard, disposeCard } from '../../common/cards/playingCard.js';
-import { seatView, FOCUS } from './seatView.js';
+import { seatView, FOCUS, TABLE_RADIUS, TABLE_CENTER_Z, PLAYER_CARD_DISTANCE, cardRow, playerCardLayout } from './seatView.js';
+import { OpponentMonitors } from './opponentMonitors.js';
 import { PlayerMonitor } from './playerMonitor.js';
 import { applyCardPeek } from './peekGeometry.js';
 import { buildRoomShell } from '../../common/roomHelpers.js';
@@ -72,6 +73,7 @@ export class BlackjackScene {
       this.brandPopup = createBrandPopup(backdrop, this.camera);
     }
     this.buildTable();
+    this.opponentMonitors = new OpponentMonitors(this.scene);
     this.monitor = new PlayerMonitor(this.scene, {
       onBet: (v) => {
         this.reachUntil = performance.now() + 420;
@@ -175,13 +177,18 @@ export class BlackjackScene {
     c.stroke();
     c.strokeStyle = 'rgba(225,191,116,.16)';
     c.lineWidth = 2;
-    for (let n = 0; n < 6; n++) {
-      const angle = Math.PI * 0.08 + n * Math.PI * 0.168,
-        x = 1024 + Math.cos(angle) * 740,
-        y = 760 + Math.sin(angle) * 440;
+    for (let n = 1; n <= 6; n++) {
+      const frame = seatView(n);
+      const center = frame.point(0, PLAYER_CARD_DISTANCE, 1);
+      const x = 1024 + center.x / TABLE_RADIUS.x * 1024;
+      const y = 768 + (center.z - TABLE_CENTER_Z) / TABLE_RADIUS.z * 768;
+      c.save();
+      c.translate(x, y);
+      c.rotate(-frame.yaw);
       c.beginPath();
-      c.roundRect(x - 90, y - 50, 180, 100, 22);
+      c.roundRect(-205, -58, 410, 116, 18);
       c.stroke();
+      c.restore();
     }
     c.textAlign = 'center';
     c.fillStyle = '#cdb477';
@@ -205,22 +212,22 @@ export class BlackjackScene {
       black = new T.MeshStandardMaterial({ color: 0x12141a, roughness: 0.4, metalness: 0.4 }),
       gold = new T.MeshStandardMaterial({ color: 0xc5a46b, metalness: 0.7, roughness: 0.3 });
     const body = new T.Mesh(new T.CylinderGeometry(1, 1, 0.22, 96), black);
-    body.scale.set(2.9, 1, 2.35);
+    body.scale.set(TABLE_RADIUS.x + 0.12, 1, TABLE_RADIUS.z + 0.13);
     body.position.set(0, 0.87, -0.25);
     this.scene.add(body);
     const felt = new T.Mesh(new T.CircleGeometry(1, 96), cloth);
     felt.rotation.x = -Math.PI / 2;
-    felt.scale.set(2.78, 2.22, 1);
+    felt.scale.set(TABLE_RADIUS.x, TABLE_RADIUS.z, 1);
     felt.position.set(0, 0.988, -0.25);
     this.scene.add(felt);
     const leatherRail = new T.Mesh(new T.TorusGeometry(1, 0.037, 12, 128), black);
-    leatherRail.scale.set(2.86, 2.29, 1);
+    leatherRail.scale.set(TABLE_RADIUS.x + 0.08, TABLE_RADIUS.z + 0.07, 1);
     leatherRail.rotation.x = -Math.PI / 2;
     leatherRail.position.set(0, 1.015, -0.25);
     this.scene.add(leatherRail);
     for (const r of [1, 1.035]) {
       const ring = new T.Mesh(new T.TorusGeometry(r, 0.008, 6, 128), gold);
-      ring.scale.set(2.8, 2.24, 1);
+      ring.scale.set(TABLE_RADIUS.x + 0.02, TABLE_RADIUS.z + 0.02, 1);
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(0, 0.993, -0.25);
       this.scene.add(ring);
@@ -370,17 +377,15 @@ export class BlackjackScene {
       this.peek = { holding: false, progress: 0, handId: null };
     }
     this.syncPeople(state.participants || []);
+    if (!this.practice) this.opponentMonitors.sync(state.participants || [], state.activeSeat, this.seat);
     const desired = [];
     for (const p of state.participants || [])
       for (const [handIndex, h] of (p.hands || []).entries())
         for (let i = 0; i < (h.dealtCount ?? h.cards.length); i++) {
-          const frame = seatView(p.seatNo),
-            cardScale = Math.min(1, (h.split ? 0.82 : 1.6) / (h.cards.length * 0.32)),
-            spacing = 0.32 * cardScale,
-            side =
-              (i - (h.cards.length - 1) / 2) * spacing +
-              (h.split ? (handIndex === 0 ? -0.48 : 0.48) : 0),
-            position = frame.point(side, p.self ? 0.94 : 1.0, 1.008);
+          const frame = seatView(p.seatNo);
+          const { position, scale } = playerCardLayout(
+            frame, p.hands.length, handIndex, h.cards.length, i,
+          );
           desired.push({
             key: h.id + '-' + i,
             code: h.cards[i] || (p.self && i === (h.peekIndex ?? 1) ? h.peekCard : null) || '?',
@@ -390,15 +395,18 @@ export class BlackjackScene {
             self: p.self,
             position,
             yaw: frame.yaw,
-            scale: cardScale,
+            scale,
           });
         }
-    for (let i = 0; i < (state.dealerDealtCount ?? (state.dealerCards || []).length); i++)
+    const dealerCount = (state.dealerCards || []).length;
+    const dealerRow = cardRow(dealerCount, 2.4);
+    for (let i = 0; i < (state.dealerDealtCount ?? dealerCount); i++)
       desired.push({
         key: 'dealer-' + i,
         code: state.dealerCards[i] || '?',
         shown: !!state.dealerCards[i],
-        position: new T.Vector3((i - (state.dealerCards.length - 1) / 2) * 0.32, 1.008, -0.6),
+        position: new T.Vector3((i - (dealerCount - 1) / 2) * dealerRow.spacing, 1.008, -0.6),
+        scale: dealerRow.scale,
         yaw: 0,
         handId: 'dealer',
         index: i,
@@ -431,6 +439,7 @@ export class BlackjackScene {
           source: new T.Vector3(0.5, 1.05, -1.1),
         };
         object.position.copy(record.source);
+        object.scale.setScalar(spec.scale || 1);
         this.cards.set(spec.key, record);
         this.dealEvent = { time: performance.now() };
       }
@@ -442,7 +451,8 @@ export class BlackjackScene {
         index: spec.index,
       });
       record.object.rotation.y = spec.yaw;
-      record.object.scale.setScalar(spec.scale || 1);
+      record.scale = spec.scale || 1;
+
     }
   }
   syncPeople(people) {
@@ -469,14 +479,6 @@ export class BlackjackScene {
       const head = new T.Mesh(new T.SphereGeometry(0.105, 12, 10), skin);
       head.position.y = 1.17;
       avatar.add(head);
-      const sign = canvasSign(
-        p.nickname || 'PLAYER',
-        p.connected ? '착석 중' : '연결 대기',
-        0.62,
-        0.2,
-      );
-      sign.position.set(0, 1.43, 0);
-      avatar.add(sign);
       this.people.add(avatar);
     }
   }
@@ -592,8 +594,13 @@ export class BlackjackScene {
     for (const r of this.cards.values()) {
       const t = T.MathUtils.clamp((now - r.created) / 600, 0, 1),
         smooth = t * t * (3 - 2 * t);
-      r.object.position.lerpVectors(r.source, r.position, smooth);
-      r.object.position.y += Math.sin(t * Math.PI) * 0.025;
+      if (t < 1) {
+        r.object.position.lerpVectors(r.source, r.position, smooth);
+        r.object.position.y += Math.sin(t * Math.PI) * 0.025;
+      } else {
+        r.object.position.lerp(r.position, 1 - Math.exp(-dt * 15));
+      }
+      r.object.scale.setScalar(T.MathUtils.lerp(r.object.scale.x, r.scale, 1 - Math.exp(-dt * 15)));
       const peeking = r.self && r.index === this.peek.index && r.handId === this.peek.handId && !r.shown,
         progress = peeking ? this.peek.progress : r.shown ? 1 : 0,
         targetAngle = progress * Math.PI;
@@ -631,7 +638,7 @@ export class BlackjackScene {
         const target = touchingCard
           ? ownClosed.position
               .clone()
-              .addScaledVector(this.seat.right, 0.105)
+              .addScaledVector(this.seat.right, 0.105 * ownClosed.scale)
               .add(new T.Vector3(0, 0.035, 0))
           : now < this.reachUntil && focused
             ? this.monitor.point(focused.x, focused.y)

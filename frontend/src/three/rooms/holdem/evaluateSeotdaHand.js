@@ -9,6 +9,8 @@ export function evaluateSeotdaHand(cards = []) {
   const m1 = Math.min(a.month, b.month);
   const m2 = Math.max(a.month, b.month);
   const bothKwang = a.isKwang && b.isKwang;
+  const isKwang = (c) => Boolean(c?.isKwang || c?.kind === 'kwang');
+  const isYul = (c) => Boolean(c?.isYul || c?.kind === 'yul');
 
   // 1) 광땡 (38 > 18 > 13)
   if (bothKwang && m1 === 3 && m2 === 8) return { cat: 5, score: 500, name: '38광땡', special: 'KWANG_38' };

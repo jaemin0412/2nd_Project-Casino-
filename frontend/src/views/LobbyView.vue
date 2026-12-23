@@ -15,6 +15,7 @@ import CardTableOverlay from '../components/CardTableOverlay.vue';
 import CasinoTablet from '../components/CasinoTablet.vue';
 import RankingModal from '../components/RankingModal.vue';
 import { useRouter } from 'vue-router';
+import { io } from 'socket.io-client';
 
 const router = useRouter();
 async function exitByElevator() {
@@ -114,17 +115,35 @@ async function handleJumpVipPool() {
 const HoldemGameView = defineAsyncComponent(() =>
   import('../three/rooms/holdem/HoldemGameView.vue')
 );
+const holdemInitialVariant = ref('HOLDEM');
 const activeHoldem = ref(false);
+const holdemSocket = shallowRef(null);
+
+function ensureHoldemSocket() {
+  if (holdemSocket.value) return holdemSocket.value;
+  const realtimeUrl = `http://${window.location.hostname}:3001`;
+  holdemSocket.value = io(realtimeUrl, { transports: ['websocket', 'polling'] });
+  return holdemSocket.value;
+}
+
+function disconnectHoldemSocket() {
+  holdemSocket.value?.disconnect();
+  holdemSocket.value = null;
+}
+
 function openHoldem() {
   if (activeHoldem.value || activeDice.value || activeBlackjack.value || activeGame.value) return;
   roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
   sceneRef.value?.prepareForGameExit();
+  ensureHoldemSocket();
   activeHoldem.value = true;
 }
 function closeHoldem() {
   activeHoldem.value = false;
+  disconnectHoldemSocket();
   sceneRef.value?.resumeWalk?.();
 }
+
 const BaccaratSpectator = defineAsyncComponent(() => import('../components/games/baccarat/BaccaratSpectator.vue'));
 const watchingBaccarat = ref(false);
 const BlackjackSpectator = defineAsyncComponent(() => import('../components/games/blackjack/BlackjackSpectator.vue'));
@@ -256,6 +275,7 @@ onBeforeUnmount(() => { clearTimeout(bootTimer);baccarat.leave();window.removeEv
 onBeforeUnmount(() => {
   dailyViewDisposed = true;
   clearTimeout(dailyResetTimer);
+  disconnectHoldemSocket();
 });
 
 function notify(msg) {
@@ -393,42 +413,46 @@ async function handleWithdraw() {
   }
 }
 
-let settlingInFlight = false;
+let settleChain = Promise.resolve();
 
-async function handleCardSettle({ delta, memo, done }) {
+function handleCardSettle({ delta, memo, done } = {}) {
   const numericDelta = Math.round(Number(delta || 0));
   if (!Number.isFinite(numericDelta) || numericDelta === 0) {
     done?.();
-    return;
-  }
-  if (settlingInFlight) {
-    done?.();
-    return;
+    return Promise.resolve();
   }
 
-  settlingInFlight = true;
-  try {
-    const res = await api.post('/chips/settle', {
-      userId: auth.user?.userId,
-      delta: numericDelta,
-      memo: memo || (numericDelta > 0 ? 'CARD GAME WIN' : 'CARD GAME LOSE'),
+  settleChain = settleChain
+    .catch(() => {})
+    .then(async () => {
+      try {
+        const res = await api.post('/chips/settle', {
+          userId: auth.user?.userId,
+          delta: numericDelta,
+          memo: memo || (numericDelta > 0 ? 'CARD GAME WIN' : 'CARD GAME LOSE'),
+        });
+        const rawBalance = res.data?.data?.chipBalance;
+        const serverBalance =
+          rawBalance !== null && rawBalance !== undefined && String(rawBalance).trim() !== ''
+            ? Number(rawBalance)
+            : NaN;
+        if (Number.isFinite(serverBalance) && auth.user) {
+          auth.user.chipBalance = Math.max(0, serverBalance);
+        } else {
+          await auth.fetchMe();
+        }
+        dispatchHudSync(auth.user?.chipBalance);
+      } catch (err) {
+        const msg = err?.response?.data?.message || '칩 정산 반영에 실패했습니다.';
+        notify(msg);
+        await auth.fetchMe().catch(() => {});
+        dispatchHudSync(auth.user?.chipBalance);
+      } finally {
+        done?.();
+      }
     });
-    const serverBalance = res.data?.data?.chipBalance;
-    if (typeof serverBalance === 'number' && auth.user) {
-      auth.user.chipBalance = serverBalance;
-    } else {
-      await auth.fetchMe();
-    }
-    dispatchHudSync(auth.user?.chipBalance);
-  } catch (err) {
-    const msg = err?.response?.data?.message || '칩 정산 반영에 실패했습니다.';
-    notify(msg);
-    await auth.fetchMe().catch(() => {});
-    dispatchHudSync(auth.user?.chipBalance);
-  } finally {
-    settlingInFlight = false;
-    done?.();
-  }
+
+  return settleChain;
 }
 
 function onHoldemSyncBalance(balance) {
@@ -445,6 +469,7 @@ async function handleOpenZone(zoneId, zonePosition) {
     return;
   }
   if (zoneId === 'holdem-table' || zoneId === 'holdem' || zoneId === 'seotda') {
+    holdemInitialVariant.value = zoneId === 'seotda' ? 'SEOTDA' : 'HOLDEM';
     openHoldem();
     return;
   }
@@ -561,6 +586,10 @@ if (zoneId === 'blackjack-spectate') {
     <HoldemGameView
       v-if="activeHoldem"
       :chip-balance="auth.user?.chipBalance ?? 0"
+      :initial-variant="holdemInitialVariant"
+      :room-id="'holdem-room-1'"
+      :socket="holdemSocket"
+      :user="auth.user"
       @sync-balance="onHoldemSyncBalance"
       @settle="handleCardSettle"
       @exit="closeHoldem"

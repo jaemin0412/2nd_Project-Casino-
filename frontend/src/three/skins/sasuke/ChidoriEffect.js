@@ -3,16 +3,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export class ChidoriEffect {
-  constructor(scene) {
+  constructor(scene, { sound = true } = {}) {
     this.group = new THREE.Group();
     this.group.visible = false;
     scene.add(this.group);
     this.light = new THREE.PointLight(0x65aaff, 0, 2.5, 2);
     this.group.add(this.light);
-    this.skill = new Audio('/audio/sfx/skill-sasuke.mp3');
-    this.electricity = new Audio('/audio/sfx/chidori-electricity.wav');
-    this.skill.volume = 0.72;
-    this.electricity.volume = 0.65;
+    this.skill = sound ? new Audio('/audio/sfx/skill-sasuke.mp3') : null;
+    this.electricity = sound ? new Audio('/audio/sfx/chidori-electricity.wav') : null;
+    if (this.skill) this.skill.volume = 0.72;
+    if (this.electricity) this.electricity.volume = 0.65;
     this.elapsed = Infinity;
     this.materials = [];
     this.disposed = false;
@@ -50,7 +50,7 @@ export class ChidoriEffect {
   fire() {
     this.elapsed = 0;
     this.group.visible = true;
-    for (const audio of [this.skill, this.electricity]) {
+    for (const audio of [this.skill, this.electricity].filter(Boolean)) {
       audio.currentTime = 0;
       audio.play().catch(() => {});
     }
@@ -75,7 +75,7 @@ export class ChidoriEffect {
   stop() {
     this.group.visible = false;
     this.light.intensity = 0;
-    for (const audio of [this.skill, this.electricity]) { audio.pause(); audio.currentTime = 0; }
+    for (const audio of [this.skill, this.electricity].filter(Boolean)) { audio.pause(); audio.currentTime = 0; }
   }
 
   disposeModel() {

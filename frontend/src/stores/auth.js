@@ -19,18 +19,21 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function login(email, password) {
-    const res = await api.post('/auth/login', { email, password });
+  async function login(identifier, password) {
+    const account = identifier.trim();
+    const credentials = account.includes('@') ? { email: account } : { loginName: account };
+    const res = await api.post('/auth/login', { ...credentials, password });
     user.value = res.data.data;
     return res.data;
   }
 
-  async function register(email, password, nickname, birthDate) {
+  async function register(email, password, nickname, birthDate, loginName) {
     const res = await api.post('/auth/register', {
       email,
       password,
       nickname,
       birthDate,
+      loginName,
     });
     user.value = res.data.data;
     return res.data;

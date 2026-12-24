@@ -1,22 +1,241 @@
-<script setup>
-import { ref } from 'vue';
+<script setup> 
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import api from '../api';
 import { useAuthStore } from '../stores/auth';
+import AccountRecoveryView from './AccountRecoveryView.vue';
 
 const router = useRouter();
 const auth = useAuthStore();
 
+
 const mode = ref('login'); // 'login' | 'register' | 'verify'
-const email = ref('');
+const recoveryPurpose = ref('');
+const EMAIL_STORAGE_KEY = 'cashno.savedEmail';
+
+function readSavedEmail() {
+  try {
+    return localStorage.getItem(EMAIL_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function saveEmail(value) {
+  try {
+    if (value) localStorage.setItem(EMAIL_STORAGE_KEY, value);
+    else localStorage.removeItem(EMAIL_STORAGE_KEY);
+  } catch {
+    // 브라우저 저장이 제한돼도 로그인은 계속 진행해요.
+  }
+}
+
+const savedLoginIdentifier = readSavedEmail();
+const loginIdentifier = ref(savedLoginIdentifier);
+const email = ref(savedLoginIdentifier.includes('@') ? savedLoginIdentifier : '');
+const rememberEmail = ref(Boolean(savedLoginIdentifier));
+
+const pendingLabels = {
+  login: '입장 확인 중…',
+  register: '가입 처리 중…',
+  verify: '인증 확인 중…',
+};
 const password = ref('');
 const showPassword = ref(false);
 const nickname = ref('');
+const loginName = ref('');
+const loginNamePattern = /^[A-Za-z0-9_]{4,20}$/;
+const loginNameFormatMessage = '아이디는 영문, 숫자, 밑줄로 4~20자 입력해 주세요.';
 const birthDate = ref('');
 const errorMsg = ref('');
 const statusMsg = ref('');
 const loading = ref(false);
 
+const checkedSignupFields = ref(false);
+const passwordMinLength = ref(6);
+
+function getPasswordError() {
+  if (!password.value.trim()) return '비밀번호를 입력해 주세요.';
+  if (password.value.length < passwordMinLength.value) {
+    return `비밀번호는 ${passwordMinLength.value}자 이상 입력해 주세요.`;
+  }
+  return '';
+}
+
+const signupPasswordError = computed(() =>
+  mode.value === 'register' && checkedSignupFields.value ? getPasswordError() : '',
+);
+
+function createSignupFieldCheck() {
+  const notice = ref(null);
+  let activeRequest;
+
+  function reset() {
+    activeRequest?.abort();
+    activeRequest = undefined;
+    notice.value = null;
+  }
+
+  async function run(check, pendingMessage, errorMessage) {
+    const request = new AbortController();
+    activeRequest = request;
+    notice.value = { state: 'checking', text: pendingMessage };
+
+    try {
+      const result = await check({ signal: request.signal, timeout: 5000 });
+      if (activeRequest === request) notice.value = result;
+    } catch {
+      if (activeRequest === request) notice.value = { state: 'error', text: errorMessage };
+    } finally {
+      if (activeRequest === request) activeRequest = undefined;
+    }
+  }
+
+  return { notice, reset, run };
+}
+
+const loginNameCheck = createSignupFieldCheck();
+const loginNameNotice = loginNameCheck.notice;
+
+function validateSignupLoginName() {
+  if (loginNamePattern.test(loginName.value.trim())) return true;
+  loginNameCheck.reset();
+  loginNameNotice.value = {
+    state: 'invalid',
+    text: loginName.value.trim() ? loginNameFormatMessage : '아이디를 입력해 주세요.',
+  };
+  return false;
+}
+
+function checkSignupLoginName() {
+  loginNameCheck.reset();
+  if (mode.value !== 'register' || loading.value || !validateSignupLoginName()) return;
+
+  const candidate = loginName.value.trim();
+  return loginNameCheck.run(async (options) => {
+    const { data } = await api.get('/auth/login-name-availability', {
+      ...options,
+      params: { loginName: candidate },
+    });
+    if (data?.success !== true || typeof data.data !== 'boolean') {
+      throw new Error('Invalid login name availability response');
+    }
+    return data.data
+      ? { state: 'available', text: '사용 가능한 아이디예요.' }
+      : { state: 'taken', text: '이미 사용 중인 아이디예요.' };
+  }, '아이디 확인 중…', '아이디를 확인하지 못했어요. 다시 확인하거나 가입할 때 확인해 주세요.');
+}
+
+const emailCheck = createSignupFieldCheck();
+const passwordCheck = createSignupFieldCheck();
+const emailNotice = emailCheck.notice;
+const passwordNotice = passwordCheck.notice;
+
+function checkSignupEmail(event) {
+  emailCheck.reset();
+  if (mode.value !== 'register' || loading.value) return;
+
+  const candidate = email.value.trim();
+  if (!candidate) return;
+  if (!event.target.validity.valid) {
+    emailNotice.value = { state: 'invalid', text: '이메일 형식을 확인해 주세요.' };
+    return;
+  }
+
+  return emailCheck.run(async (options) => {
+    const { data } = await api.post('/auth/email-availability', { email: candidate }, options);
+    if (data?.success !== true || typeof data.data !== 'boolean') {
+      throw new Error('Invalid email availability response');
+    }
+    return data.data
+      ? { state: 'available', text: '사용 가능한 이메일이에요.' }
+      : { state: 'taken', text: '이미 사용 중인 이메일이에요.' };
+  }, '이메일 확인 중…', '이메일을 확인하지 못했어요. 다시 확인하거나 가입할 때 확인해 주세요.');
+}
+
+function checkSignupPassword() {
+  passwordCheck.reset();
+  if (mode.value !== 'register' || loading.value || !password.value) return;
+
+  return passwordCheck.run(async (options) => {
+    const { data } = await api.get('/auth/signup-password-policy', options);
+    if (options.signal.aborted) return null;
+    if (data?.success !== true || !Number.isInteger(data.data) || data.data < 1) {
+      throw new Error('Invalid signup password policy');
+    }
+    passwordMinLength.value = data.data;
+    const error = getPasswordError();
+    return error
+      ? { state: 'invalid', text: error }
+      : { state: 'available', text: '비밀번호 조건을 충족했어요.' };
+  }, '비밀번호 조건 확인 중…', '비밀번호 조건을 불러오지 못했어요. 다시 확인해 주세요.');
+}
+
+const signupBirthDateError = computed(() => {
+  if (mode.value !== 'register' || !checkedSignupFields.value) return '';
+  return birthDate.value ? '' : '생년월일을 입력해 주세요.';
+});
+
+const nicknameStatus = ref('');
+let nicknameRequest;
+
+function resetNicknameCheck() {
+  nicknameRequest?.abort();
+  nicknameRequest = null;
+  nicknameStatus.value = '';
+}
+
+async function checkNickname() {
+  resetNicknameCheck();
+  const candidate = nickname.value.trim();
+  if (mode.value !== 'register' || loading.value || !candidate) return;
+  if (candidate.length > 30) {
+    nicknameStatus.value = 'invalid';
+    return;
+  }
+
+  const request = new AbortController();
+  nicknameRequest = request;
+  nicknameStatus.value = 'checking';
+  try {
+    const { data } = await api.get('/auth/nickname-availability', {
+      params: { nickname: candidate },
+      signal: request.signal,
+      timeout: 5000,
+    });
+    if (nicknameRequest !== request) return;
+    if (data?.success !== true || typeof data.data !== 'boolean') {
+      nicknameStatus.value = 'error';
+      return;
+    }
+    nicknameStatus.value = data.data ? 'available' : 'taken';
+  } catch {
+    if (nicknameRequest === request) nicknameStatus.value = 'error';
+  } finally {
+    if (nicknameRequest === request) nicknameRequest = null;
+  }
+}
+
+const nicknameMessages = {
+  checking: '닉네임 확인 중…',
+  available: '사용 가능한 닉네임이에요.',
+  taken: '이미 사용 중인 닉네임이에요.',
+  invalid: '닉네임은 30자 이내로 입력해 주세요.',
+  error: '닉네임을 확인하지 못했어요. 다시 입력하거나 가입할 때 확인해 주세요.',
+};
+
+function resetSignupChecks() {
+  resetNicknameCheck();
+  loginNameCheck.reset();
+  emailCheck.reset();
+  passwordCheck.reset();
+}
+
+onBeforeUnmount(resetSignupChecks);
+
 function switchMode(nextMode) {
+  resetSignupChecks();
+  checkedSignupFields.value = false;
   mode.value = nextMode;
   errorMsg.value = '';
   statusMsg.value = '';
@@ -24,15 +243,24 @@ function switchMode(nextMode) {
 }
 
 async function handleSubmit() {
+  if (loading.value) return;
   errorMsg.value = '';
   statusMsg.value = '';
+  if (mode.value === 'register') {
+    checkedSignupFields.value = true;
+    if (!validateSignupLoginName() || signupPasswordError.value || signupBirthDateError.value ||
+        loginNameNotice.value?.state === 'taken' || emailNotice.value?.state === 'taken' ||
+        nicknameStatus.value === 'taken' || nicknameStatus.value === 'invalid') return;
+  }
   loading.value = true;
   try {
     if (mode.value === 'login') {
-      await auth.login(email.value, password.value);
+      const submittedIdentifier = loginIdentifier.value.trim();
+      await auth.login(submittedIdentifier, password.value);
+      if (rememberEmail.value) saveEmail(submittedIdentifier);
       router.push('/lobby');
     } else if (mode.value === 'register') {
-      await auth.register(email.value, password.value, nickname.value, birthDate.value);
+      await auth.register(email.value, password.value, nickname.value, birthDate.value, loginName.value.trim());
       router.push('/lobby');
     } else if (mode.value === 'verify') {
       await auth.verifyAdult(email.value, password.value, birthDate.value);
@@ -57,7 +285,13 @@ async function handleSubmit() {
     <img src="/login-character.png" alt="" />
   </div>
 </div>
-    <form class="login-panel" @submit.prevent="handleSubmit">
+    <AccountRecoveryView
+      v-if="recoveryPurpose"
+      :key="recoveryPurpose"
+      :purpose="recoveryPurpose"
+      @close="recoveryPurpose = ''"
+    />
+    <form v-else class="login-panel" @submit.prevent="handleSubmit">
       <div class="club-tag">
         CAS<span class="cash-h">H<span class="cash-mark" aria-hidden="true">💵</span></span>-NO
       </div>
@@ -66,27 +300,84 @@ async function handleSubmit() {
         {{ mode === 'login' ? 'LOGIN' : mode === 'register' ? 'SIGN UP' : 'ADULT VERIFY' }}
       </h1>
 
-      <label class="login-field">
-        <span class="field-icon" aria-hidden="true">✉</span>
+      <nav v-if="mode !== 'verify'" class="auth-tabs" aria-label="계정 메뉴">
+        <button type="button" :class="{ active: mode === 'login' }"
+          :aria-pressed="mode === 'login'" :disabled="loading" @click="switchMode('login')">
+          로그인
+        </button>
+        <button type="button" :class="{ active: mode === 'register' }"
+          :aria-pressed="mode === 'register'" :disabled="loading" @click="switchMode('register')">
+          회원가입
+        </button>
+      </nav>
+      <label v-if="mode === 'register'" class="login-field">
+        <span class="field-icon" aria-hidden="true">👤</span>
         <input
-          v-model="email"
-          type="email"
-          aria-label="이메일"
-          placeholder="Email"
+          v-model="loginName"
+          type="text"
+          aria-label="아이디"
+          placeholder="아이디 (영문·숫자·밑줄 4~20자)"
           autocomplete="username"
+          autocapitalize="none"
+          :aria-describedby="loginNameNotice ? 'signup-login-name-status' : undefined"
+          :aria-invalid="['taken', 'invalid'].includes(loginNameNotice?.state) ? 'true' : undefined"
+          @input="loginNameCheck.reset"
+          @blur="checkSignupLoginName"
+        />
+      </label>
+      <p v-if="mode === 'register' && loginNameNotice" id="signup-login-name-status"
+        class="nickname-status" role="status" :data-state="loginNameNotice.state">
+        {{ loginNameNotice.text }}
+      </p>
+
+      <label v-if="mode === 'login'" class="login-field">
+        <span class="field-icon" aria-hidden="true">👤</span>
+        <input
+          v-model="loginIdentifier"
+          type="text"
+          aria-label="아이디"
+          placeholder="아이디"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
           required
         />
       </label>
+
+      <label v-else class="login-field">
+        <span class="field-icon" aria-hidden="true">✉</span>
+        <input
+          v-model="email"
+          @input="emailCheck.reset"
+          @blur="checkSignupEmail"
+          :aria-describedby="emailNotice ? 'signup-email-status' : undefined"
+          :aria-invalid="['taken', 'invalid'].includes(emailNotice?.state) ? 'true' : undefined"
+          type="email"
+          aria-label="이메일"
+          placeholder="Email"
+          :autocomplete="mode === 'register' ? 'email' : 'username'"
+          required
+        />
+      </label>
+
+      <p v-if="mode === 'register' && emailNotice" id="signup-email-status"
+        class="nickname-status" role="status" :data-state="emailNotice.state">
+        {{ emailNotice.text }}
+      </p>
 
       <div class="login-field">
         <span class="field-icon" aria-hidden="true">🔒</span>
         <input
           v-model="password"
+          @input="passwordCheck.reset"
+          @blur="checkSignupPassword"
           :type="showPassword ? 'text' : 'password'"
           aria-label="비밀번호"
           placeholder="Password"
           :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
-          required
+          :required="mode !== 'register'"
+          :aria-invalid="signupPasswordError || passwordNotice?.state === 'invalid' ? 'true' : undefined"
+          :aria-describedby="signupPasswordError || passwordNotice ? 'signup-password-status' : undefined"
         />
         <button
           type="button"
@@ -97,9 +388,20 @@ async function handleSubmit() {
         </button>
       </div>
 
+      <p v-if="mode === 'register' && (signupPasswordError || passwordNotice)"
+        id="signup-password-status" class="nickname-status" role="status"
+        :data-state="signupPasswordError ? 'invalid' : passwordNotice.state">
+        {{ signupPasswordError || passwordNotice.text }}
+      </p>
+
       <label v-if="mode === 'register'" class="login-field">
         <span class="field-icon" aria-hidden="true">♣</span>
         <input
+        @input="resetNicknameCheck"
+          @blur="checkNickname"
+          maxlength="30"
+          :aria-describedby="nicknameStatus ? 'signup-nickname-status' : undefined"
+          :aria-invalid="nicknameStatus === 'taken' || nicknameStatus === 'invalid' ? 'true' : undefined"
           v-model="nickname"
           type="text"
           aria-label="닉네임"
@@ -108,7 +410,10 @@ async function handleSubmit() {
           required
         />
       </label>
-
+      <p v-if="mode === 'register' && nicknameStatus" id="signup-nickname-status"
+        class="nickname-status" role="status" :data-state="nicknameStatus">
+        {{ nicknameMessages[nicknameStatus] }}
+      </p>
       <label v-if="mode === 'register' || mode === 'verify'" class="login-field">
         <span class="field-icon" aria-hidden="true">🎂</span>
         <input
@@ -116,14 +421,28 @@ async function handleSubmit() {
           type="date"
           aria-label="생년월일"
           placeholder="YYYY-MM-DD"
-          required
+          :required="mode !== 'register'"
+          :aria-invalid="signupBirthDateError ? 'true' : undefined"
+          :aria-describedby="signupBirthDateError ? 'signup-birth-date-error' : undefined"
         />
+      </label>
+      <p v-if="signupBirthDateError" id="signup-birth-date-error" class="field-error" role="alert">
+        {{ signupBirthDateError }}
+      </p>
+      <label v-if="mode === 'login'" class="remember-email">
+        <input
+          v-model="rememberEmail"
+          type="checkbox"
+          :disabled="loading"
+          @change="$event.target.checked || saveEmail('')"
+        />
+        아이디 저장
       </label>
 
       <button type="submit" class="sign-in" :disabled="loading">
         {{
           loading
-            ? '처리 중…'
+            ? pendingLabels[mode]
             : mode === 'login'
               ? 'ENTER CASINO'
               : mode === 'register'
@@ -131,6 +450,11 @@ async function handleSubmit() {
                 : '성인 인증 완료'
         }}
       </button>
+
+      <div v-if="mode === 'login'" class="recovery-links">
+        <button type="button" :disabled="loading" @click="recoveryPurpose = 'FIND_ID'">아이디 찾기</button>
+        <button type="button" :disabled="loading" @click="recoveryPurpose = 'RESET_PASSWORD'">비밀번호 재설정</button>
+      </div>
 
       <p v-if="statusMsg" class="login-status">{{ statusMsg }}</p>
       <p v-if="errorMsg" class="login-error" role="alert">{{ errorMsg }}</p>
@@ -146,18 +470,35 @@ async function handleSubmit() {
       </button>
 
       <button
+        v-if="mode === 'verify'"
         type="button"
         class="mode-toggle"
         :disabled="loading"
-        @click="switchMode(mode === 'login' ? 'register' : 'login')"
+        @click="switchMode('login')"
       >
-        {{ mode === 'login' ? '회원가입' : '로그인으로 돌아가기' }}
+        로그인으로 돌아가기
       </button>
     </form>
   </section>
 </template>
 
 <style scoped>
+.recovery-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+}
+
+.recovery-links button {
+  color: #f4d99e;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 .brand-logo {
   display: inline-flex;
@@ -446,4 +787,94 @@ async function handleSubmit() {
     animation: none;
   }
 }
+.login-panel {
+  padding: clamp(24px, 4vw, 38px);
+  border-color: #b79355;
+  border-radius: 20px;
+  background: linear-gradient(155deg, rgba(42, 31, 24, .95), rgba(16, 12, 10, .97) 65%);
+  box-shadow: inset 0 0 0 5px rgba(218, 173, 100, .09), 0 26px 64px #0009;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 4px;
+  border: 1px solid #6d5434;
+  border-radius: 11px;
+  background: #120e0c;
+}
+.auth-tabs button {
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #d7c7b2;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.auth-tabs button.active {
+  border-color: #a78147;
+  background: linear-gradient(165deg, #594021, #352819);
+  color: #ffe4ab;
+}
+.auth-tabs button:disabled { opacity: .6; cursor: not-allowed; }
+
+.login-field {
+  min-height: 49px;
+  border-radius: 9px;
+}
+.login-field input[type='date'] { color-scheme: dark; }
+.sign-in { min-height: 52px; }
+
+.login-error,
+.login-status {
+  padding: 10px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  line-height: 1.5;
+}
+.login-error { background: #40201e; }
+.login-status { background: #193229; }
+
+@media (max-width: 600px) {
+  .login-screen { justify-items: center; padding: 24px 16px; }
+  .login-title { font-size: clamp(23px, 7vw, 32px); }
+}
+.remember-email {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  gap: 8px;
+  color: #e8c889;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.remember-email input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #d9aa62;
+}
+.field-error {
+  margin: -8px 0 0;
+  color: #ffb1a6;
+  font-size: .82rem;
+  line-height: 1.4;
+}
+.login-field:has(input[aria-invalid='true']) {
+  border-color: #f39687;
+}
+.nickname-status {
+  margin: -8px 0 0;
+  color: #e8c889;
+  font-size: .82rem;
+}
+.nickname-status[data-state='available'] { color: #a7e4bd; }
+.nickname-status[data-state='taken'],
+.nickname-status[data-state='invalid'],
+.nickname-status[data-state='error'] { color: #ffb1a6; }
 </style>

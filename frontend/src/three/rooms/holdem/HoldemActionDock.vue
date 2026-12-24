@@ -2,6 +2,9 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
+import HoldemLiveRank from './holdem/HoldemLiveRank.vue';
+import { isBestCard } from './holdem/holdemLiveRank.js';
+import { cardImage } from './sevenCard/sevenCardVisuals.js';
 
 const props = defineProps({
   logs: { type: Array, default: () => [] },
@@ -70,7 +73,6 @@ const canRaise = computed(() => {
     <div class="mine" :class="{ turn: isTurn, 'folded-view': Boolean(seat?.folded) }">
       <div class="mine-head">
         <span>{{ seat?.folded ? '내 핸드 (폴드)' : '내 핸드' }}</span>
-        <span v-if="handEval && !seat?.folded" class="eval">{{ handEval.name }}</span>
         <span
           v-if="typeof winProbability === 'number' && !seat?.folded"
           class="win-prob"
@@ -83,15 +85,18 @@ const canRaise = computed(() => {
           승률 {{ winProbability }}%
         </span>
       </div>
-      <div class="hole">
-        <div
-          v-for="(c, i) in seat?.cards || []"
-          :key="c?.id || i"
-          class="hcard"
-          :class="{ red: c && isRedSuit(c.suit) }"
-        >
-          {{ c?.label || '✦' }}
+      <div class="hand-and-rank">
+        <div class="hole">
+          <div
+            v-for="(c, i) in seat?.cards || []"
+            :key="c?.id || i"
+            class="hcard"
+            :class="{ red: c && isRedSuit(c.suit), best: isBestCard(handEval, c) }"
+          >
+            <img v-if="c" :src="cardImage(c)" :alt="c.label || '카드'" draggable="false" />
+          </div>
         </div>
+        <HoldemLiveRank v-if="!seat?.folded" :evaluation="handEval" />
       </div>
       <div class="mine-sub">
         스택 {{ Number(seat?.stack || 0).toLocaleString() }} · 내 투입
@@ -145,8 +150,10 @@ const canRaise = computed(() => {
 
 <style scoped>
 .dock {
+  flex-shrink: 0;
+  box-sizing: border-box;
   display: grid;
-  grid-template-columns: 280px 1fr 385px;
+  grid-template-columns: minmax(110px,.7fr) minmax(240px,1.35fr) minmax(255px,1fr);
   gap: 16px;
   padding: 14px 18px;
   border-radius: 16px;
@@ -173,6 +180,7 @@ const canRaise = computed(() => {
 }
 
 .mine {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -192,11 +200,12 @@ const canRaise = computed(() => {
   opacity: 0.55;
 }
 .mine-head { display: flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 800; color: #f8fafc; }
-.eval { padding: 3px 10px; border-radius: 999px; background: rgba(251, 191, 36, 0.22); color: #fde047; font-size: 13px; font-weight: 800; }
+.hand-and-rank { display:flex; align-items:center; justify-content:center; gap:14px; width:100%; min-width:0; flex-wrap:wrap; }
 .hole { display: flex; gap: 14px; }
 .hcard {
-  width: 68px;
-  height: 94px;
+  width: clamp(45px,4.35vw,68px);
+  aspect-ratio:254/354;
+  overflow:hidden;
   border-radius: 10px;
   background: #f8fafc;
   color: #0f172a;
@@ -207,6 +216,8 @@ const canRaise = computed(() => {
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
 }
 .hcard.red { color: #dc2626; }
+.hcard img { width:100%; height:100%; display:block; object-fit:contain; }
+.hcard.best { outline:2px solid #e4c581; outline-offset:2px; box-shadow:0 0 13px #e5c58377; }
 .mine-sub { font-size: 12px; color: #cbd5e1; }
 
 .action-panel {

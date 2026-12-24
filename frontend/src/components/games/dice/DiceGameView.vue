@@ -398,6 +398,27 @@ async function poll() {
   }
 }
 
+async function send(action, fields = {}) {
+  if (busy.value || leaving.value || dead) return;
+  busy.value = true;
+  error.value = '';
+  try {
+    const response = await api.post(
+      '/dice/actions',
+      { action, round: state.value.round, stage: state.value.started, ...fields },
+      { signal: abort.signal, timeout: 7000 }
+    );
+    consecutivePollErrors = 0;
+    publish(response.data?.data);
+  } catch (e) {
+    if (!dead && !leaving.value && !abort.signal.aborted) {
+      error.value = diceError(e, action);
+    }
+  } finally {
+    busy.value = false;
+  }
+}
+
 function onFrame(data) {
   const now = performance.now();
   if (data.faceSampled) {

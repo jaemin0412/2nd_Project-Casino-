@@ -34,7 +34,7 @@ public class ChipService {
     public UserDto getBalance(Long userId) {
         UserDto user = userMapper.findById(userId);
         if (user == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â È¸¿øÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” íšŒì›ì…ë‹ˆë‹¤.");
         }
         return user;
     }
@@ -43,7 +43,7 @@ public class ChipService {
     public ChipTransactionDto buyVendingDrink(Long userId) {
         final long price = 1L;
         if (chipMapper.subtractChipBalance(userId, price) != 1) {
-            throw new IllegalArgumentException("ÀÚÆÇ±â ÀÌ¿ë¿¡ ÇÊ¿äÇÑ Ä¨ÀÌ ºÎÁ·ÇÕ´Ï´Ù.");
+            throw new IllegalArgumentException("ìíŒê¸° ì´ìš©ì— í•„ìš”í•œ ì¹©ì´ ë¶€ì¡±í•©ë‹ˆë‹¤.");
         }
         long after = getBalance(userId).getChipBalance();
         ChipTransactionDto transaction = new ChipTransactionDto();
@@ -113,27 +113,27 @@ public class ChipService {
     @Transactional
     public ChipTransactionDto charge(Long userId, Long amount, String memo) {
         if (userId == null) {
-            throw new IllegalArgumentException("È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         UserDto beforeUser = getBalance(userId);
         long balanceBefore = (beforeUser.getChipBalance() != null) ? beforeUser.getChipBalance() : 0L;
 
         if (balanceBefore >= BANKRUPTCY_THRESHOLD) {
             throw new IllegalArgumentException(
-                    "º¸À¯ Ä¨ÀÌ " + String.format("%,d", BANKRUPTCY_THRESHOLD)
-                            + " CHIPS ¹Ì¸¸ÀÏ ¶§¸¸ ÆÄ»ê ±¸Á¦ ÃæÀüÀ» ÀÌ¿ëÇÒ ¼ö ÀÖ½À´Ï´Ù.");
+                    "ë³´ìœ  ì¹©ì´ " + String.format("%,d", BANKRUPTCY_THRESHOLD)
+                            + " CHIPS ë¯¸ë§Œì¼ ë•Œë§Œ íŒŒì‚° êµ¬ì œ ì¶©ì „ì„ ì´ìš©í•  ìˆ˜ ìˆìŠµë‹ˆë‹¤.");
         }
 
         int todayCount = chipMapper.countTodayCharge(userId);
         if (todayCount >= DAILY_RELIEF_LIMIT) {
             throw new IllegalArgumentException(
-                    "¿À´ÃÀÇ ÆÄ»ê ±¸Á¦ ÃæÀü È½¼ö(" + DAILY_RELIEF_LIMIT + "È¸)¸¦ ¸ğµÎ »ç¿ëÇß½À´Ï´Ù.");
+                    "ì˜¤ëŠ˜ì˜ íŒŒì‚° êµ¬ì œ ì¶©ì „ íšŸìˆ˜(" + DAILY_RELIEF_LIMIT + "íšŒ)ë¥¼ ëª¨ë‘ ì‚¬ìš©í–ˆìŠµë‹ˆë‹¤.");
         }
 
         long grantedAmount = BANKRUPTCY_RELIEF_AMOUNT;
         int updated = chipMapper.addChipBalance(userId, grantedAmount);
         if (updated == 0) {
-            throw new IllegalArgumentException("Ä¨ ÃæÀü¿¡ ½ÇÆĞÇß½À´Ï´Ù.");
+            throw new IllegalArgumentException("ì¹© ì¶©ì „ì— ì‹¤íŒ¨í–ˆìŠµë‹ˆë‹¤.");
         }
 
         UserDto afterUser = getBalance(userId);
@@ -145,7 +145,7 @@ public class ChipService {
         tx.setBalanceAfter(afterUser.getChipBalance());
         tx.setRefType("EXCHANGE_DESK");
         tx.setMemo((memo == null || memo.trim().isEmpty())
-                ? "ÆÄ»ê ±¸Á¦ Ä¨ Áö±Ş (" + (todayCount + 1) + "/" + DAILY_RELIEF_LIMIT + "È¸)"
+                ? "íŒŒì‚° êµ¬ì œ ì¹© ì§€ê¸‰ (" + (todayCount + 1) + "/" + DAILY_RELIEF_LIMIT + "íšŒ)"
                 : memo.trim());
 
         chipMapper.insertChipTransaction(tx);
@@ -155,7 +155,7 @@ public class ChipService {
     @Transactional
     public UserDto settleCardGame(Long userId, long delta, String memo) {
         if (userId == null) {
-            throw new IllegalArgumentException("È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         if (delta == 0L) {
             return getBalance(userId);
@@ -167,16 +167,16 @@ public class ChipService {
 
         if (delta > 0L) {
             if (chipMapper.addChipBalance(userId, delta) != 1) {
-                throw new IllegalStateException("½Â¸® Ä¨ ¹İ¿µ¿¡ ½ÇÆĞÇß½À´Ï´Ù.");
+                throw new IllegalStateException("ìŠ¹ë¦¬ ì¹© ë°˜ì˜ì— ì‹¤íŒ¨í–ˆìŠµë‹ˆë‹¤.");
             }
         } else {
             long loss = Math.abs(delta);
             if (balanceBefore < loss) {
-                loss = balanceBefore; // À½¼ö ÀÜ¾× ¹æÁö
+                loss = balanceBefore; // ìŒìˆ˜ ì”ì•¡ ë°©ì§€
             }
             appliedDelta = -loss;
             if (loss > 0L && chipMapper.subtractChipBalance(userId, loss) != 1) {
-                throw new IllegalStateException("º¸À¯ Ä¨ º¯µ¿À¸·Î Á¤»ê¿¡ ½ÇÆĞÇß½À´Ï´Ù. ´Ù½Ã ½ÃµµÇØ ÁÖ¼¼¿ä.");
+                throw new IllegalStateException("ë³´ìœ  ì¹© ë³€ë™ìœ¼ë¡œ ì •ì‚°ì— ì‹¤íŒ¨í–ˆìŠµë‹ˆë‹¤. ë‹¤ì‹œ ì‹œë„í•´ ì£¼ì„¸ìš”.");
             }
         }
 
@@ -205,8 +205,8 @@ public class ChipService {
 
         if (balanceBefore - amount < MIN_KEEP_BALANCE) {
             throw new IllegalArgumentException(
-                    "È¯Àü ÈÄ ÃÖ¼Ò " + String.format("%,d", MIN_KEEP_BALANCE)
-                            + " CHIPSÀÇ ½Ãµå¸Ó´Ï°¡ ³²¾Æ¾ß ÇÕ´Ï´Ù.");
+                    "í™˜ì „ í›„ ìµœì†Œ " + String.format("%,d", MIN_KEEP_BALANCE)
+                            + " CHIPSì˜ ì‹œë“œë¨¸ë‹ˆê°€ ë‚¨ì•„ì•¼ í•©ë‹ˆë‹¤.");
         }
 
         long dailyLimit = getDailyExchangeLimit(tierLevel);
@@ -215,13 +215,13 @@ public class ChipService {
 
         if (amount > remainingLimit) {
             throw new IllegalArgumentException(
-                    "ÇöÀç VIP µî±ŞÀÇ ¿À´Ã ÀÜ¿© È¯Àü ÇÑµµ("
-                            + String.format("%,d", remainingLimit) + " CHIPS)¸¦ ÃÊ°úÇß½À´Ï´Ù.");
+                    "í˜„ì¬ VIP ë“±ê¸‰ì˜ ì˜¤ëŠ˜ ì”ì—¬ í™˜ì „ í•œë„("
+                            + String.format("%,d", remainingLimit) + " CHIPS)ë¥¼ ì´ˆê³¼í–ˆìŠµë‹ˆë‹¤.");
         }
 
         int updated = chipMapper.subtractChipBalance(userId, amount);
         if (updated == 0) {
-            throw new IllegalArgumentException("º¸À¯ Ä¨ÀÌ ºÎÁ·ÇÕ´Ï´Ù.");
+            throw new IllegalArgumentException("ë³´ìœ  ì¹©ì´ ë¶€ì¡±í•©ë‹ˆë‹¤.");
         }
 
         UserDto afterUser = getBalance(userId);
@@ -233,7 +233,7 @@ public class ChipService {
         tx.setBalanceAfter(afterUser.getChipBalance());
         tx.setRefType("EXCHANGE_DESK");
         tx.setMemo((memo == null || memo.trim().isEmpty())
-                ? "È¯Àü¼Ò Ä¨ È¯Àü" : memo.trim());
+                ? "í™˜ì „ì†Œ ì¹© í™˜ì „" : memo.trim());
 
         chipMapper.insertChipTransaction(tx);
         return tx;
@@ -242,12 +242,12 @@ public class ChipService {
     @Transactional
     public ChipTransactionDto claimDailyBonus(Long userId) {
         if (userId == null) {
-            throw new IllegalArgumentException("È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         UserDto beforeUser = getBalance(userId);
 
         if (chipMapper.countTodayDailyBonus(userId) > 0) {
-            throw new IllegalArgumentException("¿À´ÃÀÇ ÀÏÀÏ VIP º¸³Ê½º¸¦ ÀÌ¹Ì ¼ö·ÉÇß½À´Ï´Ù.");
+            throw new IllegalArgumentException("ì˜¤ëŠ˜ì˜ ì¼ì¼ VIP ë³´ë„ˆìŠ¤ë¥¼ ì´ë¯¸ ìˆ˜ë ¹í–ˆìŠµë‹ˆë‹¤.");
         }
 
         int tierLevel = (beforeUser.getVipTierLevel() != null) ? beforeUser.getVipTierLevel() : 1;
@@ -267,7 +267,7 @@ public class ChipService {
         tx.setBalanceAfter(afterUser.getChipBalance());
         tx.setRefType("VIP_BONUS");
         tx.setRefId((long) tierLevel);
-        tx.setMemo((tier != null ? tier.getTierName() : "VIP") + " ÀÏÀÏ Ãâ¼® º¸³Ê½º");
+        tx.setMemo((tier != null ? tier.getTierName() : "VIP") + " ì¼ì¼ ì¶œì„ ë³´ë„ˆìŠ¤");
 
         chipMapper.insertChipTransaction(tx);
         return tx;
@@ -281,11 +281,11 @@ public class ChipService {
     private void validateExchangeAmount(Long amount) {
         if (amount == null || amount < MIN_EXCHANGE_AMOUNT) {
             throw new IllegalArgumentException(
-                    "ÃÖ¼Ò È¯Àü ±İ¾×Àº " + String.format("%,d", MIN_EXCHANGE_AMOUNT) + " CHIPSÀÔ´Ï´Ù.");
+                    "ìµœì†Œ í™˜ì „ ê¸ˆì•¡ì€ " + String.format("%,d", MIN_EXCHANGE_AMOUNT) + " CHIPSì…ë‹ˆë‹¤.");
         }
         if (amount % EXCHANGE_UNIT != 0) {
             throw new IllegalArgumentException(
-                    "È¯Àü ±İ¾×Àº " + String.format("%,d", EXCHANGE_UNIT) + " CHIPS ´ÜÀ§·Î ÀÔ·ÂÇØ ÁÖ¼¼¿ä.");
+                    "í™˜ì „ ê¸ˆì•¡ì€ " + String.format("%,d", EXCHANGE_UNIT) + " CHIPS ë‹¨ìœ„ë¡œ ì…ë ¥í•´ ì£¼ì„¸ìš”.");
         }
     }
     
@@ -305,19 +305,19 @@ public class ChipService {
             boolean wagerClaimed = chipMapper.countTodayClaimedMission(userId, "WAGER_10K") > 0;
 
             List list = new java.util.ArrayList<>();
-            list.add(buildMissionItem("PLAY_3", "¿À´ÃÀÇ Å×ÀÌºí 3ÆÇ Âü¿©",
-                    "¾î¶² °ÔÀÓÀÌµç ¿À´Ã 3ÆÇ ÇÃ·¹ÀÌÇÏ±â", playCount, 3L, 3_000L, playClaimed));
-            list.add(buildMissionItem("WIN_1", "½Â¸®ÀÇ ÇÑ ¼ö",
-                    "¿À´Ã °ÔÀÓ¿¡¼­ 1È¸ ÀÌ»ó ½Â¸®ÇÏ±â", winCount, 1L, 5_000L, winClaimed));
-            list.add(buildMissionItem("WAGER_10K", "¿À´ÃÀÇ º£ÆÃ 10,000 CHIPS ´Ş¼º",
-                    "¿À´Ã ´©Àû º£ÆÃ ±İ¾× 10,000 CHIPS Ã¤¿ì±â", totalWagered, 10_000L, 7_000L, wagerClaimed));
+            list.add(buildMissionItem("PLAY_3", "ì˜¤ëŠ˜ì˜ í…Œì´ë¸” 3íŒ ì°¸ì—¬",
+                    "ì–´ë–¤ ê²Œì„ì´ë“  ì˜¤ëŠ˜ 3íŒ í”Œë ˆì´í•˜ê¸°", playCount, 3L, 3_000L, playClaimed));
+            list.add(buildMissionItem("WIN_1", "ìŠ¹ë¦¬ì˜ í•œ ìˆ˜",
+                    "ì˜¤ëŠ˜ ê²Œì„ì—ì„œ 1íšŒ ì´ìƒ ìŠ¹ë¦¬í•˜ê¸°", winCount, 1L, 5_000L, winClaimed));
+            list.add(buildMissionItem("WAGER_10K", "ì˜¤ëŠ˜ì˜ ë² íŒ… 10,000 CHIPS ë‹¬ì„±",
+                    "ì˜¤ëŠ˜ ëˆ„ì  ë² íŒ… ê¸ˆì•¡ 10,000 CHIPS ì±„ìš°ê¸°", totalWagered, 10_000L, 7_000L, wagerClaimed));
             return list;
         }
 
         @Transactional
         public ChipTransactionDto claimMissionReward(Long userId, String missionCode) {
             if (userId == null) {
-                throw new IllegalArgumentException("È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+                throw new IllegalArgumentException("íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
             }
             String code = (missionCode != null) ? missionCode.trim().toUpperCase() : "";
 
@@ -328,25 +328,25 @@ public class ChipService {
                 case "PLAY_3":
                     target = 3L;
                     reward = 3_000L;
-                    title = "¿À´ÃÀÇ Å×ÀÌºí 3ÆÇ Âü¿©";
+                    title = "ì˜¤ëŠ˜ì˜ í…Œì´ë¸” 3íŒ ì°¸ì—¬";
                     break;
                 case "WIN_1":
                     target = 1L;
                     reward = 5_000L;
-                    title = "½Â¸®ÀÇ ÇÑ ¼ö";
+                    title = "ìŠ¹ë¦¬ì˜ í•œ ìˆ˜";
                     break;
                 case "WAGER_10K":
                     target = 10_000L;
                     reward = 7_000L;
-                    title = "¿À´ÃÀÇ º£ÆÃ 10,000 CHIPS ´Ş¼º";
+                    title = "ì˜¤ëŠ˜ì˜ ë² íŒ… 10,000 CHIPS ë‹¬ì„±";
                     break;
                 default:
-                    throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â ÀÏÀÏ ¹Ì¼ÇÀÔ´Ï´Ù.");
+                    throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” ì¼ì¼ ë¯¸ì…˜ì…ë‹ˆë‹¤.");
             }
 
             UserDto beforeUser = getBalance(userId);
             if (chipMapper.countTodayClaimedMission(userId, code) > 0) {
-                throw new IllegalArgumentException("¿À´Ã ÀÌ¹Ì ¼ö·ÉÇÑ ¹Ì¼Ç º¸»óÀÔ´Ï´Ù.");
+                throw new IllegalArgumentException("ì˜¤ëŠ˜ ì´ë¯¸ ìˆ˜ë ¹í•œ ë¯¸ì…˜ ë³´ìƒì…ë‹ˆë‹¤.");
             }
 
             Map<String, Object> stats = chipMapper.selectTodayMissionStats(userId);
@@ -364,13 +364,13 @@ public class ChipService {
 
             if (progress < target) {
                 throw new IllegalArgumentException(
-                        "¾ÆÁ÷ ¹Ì¼Ç Á¶°ÇÀ» ´Ş¼ºÇÏÁö ¸øÇß½À´Ï´Ù. (" + progress + " / " + target + ")");
+                        "ì•„ì§ ë¯¸ì…˜ ì¡°ê±´ì„ ë‹¬ì„±í•˜ì§€ ëª»í–ˆìŠµë‹ˆë‹¤. (" + progress + " / " + target + ")");
             }
 
             long balanceBefore = (beforeUser.getChipBalance() != null) ? beforeUser.getChipBalance() : 0L;
             int updated = chipMapper.addChipBalance(userId, reward);
             if (updated == 0) {
-                throw new IllegalArgumentException("¹Ì¼Ç º¸»ó Áö±Ş¿¡ ½ÇÆĞÇß½À´Ï´Ù.");
+                throw new IllegalArgumentException("ë¯¸ì…˜ ë³´ìƒ ì§€ê¸‰ì— ì‹¤íŒ¨í–ˆìŠµë‹ˆë‹¤.");
             }
 
             UserDto afterUser = getBalance(userId);
@@ -381,7 +381,7 @@ public class ChipService {
             tx.setBalanceBefore(balanceBefore);
             tx.setBalanceAfter(afterUser.getChipBalance());
             tx.setRefType("MISSION");
-            tx.setMemo("[MISSION:" + code + "] " + title + " º¸»ó");
+            tx.setMemo("[MISSION:" + code + "] " + title + " ë³´ìƒ");
 
             chipMapper.insertChipTransaction(tx);
             return tx;

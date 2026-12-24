@@ -8,15 +8,19 @@ import org.springframework.transaction.annotation.Transactional;
 import com.project.casino.dto.ChipTransactionDto;
 import com.project.casino.mapper.ChipMapper;
 import com.project.casino.mapper.UserMapper;
+import com.project.casino.service.ExternalGameStatsService;
 
 @Service
 public class DiceChipStore {
     private final ChipMapper chips;
     private final UserMapper users;
 
-    public DiceChipStore(ChipMapper chips, UserMapper users) {
+    private final ExternalGameStatsService stats;
+
+    public DiceChipStore(ChipMapper chips, UserMapper users, ExternalGameStatsService stats) {
         this.chips = chips;
         this.users = users;
+        this.stats = stats;
     }
 
     public long balance(long user) {
@@ -32,19 +36,19 @@ public class DiceChipStore {
     }
 
     @Transactional
-    public void settle(Map<Long, Long> payouts) {
-        payouts.forEach(this::settleStake);
+    public void settle(Map<Long, Long> payouts, String variant, boolean cancelled) {
+        payouts.forEach((id, payout) -> settleStake(id, payout, variant, !cancelled));
     }
 
     @Transactional
     public void recover() {
         for (long id : chips.findOpenDiceStakes()) {
             ChipTransactionDto stake = chips.lockDiceStake(id);
-            if (stake != null) settleStake(id, -stake.getAmount());
+            if (stake != null) settleStake(id, -stake.getAmount(), null, false);
         }
     }
 
-    private void settleStake(long id, long payout) {
+    private void settleStake(long id, long payout, String variant, boolean played) {
         ChipTransactionDto stake = chips.lockDiceStake(id);
         if (stake == null || chips.findDiceSettlement(id) != null) return;
         long user = stake.getUserId();
@@ -53,6 +57,7 @@ public class DiceChipStore {
         }
         String type = payout == 0 ? "LOSS" : payout == -stake.getAmount() ? "REFUND" : "WIN";
         record(user, payout, type, "DICE_SETTLEMENT", id, stake.getMemo());
+        if (played) stats.record("DICE:" + id, user, "DICE", variant, -stake.getAmount(), payout);
     }
 
     private long record(long user, long delta, String type, String reference, Long id, String memo) {

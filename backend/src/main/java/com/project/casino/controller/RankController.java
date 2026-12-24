@@ -47,7 +47,7 @@ public class RankController {
 
         Object updated = rankService.recordGameStat(userId, gameCode, wagered, payout, isWin);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(updated, "°ÔÀÓ ÀüÀûÀÌ ¹İ¿µµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(updated, "ê²Œì„ ì „ì ì´ ë°˜ì˜ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @GetMapping("/live")
@@ -78,6 +78,6 @@ public class RankController {
 
         Object saved = rankService.refreshSnapshots(periodType, metricType, periodKey, limit);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(saved, "·©Å· ½º³À¼¦ÀÌ °»½ÅµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(saved, "ë­í‚¹ ìŠ¤ëƒ…ìƒ·ì´ ê°±ì‹ ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 }

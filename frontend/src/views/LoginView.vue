@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router';
 import api from '../api';
 import { useAuthStore } from '../stores/auth';
 import AccountRecoveryView from './AccountRecoveryView.vue';
+import { useLoginPanelMotion } from './login/useLoginPanelMotion.js';
+
+const { panelElement, panelContent, beforeRowLeave, restoreRow } = useLoginPanelMotion();
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -50,6 +53,15 @@ const birthDate = ref('');
 const errorMsg = ref('');
 const statusMsg = ref('');
 const loading = ref(false);
+
+const titleLabel = computed(() => mode.value === 'login' ? 'LOGIN' : mode.value === 'register' ? 'SIGN UP' : 'ADULT VERIFY');
+const submitLabel = computed(() => loading.value
+  ? pendingLabels[mode.value]
+  : mode.value === 'login'
+    ? 'ENTER CASINO'
+    : mode.value === 'register'
+      ? '가입 후 입장'
+      : '성인 인증 완료');
 
 const checkedSignupFields = ref(false);
 const passwordMinLength = ref(6);
@@ -291,193 +303,200 @@ async function handleSubmit() {
       :purpose="recoveryPurpose"
       @close="recoveryPurpose = ''"
     />
-    <form v-else class="login-panel" @submit.prevent="handleSubmit">
-      <div class="club-tag">
-        CAS<span class="cash-h">H<span class="cash-mark" aria-hidden="true">💵</span></span>-NO
+    <form v-else ref="panelElement" class="login-panel" @submit.prevent="handleSubmit">
+      <div ref="panelContent" class="login-panel-content">
+        <TransitionGroup tag="div" name="auth-row" class="login-panel-grid"
+          @before-leave="beforeRowLeave" @leave-cancelled="restoreRow">
+          <div key="brand" class="club-tag">
+            CAS<span class="cash-h">H<span class="cash-mark" aria-hidden="true">💵</span></span>-NO
+          </div>
+
+          <h1 key="title" class="login-title" :aria-label="titleLabel">
+            <span class="login-title-stage">
+              <Transition name="auth-copy">
+                <span :key="mode" aria-hidden="true">{{ titleLabel }}</span>
+              </Transition>
+            </span>
+          </h1>
+
+          <nav v-if="mode !== 'verify'" key="tabs" class="auth-tabs" :class="{ 'register-active': mode === 'register' }" aria-label="계정 메뉴">
+            <button type="button" :class="{ active: mode === 'login' }"
+              :aria-pressed="mode === 'login'" :disabled="loading" @click="switchMode('login')">
+              로그인
+            </button>
+            <button type="button" :class="{ active: mode === 'register' }"
+              :aria-pressed="mode === 'register'" :disabled="loading" @click="switchMode('register')">
+              회원가입
+            </button>
+          </nav>
+          <label v-if="mode === 'register'" key="signup-name" class="login-field auth-identity-row">
+            <span class="field-icon" aria-hidden="true">👤</span>
+            <input
+              v-model="loginName"
+              type="text"
+              aria-label="아이디"
+              placeholder="아이디 (영문·숫자·밑줄 4~20자)"
+              autocomplete="username"
+              autocapitalize="none"
+              :aria-describedby="loginNameNotice ? 'signup-login-name-status' : undefined"
+              :aria-invalid="['taken', 'invalid'].includes(loginNameNotice?.state) ? 'true' : undefined"
+              @input="loginNameCheck.reset"
+              @blur="checkSignupLoginName"
+            />
+          </label>
+          <p v-if="mode === 'register' && loginNameNotice" key="signup-name-notice" id="signup-login-name-status"
+            class="nickname-status" role="status" :data-state="loginNameNotice.state">
+            {{ loginNameNotice.text }}
+          </p>
+
+          <label v-if="mode === 'login'" key="identifier" class="login-field auth-login-option">
+            <span class="field-icon" aria-hidden="true">👤</span>
+            <input
+              v-model="loginIdentifier"
+              type="text"
+              aria-label="아이디"
+              placeholder="아이디"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            />
+          </label>
+
+          <label v-else key="email" class="login-field auth-email-row">
+            <span class="field-icon" aria-hidden="true">✉</span>
+            <input
+              v-model="email"
+              @input="emailCheck.reset"
+              @blur="checkSignupEmail"
+              :aria-describedby="emailNotice ? 'signup-email-status' : undefined"
+              :aria-invalid="['taken', 'invalid'].includes(emailNotice?.state) ? 'true' : undefined"
+              type="email"
+              aria-label="이메일"
+              placeholder="Email"
+              :autocomplete="mode === 'register' ? 'email' : 'username'"
+              required
+            />
+          </label>
+
+          <p v-if="mode === 'register' && emailNotice" key="email-notice" id="signup-email-status"
+            class="nickname-status" role="status" :data-state="emailNotice.state">
+            {{ emailNotice.text }}
+          </p>
+
+          <div key="password" class="login-field">
+            <span class="field-icon" aria-hidden="true">🔒</span>
+            <input
+              v-model="password"
+              @input="passwordCheck.reset"
+              @blur="checkSignupPassword"
+              :type="showPassword ? 'text' : 'password'"
+              aria-label="비밀번호"
+              placeholder="Password"
+              :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
+              :required="mode !== 'register'"
+              :aria-invalid="signupPasswordError || passwordNotice?.state === 'invalid' ? 'true' : undefined"
+              :aria-describedby="signupPasswordError || passwordNotice ? 'signup-password-status' : undefined"
+            />
+            <button
+              type="button"
+              class="password-toggle"
+              @click="showPassword = !showPassword"
+            >
+              {{ showPassword ? '숨기기' : '보기' }}
+            </button>
+          </div>
+
+          <p v-if="mode === 'register' && (signupPasswordError || passwordNotice)" key="password-notice"
+            id="signup-password-status" class="nickname-status" role="status"
+            :data-state="signupPasswordError ? 'invalid' : passwordNotice.state">
+            {{ signupPasswordError || passwordNotice.text }}
+          </p>
+
+          <label v-if="mode === 'register'" key="nickname" class="login-field auth-nickname-row">
+            <span class="field-icon" aria-hidden="true">♣</span>
+            <input
+            @input="resetNicknameCheck"
+              @blur="checkNickname"
+              maxlength="30"
+              :aria-describedby="nicknameStatus ? 'signup-nickname-status' : undefined"
+              :aria-invalid="nicknameStatus === 'taken' || nicknameStatus === 'invalid' ? 'true' : undefined"
+              v-model="nickname"
+              type="text"
+              aria-label="닉네임"
+              placeholder="닉네임"
+              autocomplete="nickname"
+              required
+            />
+          </label>
+          <p v-if="mode === 'register' && nicknameStatus" key="nickname-notice" id="signup-nickname-status"
+            class="nickname-status" role="status" :data-state="nicknameStatus">
+            {{ nicknameMessages[nicknameStatus] }}
+          </p>
+          <label v-if="mode === 'register' || mode === 'verify'" key="birthday" class="login-field auth-birth-row">
+            <span class="field-icon" aria-hidden="true">🎂</span>
+            <input
+              v-model="birthDate"
+              type="date"
+              aria-label="생년월일"
+              placeholder="YYYY-MM-DD"
+              :required="mode !== 'register'"
+              :aria-invalid="signupBirthDateError ? 'true' : undefined"
+              :aria-describedby="signupBirthDateError ? 'signup-birth-date-error' : undefined"
+            />
+          </label>
+          <p v-if="signupBirthDateError" key="birthday-error" id="signup-birth-date-error" class="field-error" role="alert">
+            {{ signupBirthDateError }}
+          </p>
+          <label v-if="mode === 'login'" key="remember" class="remember-email auth-login-option">
+            <input
+              v-model="rememberEmail"
+              type="checkbox"
+              :disabled="loading"
+              @change="$event.target.checked || saveEmail('')"
+            />
+            아이디 저장
+          </label>
+
+          <button key="submit" type="submit" class="sign-in" :disabled="loading" :aria-label="submitLabel">
+            <span class="auth-submit-stage">
+              <Transition name="auth-copy">
+                <span :key="submitLabel" aria-hidden="true">{{ submitLabel }}</span>
+              </Transition>
+            </span>
+          </button>
+
+          <div v-if="mode === 'login'" key="recovery" class="recovery-links auth-recovery-row">
+            <button type="button" :disabled="loading" @click="recoveryPurpose = 'FIND_ID'">아이디 찾기</button>
+            <button type="button" :disabled="loading" @click="recoveryPurpose = 'RESET_PASSWORD'">비밀번호 재설정</button>
+          </div>
+
+          <p v-if="statusMsg" key="status" class="login-status">{{ statusMsg }}</p>
+          <p v-if="errorMsg" key="error" class="login-error" role="alert">{{ errorMsg }}</p>
+
+          <button
+            v-if="mode !== 'verify'"
+            key="verify"
+            type="button"
+            class="verification-btn"
+            :disabled="loading"
+            @click="switchMode('verify')"
+          >
+            기존 회원 성인 인증하기 (만 19세 이상)
+          </button>
+
+          <button
+            v-if="mode === 'verify'"
+            key="back-login"
+            type="button"
+            class="mode-toggle"
+            :disabled="loading"
+            @click="switchMode('login')"
+          >
+            로그인으로 돌아가기
+          </button>
+        </TransitionGroup>
       </div>
-
-      <h1 class="login-title">
-        {{ mode === 'login' ? 'LOGIN' : mode === 'register' ? 'SIGN UP' : 'ADULT VERIFY' }}
-      </h1>
-
-      <nav v-if="mode !== 'verify'" class="auth-tabs" aria-label="계정 메뉴">
-        <button type="button" :class="{ active: mode === 'login' }"
-          :aria-pressed="mode === 'login'" :disabled="loading" @click="switchMode('login')">
-          로그인
-        </button>
-        <button type="button" :class="{ active: mode === 'register' }"
-          :aria-pressed="mode === 'register'" :disabled="loading" @click="switchMode('register')">
-          회원가입
-        </button>
-      </nav>
-      <label v-if="mode === 'register'" class="login-field">
-        <span class="field-icon" aria-hidden="true">👤</span>
-        <input
-          v-model="loginName"
-          type="text"
-          aria-label="아이디"
-          placeholder="아이디 (영문·숫자·밑줄 4~20자)"
-          autocomplete="username"
-          autocapitalize="none"
-          :aria-describedby="loginNameNotice ? 'signup-login-name-status' : undefined"
-          :aria-invalid="['taken', 'invalid'].includes(loginNameNotice?.state) ? 'true' : undefined"
-          @input="loginNameCheck.reset"
-          @blur="checkSignupLoginName"
-        />
-      </label>
-      <p v-if="mode === 'register' && loginNameNotice" id="signup-login-name-status"
-        class="nickname-status" role="status" :data-state="loginNameNotice.state">
-        {{ loginNameNotice.text }}
-      </p>
-
-      <label v-if="mode === 'login'" class="login-field">
-        <span class="field-icon" aria-hidden="true">👤</span>
-        <input
-          v-model="loginIdentifier"
-          type="text"
-          aria-label="아이디"
-          placeholder="아이디"
-          autocomplete="username"
-          autocapitalize="none"
-          spellcheck="false"
-          required
-        />
-      </label>
-
-      <label v-else class="login-field">
-        <span class="field-icon" aria-hidden="true">✉</span>
-        <input
-          v-model="email"
-          @input="emailCheck.reset"
-          @blur="checkSignupEmail"
-          :aria-describedby="emailNotice ? 'signup-email-status' : undefined"
-          :aria-invalid="['taken', 'invalid'].includes(emailNotice?.state) ? 'true' : undefined"
-          type="email"
-          aria-label="이메일"
-          placeholder="Email"
-          :autocomplete="mode === 'register' ? 'email' : 'username'"
-          required
-        />
-      </label>
-
-      <p v-if="mode === 'register' && emailNotice" id="signup-email-status"
-        class="nickname-status" role="status" :data-state="emailNotice.state">
-        {{ emailNotice.text }}
-      </p>
-
-      <div class="login-field">
-        <span class="field-icon" aria-hidden="true">🔒</span>
-        <input
-          v-model="password"
-          @input="passwordCheck.reset"
-          @blur="checkSignupPassword"
-          :type="showPassword ? 'text' : 'password'"
-          aria-label="비밀번호"
-          placeholder="Password"
-          :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
-          :required="mode !== 'register'"
-          :aria-invalid="signupPasswordError || passwordNotice?.state === 'invalid' ? 'true' : undefined"
-          :aria-describedby="signupPasswordError || passwordNotice ? 'signup-password-status' : undefined"
-        />
-        <button
-          type="button"
-          class="password-toggle"
-          @click="showPassword = !showPassword"
-        >
-          {{ showPassword ? '숨기기' : '보기' }}
-        </button>
-      </div>
-
-      <p v-if="mode === 'register' && (signupPasswordError || passwordNotice)"
-        id="signup-password-status" class="nickname-status" role="status"
-        :data-state="signupPasswordError ? 'invalid' : passwordNotice.state">
-        {{ signupPasswordError || passwordNotice.text }}
-      </p>
-
-      <label v-if="mode === 'register'" class="login-field">
-        <span class="field-icon" aria-hidden="true">♣</span>
-        <input
-        @input="resetNicknameCheck"
-          @blur="checkNickname"
-          maxlength="30"
-          :aria-describedby="nicknameStatus ? 'signup-nickname-status' : undefined"
-          :aria-invalid="nicknameStatus === 'taken' || nicknameStatus === 'invalid' ? 'true' : undefined"
-          v-model="nickname"
-          type="text"
-          aria-label="닉네임"
-          placeholder="닉네임"
-          autocomplete="nickname"
-          required
-        />
-      </label>
-      <p v-if="mode === 'register' && nicknameStatus" id="signup-nickname-status"
-        class="nickname-status" role="status" :data-state="nicknameStatus">
-        {{ nicknameMessages[nicknameStatus] }}
-      </p>
-      <label v-if="mode === 'register' || mode === 'verify'" class="login-field">
-        <span class="field-icon" aria-hidden="true">🎂</span>
-        <input
-          v-model="birthDate"
-          type="date"
-          aria-label="생년월일"
-          placeholder="YYYY-MM-DD"
-          :required="mode !== 'register'"
-          :aria-invalid="signupBirthDateError ? 'true' : undefined"
-          :aria-describedby="signupBirthDateError ? 'signup-birth-date-error' : undefined"
-        />
-      </label>
-      <p v-if="signupBirthDateError" id="signup-birth-date-error" class="field-error" role="alert">
-        {{ signupBirthDateError }}
-      </p>
-      <label v-if="mode === 'login'" class="remember-email">
-        <input
-          v-model="rememberEmail"
-          type="checkbox"
-          :disabled="loading"
-          @change="$event.target.checked || saveEmail('')"
-        />
-        아이디 저장
-      </label>
-
-      <button type="submit" class="sign-in" :disabled="loading">
-        {{
-          loading
-            ? pendingLabels[mode]
-            : mode === 'login'
-              ? 'ENTER CASINO'
-              : mode === 'register'
-                ? '가입 후 입장'
-                : '성인 인증 완료'
-        }}
-      </button>
-
-      <div v-if="mode === 'login'" class="recovery-links">
-        <button type="button" :disabled="loading" @click="recoveryPurpose = 'FIND_ID'">아이디 찾기</button>
-        <button type="button" :disabled="loading" @click="recoveryPurpose = 'RESET_PASSWORD'">비밀번호 재설정</button>
-      </div>
-
-      <p v-if="statusMsg" class="login-status">{{ statusMsg }}</p>
-      <p v-if="errorMsg" class="login-error" role="alert">{{ errorMsg }}</p>
-
-      <button
-        v-if="mode !== 'verify'"
-        type="button"
-        class="verification-btn"
-        :disabled="loading"
-        @click="switchMode('verify')"
-      >
-        기존 회원 성인 인증하기 (만 19세 이상)
-      </button>
-
-      <button
-        v-if="mode === 'verify'"
-        type="button"
-        class="mode-toggle"
-        :disabled="loading"
-        @click="switchMode('login')"
-      >
-        로그인으로 돌아가기
-      </button>
     </form>
   </section>
 </template>
@@ -878,3 +897,4 @@ async function handleSubmit() {
 .nickname-status[data-state='invalid'],
 .nickname-status[data-state='error'] { color: #ffb1a6; }
 </style>
+<style scoped src="./login/loginPanelMotion.css"></style>

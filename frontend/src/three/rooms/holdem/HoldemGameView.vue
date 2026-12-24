@@ -7,6 +7,9 @@ import { useRoomGuards } from './useRoomGuards.js';
 import HoldemSeatCard from './HoldemSeatCard.vue';
 import HoldemActionDock from './HoldemActionDock.vue';
 import HoldemRulesModal from './HoldemRulesModal.vue';
+import HoldemPotChips from './holdem/HoldemPotChips.vue';
+import { evaluateVisibleHand, isBestCard } from './holdem/holdemLiveRank.js';
+import { cardImage } from './sevenCard/sevenCardVisuals.js';
 import SevenCardGameView from './SevenCardGameView.vue';
 import SeotdaGameView from './SeotdaGameView.vue';
 
@@ -102,12 +105,10 @@ const {
   winnerShowcase,
   logs,
   thrownChips,
-  potChipStacks,
   totalPot,
   humanSeat,
   callAmount,
   isHumanTurn,
-  myHandEval,
   winProbability,
   startHand,
   actHuman,
@@ -124,6 +125,11 @@ const {
   },
   { isMultiplayer: () => Boolean(props.socket?.connected) },
 );
+
+const liveHandRank = computed(() => {
+  if (!humanSeat.value || humanSeat.value.folded) return null;
+  return evaluateVisibleHand(humanSeat.value.cards, communityCards.value);
+});
 
 const effectiveTotalPot = computed(() =>
   props.socket?.connected && typeof serverTotalPot.value === 'number'
@@ -724,56 +730,17 @@ onBeforeUnmount(() => {
       </div>
 
       <section class="felt">
+        <div class="table-wordmark">CASH-NO<small>TEXAS HOLD’EM</small></div>
         <div class="pot-box">
-          <div class="pot-row">
-            <span class="pot-label">Total</span>
-            <span class="pot-val">{{ effectiveTotalPot.toLocaleString() }} 칩</span>
-          </div>
-          <div class="pot-row sub">
-            <span class="pot-label">Call</span>
-            <span class="pot-call">{{ currentBet.toLocaleString() }} 칩</span>
-          </div>
-          <div class="pot-row sub">
-            <span class="pot-label">선(FIRST)</span>
-            <span class="pot-first">{{ firstActorName }}</span>
-          </div>
-          <div class="pot-row sub">
-            <span class="pot-label">예상 팟</span>
-            <span class="pot-expected">{{ expectedPotAfterCall.toLocaleString() }} 칩</span>
+          <div class="pot-label">TOTAL POT</div>
+          <strong class="pot-val">{{ effectiveTotalPot.toLocaleString() }}<span class="pot-unit">CHIPS</span></strong>
+          <div class="pot-details">
+            <div><span>현재 콜</span><strong>{{ currentBet.toLocaleString() }}</strong></div>
+            <div><span>선 플레이어</span><strong class="pot-first">{{ firstActorName }}</strong></div>
+            <div><span>예상 팟</span><strong>{{ expectedPotAfterCall.toLocaleString() }}</strong></div>
           </div>
         </div>
-
-        <div class="pot-chips-area">
-          <div class="tower-group">
-            <div v-for="tIdx in 2" :key="tIdx" class="chip-tower">
-              <span
-                v-for="n in Math.min(9, Math.max(2, Math.floor(effectiveTotalPot / 1500) + tIdx))"
-                :key="n"
-                class="tower-disc"
-                :class="tIdx === 1 ? 'emerald' : 'crimson'"
-                :style="{
-                  transform: `translateY(${-(n - 1) * 4}px)`,
-                  zIndex: n,
-                }"
-              />
-            </div>
-          </div>
-
-          <div class="coin-cluster">
-            <div class="chip-coin red" :title="`POT ${effectiveTotalPot.toLocaleString()}`">
-              <span>100</span>
-            </div>
-            <div class="chip-coin teal">
-              <span>1K</span>
-            </div>
-            <div class="chip-coin dark">
-              <span>10</span>
-            </div>
-            <div v-if="potChipStacks.length > 0" class="chip-coin gold">
-              <span>+{{ potChipStacks.length }}</span>
-            </div>
-          </div>
-        </div>
+        <HoldemPotChips :amount="effectiveTotalPot" />
 
         <div
           v-for="tc in thrownChips"
@@ -796,10 +763,10 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="street-caption">
-          <span v-if="communityCards.length === 0">커뮤니티 카드 대기 (FLOP 3장 오픈 예정)</span>
-          <span v-else-if="communityCards.length === 3">FLOP (3 / 5장 오픈)</span>
-          <span v-else-if="communityCards.length === 4">TURN (4 / 5장 오픈)</span>
-          <span v-else>RIVER (5 / 5장 오픈)</span>
+          <span v-if="communityCards.length === 0">PREFLOP · 커뮤니티 카드 대기</span>
+          <span v-else-if="communityCards.length === 3">FLOP · 3 / 5</span>
+          <span v-else-if="communityCards.length === 4">TURN · 4 / 5</span>
+          <span v-else>RIVER · 5 / 5</span>
         </div>
 
         <div class="comm">
@@ -809,10 +776,10 @@ onBeforeUnmount(() => {
             class="ccard"
             :class="{
               open: Boolean(communityCards[n - 1]),
-              red: communityCards[n - 1] && isRedSuit(communityCards[n - 1].suit),
+              'best-card': isBestCard(liveHandRank, communityCards[n - 1]),
             }"
           >
-            {{ communityCards[n - 1]?.label || '✦' }}
+            <img v-if="communityCards[n - 1]" :src="cardImage(communityCards[n - 1])" :alt="communityCards[n - 1].label" draggable="false" />
           </div>
         </div>
 
@@ -870,7 +837,7 @@ onBeforeUnmount(() => {
     <HoldemActionDock
       :logs="logs"
       :seat="humanSeat"
-      :hand-eval="myHandEval"
+      :hand-eval="liveHandRank"
       :win-probability="winProbability"
       :is-turn="isHumanTurn"
       :call-amount="callAmount"
@@ -884,8 +851,8 @@ onBeforeUnmount(() => {
         <div class="guide-head">
           <div>
             <h3>텍사스 홀덤 족보 순위</h3>
-            <p v-if="myHandEval" class="guide-current">
-              현재 내 족보: <strong>{{ myHandEval.name }}</strong>
+            <p v-if="liveHandRank" class="guide-current">
+              현재 내 족보: <strong>{{ liveHandRank.name }}</strong>
             </p>
           </div>
           <button class="guide-close" @click="showHandGuide = false">✕ 닫기</button>
@@ -896,7 +863,7 @@ onBeforeUnmount(() => {
             v-for="item in HAND_RANKINGS"
             :key="item.rank"
             class="guide-item"
-            :class="{ current: myHandEval && myHandEval.cat === item.cat && !(item.rank === 1 && myHandEval.name !== '로열 스트레이트 플러시') }"
+            :class="{ current: liveHandRank?.rank === item.rank }"
           >
             <span class="g-rank">{{ item.rank }}위</span>
             <div class="g-body">
@@ -916,9 +883,10 @@ onBeforeUnmount(() => {
 .holdem-view {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
   z-index: 60;
   display: flex;
   flex-direction: column;
@@ -933,6 +901,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 8px 16px;
   border-radius: 12px;
   background: rgba(15, 20, 30, 0.92);
@@ -1029,9 +999,9 @@ onBeforeUnmount(() => {
 }
 .stage {
   flex: 1;
-  min-height: 0;
+  min-height: 365px;
   display: grid;
-  grid-template-columns: minmax(430px, 1.15fr) minmax(420px, 0.9fr) minmax(430px, 1.15fr);
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 1.58fr) minmax(0, 1fr);
   gap: 16px;
   align-items: center;
   max-width: 1620px;
@@ -1043,112 +1013,6 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 18px;
 }
-.felt {
-  position: relative;
-  min-height: 310px;
-  max-height: 380px;
-  border-radius: 120px;
-  background: radial-gradient(ellipse at center, #29364a 0%, #1b2433 78%, #121824 100%);
-  border: 5px solid rgba(251, 191, 36, 0.45);
-  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.65);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 16px 20px;
-}
-.pot-box {
-  min-width: 230px;
-  padding: 8px 16px;
-  border-radius: 10px;
-  background: rgba(10, 14, 22, 0.85);
-  border: 1px solid rgba(251, 191, 36, 0.4);
-  z-index: 2;
-}
-.pot-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
-  font-size: 14px;
-  font-weight: 800;
-}
-.pot-row.sub {
-  margin-top: 2px;
-  font-size: 12px;
-  color: #cbd5e1;
-}
-.pot-label { color: #94a3b8; }
-.pot-val { color: #fde047; font-size: 16px; font-weight: 900; }
-.pot-call { color: #7dd3fc; }
-.pot-first { color: #fde047; font-weight: 800; }
-.pot-expected { color: #86efac; font-weight: 800; }
-
-.pot-chips-area {
-  min-height: 54px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 18px;
-  padding-top: 8px;
-  z-index: 2;
-}
-.tower-group {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-.chip-tower {
-  position: relative;
-  width: 34px;
-  height: 44px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-.tower-disc {
-  position: absolute;
-  bottom: 0;
-  width: 34px;
-  height: 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 255, 255, 0.45);
-  background-image: repeating-linear-gradient(
-    90deg,
-    transparent 0px,
-    transparent 5px,
-    rgba(255, 255, 255, 0.75) 5px,
-    rgba(255, 255, 255, 0.75) 7px
-  );
-}
-.tower-disc.emerald { background-color: #15803d; }
-.tower-disc.crimson { background-color: #991b1b; }
-
-.coin-cluster {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 4px;
-}
-.chip-coin {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 10px;
-  font-weight: 900;
-  color: #ffffff;
-  border: 2px dashed rgba(255, 255, 255, 0.88);
-  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.6), inset 0 0 0 3px rgba(0, 0, 0, 0.25);
-}
-.chip-coin.red { background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c); }
-.chip-coin.teal { background: radial-gradient(circle at 35% 30%, #2dd4bf, #0f766e); }
-.chip-coin.dark { background: radial-gradient(circle at 35% 30%, #475569, #1e293b); }
-.chip-coin.gold { background: radial-gradient(circle at 35% 30%, #fde047, #ca8a04); color: #0f172a; }
-
 .thrown-chip-burst {
   position: absolute;
   left: 50%;
@@ -1195,29 +1059,6 @@ onBeforeUnmount(() => {
   75% { opacity: 1; transform: translate(0px, 0px) scale(1.08); }
   100% { opacity: 0; transform: translate(0px, 0px) scale(0.9); }
 }
-
-.street-caption {
-  font-size: 11px;
-  font-weight: 800;
-  color: #cbd5e1;
-  letter-spacing: 0.4px;
-  z-index: 2;
-}
-.comm { display: flex; gap: 10px; z-index: 2; }
-.ccard {
-  width: 62px;
-  height: 88px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.65);
-  border: 1px dashed rgba(251, 191, 36, 0.35);
-  display: grid;
-  place-items: center;
-  font-size: 20px;
-  font-weight: 900;
-  color: rgba(255, 255, 255, 0.35);
-}
-.ccard.open { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
-.ccard.open.red { color: #dc2626; }
 
 .idle-cta {
   z-index: 3;
@@ -1457,3 +1298,4 @@ onBeforeUnmount(() => {
 .toast-fade-enter-active, .toast-fade-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
 .toast-fade-enter-from, .toast-fade-leave-to { opacity: 0; transform: translate(-50%, -8px); }
 </style>
+<style scoped src="./holdem/holdemTable.css"></style>

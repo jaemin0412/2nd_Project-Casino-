@@ -1,4 +1,5 @@
 <script setup> 
+import { requestEntryFullscreen } from '../settings/displayPreview.js';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api';
@@ -265,6 +266,7 @@ async function handleSubmit() {
         nicknameStatus.value === 'taken' || nicknameStatus.value === 'invalid') return;
   }
   loading.value = true;
+  const fullscreenRequest = requestEntryFullscreen();
   try {
     if (mode.value === 'login') {
       const submittedIdentifier = loginIdentifier.value.trim();
@@ -280,6 +282,9 @@ async function handleSubmit() {
       router.push('/lobby');
     }
   } catch (err) {
+    if (await fullscreenRequest) {
+      await document.exitFullscreen?.().catch(() => {});
+    }
     errorMsg.value =
       err.response?.data?.message ||
       err.message ||

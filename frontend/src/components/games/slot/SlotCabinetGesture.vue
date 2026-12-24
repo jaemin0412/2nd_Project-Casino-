@@ -19,7 +19,7 @@ import { activeMenu } from '../../../settings/inputProtection.js';
 import { classifyRouletteFist } from '../../../games/roulette/betGesture.js';
 import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { MenuGesture } from '../../../three/games/blackjack/menuGesture.js';
 import { FistReleaseGesture } from '../../../three/games/slot/fistReleaseGesture.js';
@@ -146,7 +146,6 @@ watch(swapHand, (left) => {
 watch(() => props.playing, (playing) => {
   if (playing) { releaseGesture.reset(); chipGesture.block(); }
 });
-onMounted(toggleCamera);
 
 onBeforeUnmount(() => camera?.stop());
 </script>

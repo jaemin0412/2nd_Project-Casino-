@@ -802,6 +802,17 @@ function finishHandWithWinners(io, room, winners, summary, revealAll) {
   room.updatedAt = Date.now();
   emitRoomState(io, room);
 
+  const departingSeats = room.seats.filter(seat => seat.type === 'human' && seat.exitAfterHand);
+  for (const seat of departingSeats) {
+    clearDisconnectTimer(room.roomId, seat.userId);
+    room.seats[seat.seatIndex] = createEmptySeat(seat.seatIndex);
+    const playerSocket = io.sockets.sockets.get(seat.socketId);
+    playerSocket?.emit('table:exitReady', { roomId: room.roomId });
+    playerSocket?.leave(`room:${room.roomId}`);
+    untrackSocketRoom(seat.socketId, room.roomId);
+  }
+  if (departingSeats.length) emitRoomState(io, room);
+
   if (room.pendingQueue?.length > 0) {
     const finishedHandNo = room.handNo;
     const timer = setTimeout(() => {
@@ -1452,6 +1463,7 @@ module.exports = (io, socket) => {
     if (!roomId) return reply({ ok: false, reason: 'INVALID_ROOM' });
     const key = String(roomId);
     withRoomLock(key, () => {
+      if (!socketRooms.get(socket.id)?.has(key)) return reply({ ok: false, reason: 'NOT_IN_ROOM' });
       const room = getOrCreateRoom(key, gameType, aiCount);
       cleanupGhostRoomIfNoHumans(room);
       reply(startRoomHand(io, room));
@@ -1532,6 +1544,32 @@ module.exports = (io, socket) => {
         return reply({ ok: false, reason: 'NOT_YOUR_TURN' });
       }
       reply(applyGameAction(io, room, idx, type, raiseTo));
+    });
+  });
+
+  socket.on('table:requestExit', ({ roomId, cancel = false } = {}, ack) => {
+    const reply = result => { if (typeof ack === 'function') ack(result); };
+    if (!roomId) return reply({ ok: false, reason: 'INVALID_ROOM' });
+    const key = String(roomId);
+    withRoomLock(key, () => {
+      const room = rooms.get(key);
+      if (!room || !socketRooms.get(socket.id)?.has(key)) {
+        return reply({ ok: true, queued: false, exited: true });
+      }
+      const seat = room.seats.find(item => item.type === 'human' && item.socketId === socket.id);
+      if (cancel) {
+        if (seat) seat.exitAfterHand = false;
+        return reply({ ok: true, queued: false });
+      }
+      if (seat && !seat.queuedForNextHand && isHandActiveInRoom(room)) {
+        seat.exitAfterHand = true;
+        return reply({ ok: true, queued: true });
+      }
+      socket.leave(`room:${key}`);
+      untrackSocketRoom(socket.id, key);
+      const { changed, emitted } = releaseUserSeatsInRoom(io, room, socket.id);
+      if (changed && !emitted) emitRoomState(io, room);
+      reply({ ok: true, queued: false, exited: true });
     });
   });
 

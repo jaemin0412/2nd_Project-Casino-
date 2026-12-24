@@ -425,7 +425,6 @@ onMounted(async () => {
     if (dead) return;
     camera.swapHand = swapHand.value;
     scene.head.gain = headSensitivity.value;
-    void camera.start();
     loaded.value = true;
     if (state.value) scene.sync(state.value);
     syncControls();

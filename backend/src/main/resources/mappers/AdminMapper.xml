@@ -23,13 +23,17 @@
         UPDATE users SET status = #{status} WHERE user_id = #{userId}
     </update>
 
+    <select id="lockChipBalance" resultType="long">
+        SELECT chip_balance FROM users WHERE user_id = #{userId} FOR UPDATE
+    </select>
+
     <update id="addUserChips">
         UPDATE users SET chip_balance = chip_balance + #{amount} WHERE user_id = #{userId}
     </update>
 
     <insert id="insertChipTransaction">
-        INSERT INTO chip_transactions (user_id, tx_type, amount, memo)
-        VALUES (#{userId}, #{txType}, #{amount}, #{memo})
+        INSERT INTO chip_transactions (user_id, tx_type, amount, balance_before, balance_after, memo)
+        VALUES (#{userId}, #{txType}, #{amount}, #{before}, #{after}, #{memo})
     </insert>
 
     <insert id="insertAuditLog">
@@ -37,12 +41,21 @@
         VALUES (#{adminId}, #{actionType}, #{targetType}, #{targetId}, #{detail}, #{ipAddress})
     </insert>
 
+    <sql id="salesEntries">
+        SELECT gr.game_code, b.bet_amount, b.payout_amount, b.created_at
+        FROM bets b JOIN game_rounds gr ON gr.round_id = b.round_id
+        WHERE b.status IN ('WON', 'LOST', 'PUSH')
+        UNION ALL
+        SELECT game_code, wagered AS bet_amount, payout AS payout_amount, created_at
+        FROM external_game_results
+    </sql>
+
     <select id="findSalesTotals" resultType="map">
         SELECT COALESCE(SUM(bet_amount), 0) AS total_bet,
                COALESCE(SUM(payout_amount), 0) AS total_payout,
                COALESCE(SUM(bet_amount - payout_amount), 0) AS house_net_profit,
                COUNT(*) AS bet_count
-        FROM bets
+        FROM (<include refid="salesEntries"/>) sales
     </select>
 
     <select id="findSalesByGame" resultType="map">
@@ -51,8 +64,7 @@
                COALESCE(SUM(b.payout_amount), 0) AS total_payout,
                COALESCE(SUM(b.bet_amount - b.payout_amount), 0) AS house_net_profit
         FROM games g
-        LEFT JOIN game_rounds gr ON g.game_code = gr.game_code
-        LEFT JOIN bets b ON gr.round_id = b.round_id
+        LEFT JOIN (<include refid="salesEntries"/>) b ON g.game_code = b.game_code
         GROUP BY g.game_code, g.game_name
         ORDER BY g.game_code ASC
     </select>
@@ -62,7 +74,7 @@
                COALESCE(SUM(bet_amount), 0) AS total_bet,
                COALESCE(SUM(payout_amount), 0) AS total_payout,
                COALESCE(SUM(bet_amount - payout_amount), 0) AS house_net_profit
-        FROM bets
+        FROM (<include refid="salesEntries"/>) sales
         GROUP BY DATE(created_at)
         ORDER BY sales_date DESC
         LIMIT 14
@@ -138,7 +150,7 @@
         SET is_active = #{isActive},
             default_min_bet = #{defaultMinBet},
             default_max_bet = #{defaultMaxBet}
-        WHERE game_id = #{gameId}
+        WHERE game_code = #{gameCode}
     </update>
 
     <select id="findVipTiersOverview" resultType="map">

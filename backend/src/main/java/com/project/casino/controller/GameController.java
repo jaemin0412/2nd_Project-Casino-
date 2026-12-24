@@ -43,7 +43,7 @@ public class GameController {
         requireLegacyGame(baccaratRoomLookup.getRoom(req.getRoomId()).getGameCode());
         GameRoundDto created = gameService.startRound(req.getGameCode(), req.getRoomId());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "°ÔÀÓ ¶ó¿îµå°¡ ½ÃÀÛµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(created, "ê²Œì„ ë¼ìš´ë“œê°€ ì‹œì‘ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @GetMapping("/rounds/{roundId}")
@@ -55,7 +55,7 @@ public class GameController {
     public ResponseEntity<ApiResponse<Object>> resolveRound(@PathVariable("roundId") Long roundId) {
         requireLegacyGame(gameService.getRound(roundId).getGameCode());
         Object resolved = gameService.resolveRound(roundId);
-        return ResponseEntity.ok(ApiResponse.ok(resolved, "¶ó¿îµå ÃßÃ· ¹× Á¤»êÀÌ ¿Ï·áµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(resolved, "ë¼ìš´ë“œ ì¶”ì²¨ ë° ì •ì‚°ì´ ì™„ë£Œë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @PostMapping("/bets")
@@ -65,7 +65,7 @@ public class GameController {
         req.setUserId(userId);
         BetDto created = gameService.placeBet(req);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "º£ÆÃÀÌ ¿Ï·áµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(created, "ë² íŒ…ì´ ì™„ë£Œë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @GetMapping("/bets/user/{userId}")
@@ -87,7 +87,7 @@ public class GameController {
         String resultData = req.get("resultData") != null ? String.valueOf(req.get("resultData")) : null;
 
         BetDto settled = gameService.settleBet(betId, payoutAmount, status, resultData);
-        return ResponseEntity.ok(ApiResponse.ok(settled, "º£ÆÃ Á¤»êÀÌ ¿Ï·áµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(settled, "ë² íŒ… ì •ì‚°ì´ ì™„ë£Œë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @PostMapping("/play")
@@ -110,16 +110,16 @@ public class GameController {
         if ("ROULETTE".equalsIgnoreCase(gameCode) && req.containsKey("bets")) {
             Object draft = req.get("bets");
             if (!(draft instanceof List) || ((List<?>) draft).size() > 46) {
-                throw new IllegalArgumentException("·ê·¿ º£ÆÃÀ» È®ÀÎÇØÁÖ¼¼¿ä.");
+                throw new IllegalArgumentException("ë£°ë › ë² íŒ…ì„ í™•ì¸í•´ì£¼ì„¸ìš”.");
             }
             List<BetDto> bets = new ArrayList<>();
             for (Object entry : (List<?>) draft) {
-                if (!(entry instanceof Map)) throw new IllegalArgumentException("·ê·¿ º£ÆÃÀ» È®ÀÎÇØÁÖ¼¼¿ä.");
+                if (!(entry instanceof Map)) throw new IllegalArgumentException("ë£°ë › ë² íŒ…ì„ í™•ì¸í•´ì£¼ì„¸ìš”.");
                 Map<?, ?> fields = (Map<?, ?>) entry;
                 Object amount = fields.get("betAmount");
                 Object option = fields.get("betOption");
                 if (!(option instanceof String) || !(amount instanceof Integer || amount instanceof Long)) {
-                    throw new IllegalArgumentException("·ê·¿ º£ÆÃ ±İ¾×À» È®ÀÎÇØÁÖ¼¼¿ä.");
+                    throw new IllegalArgumentException("ë£°ë › ë² íŒ… ê¸ˆì•¡ì„ í™•ì¸í•´ì£¼ì„¸ìš”.");
                 }
                 BetDto bet = new BetDto();
                 bet.setBetOption((String) option);
@@ -131,6 +131,6 @@ public class GameController {
             played = gameService.playInstant(roomId, gameCode, userId, betOption, betAmount, betMeta, slotMachineId);
         }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(played, "°ÔÀÓ ÇÃ·¹ÀÌ ¹× Á¤»êÀÌ ¿Ï·áµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(played, "ê²Œì„ í”Œë ˆì´ ë° ì •ì‚°ì´ ì™„ë£Œë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 }

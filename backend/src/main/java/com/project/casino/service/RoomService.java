@@ -44,7 +44,7 @@ public class RoomService {
     public RoomDto getRoom(Long roomId) {
         RoomDto room = roomMapper.findRoomById(roomId);
         if (room == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â ¹æÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” ë°©ì…ë‹ˆë‹¤.");
         }
         return room;
     }
@@ -89,33 +89,33 @@ public class RoomService {
     @Transactional
     public RoomDto createRoom(RoomDto req) {
         if (req == null || req.getGameCode() == null || req.getGameCode().trim().isEmpty()) {
-            throw new IllegalArgumentException("°ÔÀÓ ÄÚµå´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ê²Œì„ ì½”ë“œëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         if (req.getHostUserId() == null) {
-            throw new IllegalArgumentException("¹æÀå È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ë°©ì¥ íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
 
         UserDto host = userMapper.findById(req.getHostUserId());
         if (host == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â ¹æÀå È¸¿øÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” ë°©ì¥ íšŒì›ì…ë‹ˆë‹¤.");
         }
 
         String normalizedCode = req.getGameCode().trim().toUpperCase();
         GameDto game = gameMapper.findGameByCode(normalizedCode);
         if (game == null || game.getIsActive() == null || game.getIsActive() != 1) {
-            throw new IllegalArgumentException("ÀÌ¿ëÇÒ ¼ö ¾ø´Â °ÔÀÓÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì´ìš©í•  ìˆ˜ ì—†ëŠ” ê²Œì„ì…ë‹ˆë‹¤.");
         }
 
         int isPrivate = (req.getIsPrivate() != null && req.getIsPrivate() == 1) ? 1 : 0;
         if (isPrivate == 1 && (req.getInviteCode() == null || req.getInviteCode().trim().isEmpty())) {
-            throw new IllegalArgumentException("ºñ°ø°³ ¹æÀº ÃÊ´ë ÄÚµå°¡ ÇÊ¿äÇÕ´Ï´Ù.");
+            throw new IllegalArgumentException("ë¹„ê³µê°œ ë°©ì€ ì´ˆëŒ€ ì½”ë“œê°€ í•„ìš”í•©ë‹ˆë‹¤.");
         }
 
         RoomDto room = new RoomDto();
         room.setGameCode(normalizedCode);
         room.setHostUserId(req.getHostUserId());
         room.setRoomName((req.getRoomName() == null || req.getRoomName().trim().isEmpty())
-                ? (game.getGameName() + " Å×ÀÌºí") : req.getRoomName().trim());
+                ? (game.getGameName() + " í…Œì´ë¸”") : req.getRoomName().trim());
         room.setInviteCode(isPrivate == 1 ? req.getInviteCode().trim() : null);
         room.setIsPrivate(isPrivate);
         room.setRequiredVipLevel(req.getRequiredVipLevel() != null ? req.getRequiredVipLevel() : 1);
@@ -140,38 +140,38 @@ public class RoomService {
     @Transactional
     public RoomParticipantDto joinRoom(Long roomId, Long userId, Integer seatNo, String inviteCode) {
         if (roomId == null || userId == null) {
-            throw new IllegalArgumentException("¹æ ID¿Í È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ë°© IDì™€ íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
 
         RoomDto room = getRoom(roomId);
         if ("CLOSED".equalsIgnoreCase(room.getStatus())) {
-            throw new IllegalArgumentException("Á¾·áµÈ ¹æ¿¡´Â ÀÔÀåÇÒ ¼ö ¾ø½À´Ï´Ù.");
+            throw new IllegalArgumentException("ì¢…ë£Œëœ ë°©ì—ëŠ” ì…ì¥í•  ìˆ˜ ì—†ìŠµë‹ˆë‹¤.");
         }
 
         UserDto user = userMapper.findById(userId);
         if (user == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â È¸¿øÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” íšŒì›ì…ë‹ˆë‹¤.");
         }
 
         if (room.getRequiredVipLevel() != null && user.getVipTierLevel() != null
                 && user.getVipTierLevel() < room.getRequiredVipLevel()) {
-            throw new IllegalArgumentException("ÀÔÀå¿¡ ÇÊ¿äÇÑ VIP µî±Ş(" + room.getRequiredVipLevel() + ")ÀÌ ºÎÁ·ÇÕ´Ï´Ù.");
+            throw new IllegalArgumentException("ì…ì¥ì— í•„ìš”í•œ VIP ë“±ê¸‰(" + room.getRequiredVipLevel() + ")ì´ ë¶€ì¡±í•©ë‹ˆë‹¤.");
         }
 
         if (room.getIsPrivate() != null && room.getIsPrivate() == 1) {
             if (room.getInviteCode() != null && !room.getInviteCode().equals(inviteCode)) {
-                throw new IllegalArgumentException("ÃÊ´ë ÄÚµå°¡ ÀÏÄ¡ÇÏÁö ¾Ê½À´Ï´Ù.");
+                throw new IllegalArgumentException("ì´ˆëŒ€ ì½”ë“œê°€ ì¼ì¹˜í•˜ì§€ ì•ŠìŠµë‹ˆë‹¤.");
             }
         }
 
         RoomParticipantDto existing = roomMapper.findActiveParticipant(roomId, userId);
         if (existing != null) {
-            throw new IllegalArgumentException("ÀÌ¹Ì ÇØ´ç ¹æ¿¡ ÀÔÀåÇØ ÀÖ½À´Ï´Ù.");
+            throw new IllegalArgumentException("ì´ë¯¸ í•´ë‹¹ ë°©ì— ì…ì¥í•´ ìˆìŠµë‹ˆë‹¤.");
         }
 
         int currentCount = roomMapper.countActiveParticipants(roomId);
         if (room.getMaxPlayers() != null && currentCount >= room.getMaxPlayers()) {
-            throw new IllegalArgumentException("¹æ Á¤¿øÀÌ °¡µæ Ã¡½À´Ï´Ù.");
+            throw new IllegalArgumentException("ë°© ì •ì›ì´ ê°€ë“ ì°¼ìŠµë‹ˆë‹¤.");
         }
 
         RoomParticipantDto participant = new RoomParticipantDto();
@@ -187,13 +187,13 @@ public class RoomService {
     @Transactional
     public void leaveRoom(Long roomId, Long userId) {
         if (roomId == null || userId == null) {
-            throw new IllegalArgumentException("¹æ ID¿Í È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ë°© IDì™€ íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         getRoom(roomId);
 
         int updated = roomMapper.leaveParticipant(roomId, userId);
         if (updated == 0) {
-            throw new IllegalArgumentException("ÇöÀç ¹æ¿¡ Âü¿© ÁßÀÎ È¸¿øÀÌ ¾Æ´Õ´Ï´Ù.");
+            throw new IllegalArgumentException("í˜„ì¬ ë°©ì— ì°¸ì—¬ ì¤‘ì¸ íšŒì›ì´ ì•„ë‹™ë‹ˆë‹¤.");
         }
     }
 
@@ -202,7 +202,7 @@ public class RoomService {
         RoomDto room = getRoom(roomId);
         if (!isAdmin) {
             if (room.getHostUserId() == null || !room.getHostUserId().equals(loginUserId)) {
-                throw new SecurityException("¹æÀå¸¸ ¹æÀ» Á¾·áÇÒ ¼ö ÀÖ½À´Ï´Ù.");
+                throw new SecurityException("ë°©ì¥ë§Œ ë°©ì„ ì¢…ë£Œí•  ìˆ˜ ìˆìŠµë‹ˆë‹¤.");
             }
         }
         roomMapper.closeRoom(roomId);

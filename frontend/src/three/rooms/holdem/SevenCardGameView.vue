@@ -448,12 +448,13 @@ function handleTableState(state) {
       : null;
 
     const settleHandNo = Number(state.handNo || mySettle?.handNo || 0);
-    if (isFirstSync && ['SHOWDOWN', 'FINISHED', 'ENDED'].includes(String(street.value).toUpperCase())) {
+    if (isFirstSync && !mySettle?.receipt && ['SHOWDOWN', 'FINISHED', 'ENDED'].includes(String(street.value).toUpperCase())) {
       lastSettledHandNo = Math.max(lastSettledHandNo, settleHandNo);
-    } else if (mySettle && settleHandNo > lastSettledHandNo && settledDelta !== 0) {
+    } else if (mySettle && settleHandNo > lastSettledHandNo && (settledDelta !== 0 || mySettle.receipt)) {
       lastSettledHandNo = settleHandNo;
       emit('settle', {
         delta: settledDelta,
+        receipt: mySettle.receipt,
         memo: `SEVEN CARD MULTI HAND #${settleHandNo}`,
       });
     }

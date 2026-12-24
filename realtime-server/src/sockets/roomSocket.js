@@ -1,3 +1,4 @@
+const { createPokerSettlementReceipt } = require('./settlementReceipt');
 // realtime-server/src/sockets/roomSocket.js
 const { SEVEN_CARD_STREETS, dealOpeningCards, dealNextStreet } = require('./sevenCardDeal');
 const MAX_SEATS = 5;
@@ -535,7 +536,9 @@ function serializeTableStateForSocket(room, viewerSocketId) {
       logs: room.game.logs.slice(0, 30),
       winnerShowcase: room.game.winnerShowcase,
       resultBanner: room.game.resultBanner,
-      settlements: room.game.settlements,
+      settlements: room.game.settlements.map(({ receipt, ...settlement }) =>
+        settlement.socketId === viewerSocketId ? { ...settlement, receipt } : settlement
+      ),
     },
     seats: room.seats.map((s) => {
       const isOwner = s.type === 'human' && s.socketId === viewerSocketId;
@@ -767,14 +770,21 @@ function finishHandWithWinners(io, room, winners, summary, revealAll) {
 
   const settlements = room.seats
     .filter((s) => s.type === 'human')
-    .map((s) => ({
-      socketId: s.socketId,
-      userId: s.userId,
-      seatIndex: s.seatIndex,
-      nickname: s.nickname,
-      delta: Number(s.stack || 0) - Number(s.handStartStack || 0),
-      handNo: room.handNo,
-    }));
+    .map((s) => {
+      const delta = Number(s.stack || 0) - Number(s.handStartStack || 0);
+      const wagered = Number(s.potContribution || 0);
+      return {
+        socketId: s.socketId,
+        userId: s.userId,
+        seatIndex: s.seatIndex,
+        nickname: s.nickname,
+        delta,
+        handNo: room.handNo,
+        receipt: createPokerSettlementReceipt({
+          userId: s.userId, variant: room.gameType, wagered, payout: wagered + delta,
+        }),
+      };
+    });
 
   const primary = winners[0];
   room.game.winnerShowcase = {

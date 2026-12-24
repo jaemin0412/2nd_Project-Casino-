@@ -52,7 +52,7 @@ public class GameService {
     public GameRoundDto getRound(Long roundId) {
         GameRoundDto round = gameMapper.findRoundById(roundId);
         if (round == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â °ÔÀÓ ¶ó¿îµåÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” ê²Œì„ ë¼ìš´ë“œì…ë‹ˆë‹¤.");
         }
         return round;
     }
@@ -60,7 +60,7 @@ public class GameService {
     public List<BetDto> getUserBets(Long userId) {
         UserDto user = userMapper.findById(userId);
         if (user == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â È¸¿øÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” íšŒì›ì…ë‹ˆë‹¤.");
         }
         return gameMapper.findBetsByUserId(userId);
     }
@@ -68,15 +68,15 @@ public class GameService {
     @Transactional
     public GameRoundDto startRound(String gameCode, Long roomId) {
         if (roomId == null) {
-            throw new IllegalArgumentException("¹æ ID(roomId)´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ë°© ID(roomId)ëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
 
         RoomDto room = roomMapper.findRoomById(roomId);
         if (room == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â ¹æÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” ë°©ì…ë‹ˆë‹¤.");
         }
         if ("CLOSED".equalsIgnoreCase(room.getStatus())) {
-            throw new IllegalArgumentException("Á¾·áµÈ ¹æ¿¡¼­´Â ¶ó¿îµå¸¦ ½ÃÀÛÇÒ ¼ö ¾ø½À´Ï´Ù.");
+            throw new IllegalArgumentException("ì¢…ë£Œëœ ë°©ì—ì„œëŠ” ë¼ìš´ë“œë¥¼ ì‹œì‘í•  ìˆ˜ ì—†ìŠµë‹ˆë‹¤.");
         }
 
         String normalizedCode = (gameCode != null && !gameCode.trim().isEmpty())
@@ -84,12 +84,12 @@ public class GameService {
                 : room.getGameCode();
 
         if (!room.getGameCode().equalsIgnoreCase(normalizedCode)) {
-            throw new IllegalArgumentException("ÇØ´ç ¹æÀº " + room.getGameCode() + " Àü¿ë Å×ÀÌºíÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("í•´ë‹¹ ë°©ì€ " + room.getGameCode() + " ì „ìš© í…Œì´ë¸”ì…ë‹ˆë‹¤.");
         }
 
         GameDto game = gameMapper.findGameByCode(normalizedCode);
         if (game == null || game.getIsActive() == null || game.getIsActive() != 1) {
-            throw new IllegalArgumentException("ÀÌ¿ëÇÒ ¼ö ¾ø´Â °ÔÀÓÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì´ìš©í•  ìˆ˜ ì—†ëŠ” ê²Œì„ì…ë‹ˆë‹¤.");
         }
 
         int nextRoundNo = gameMapper.findNextRoundNo(roomId);
@@ -106,22 +106,22 @@ public class GameService {
     @Transactional
     public BetDto placeBet(BetDto req) {
         if (req == null || req.getRoundId() == null || req.getUserId() == null || req.getBetAmount() == null) {
-            throw new IllegalArgumentException("¶ó¿îµå ID, È¸¿ø ID, º£ÆÃ ±İ¾×Àº ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ë¼ìš´ë“œ ID, íšŒì› ID, ë² íŒ… ê¸ˆì•¡ì€ í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         if (req.getBetAmount() <= 0) {
-            throw new IllegalArgumentException("º£ÆÃ ±İ¾×Àº 1 ÀÌ»óÀÇ Á¤¼ö¿©¾ß ÇÕ´Ï´Ù.");
+            throw new IllegalArgumentException("ë² íŒ… ê¸ˆì•¡ì€ 1 ì´ìƒì˜ ì •ìˆ˜ì—¬ì•¼ í•©ë‹ˆë‹¤.");
         }
 
         GameRoundDto round = getRound(req.getRoundId());
         if (!"BETTING".equalsIgnoreCase(round.getStatus())) {
-            throw new IllegalArgumentException("º£ÆÃ °¡´É »óÅÂÀÇ ¶ó¿îµå°¡ ¾Æ´Õ´Ï´Ù.");
+            throw new IllegalArgumentException("ë² íŒ… ê°€ëŠ¥ ìƒíƒœì˜ ë¼ìš´ë“œê°€ ì•„ë‹™ë‹ˆë‹¤.");
         }
 
         String normalizedOption = gameEngine.validateAndNormalizeBetOption(round.getGameCode(), req.getBetOption());
 
         UserDto beforeUser = userMapper.findById(req.getUserId());
         if (beforeUser == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â È¸¿øÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” íšŒì›ì…ë‹ˆë‹¤.");
         }
 
         RoomDto room = roomMapper.findRoomById(round.getRoomId());
@@ -133,19 +133,19 @@ public class GameService {
                 ? room.getMaxBet() : (game != null ? game.getDefaultMaxBet() : null);
 
         if (baseMinBet != null && req.getBetAmount() < baseMinBet) {
-            throw new IllegalArgumentException("ÃÖ¼Ò º£ÆÃ ±İ¾×(" + baseMinBet + ") ÀÌ»óÀÌ¾î¾ß ÇÕ´Ï´Ù.");
+            throw new IllegalArgumentException("ìµœì†Œ ë² íŒ… ê¸ˆì•¡(" + baseMinBet + ") ì´ìƒì´ì–´ì•¼ í•©ë‹ˆë‹¤.");
         }
         if (baseMaxBet != null) {
             long maxBetLimit = effectiveBetLimit(baseMaxBet, beforeUser);
             if (req.getBetAmount() > maxBetLimit) {
-                throw new IllegalArgumentException("ÃÖ´ë º£ÆÃ ±İ¾×(" + maxBetLimit + ") ÀÌÇÏ¿©¾ß ÇÕ´Ï´Ù.");
+                throw new IllegalArgumentException("ìµœëŒ€ ë² íŒ… ê¸ˆì•¡(" + maxBetLimit + ") ì´í•˜ì—¬ì•¼ í•©ë‹ˆë‹¤.");
             }
         }
 
         Long balanceBefore = beforeUser.getChipBalance();
         int subtracted = chipMapper.subtractChipBalance(req.getUserId(), req.getBetAmount());
         if (subtracted == 0) {
-            throw new IllegalArgumentException("º¸À¯ Ä¨ÀÌ ºÎÁ·ÇÕ´Ï´Ù.");
+            throw new IllegalArgumentException("ë³´ìœ  ì¹©ì´ ë¶€ì¡±í•©ë‹ˆë‹¤.");
         }
 
         UserDto afterUser = userMapper.findById(req.getUserId());
@@ -170,7 +170,7 @@ public class GameService {
         tx.setBalanceAfter(afterUser.getChipBalance());
         tx.setRefType("BET");
         tx.setRefId(bet.getBetId());
-        tx.setMemo(round.getGameCode() + " ¶ó¿îµå #" + round.getRoundNo() + " º£ÆÃ (" + normalizedOption + ")");
+        tx.setMemo(round.getGameCode() + " ë¼ìš´ë“œ #" + round.getRoundNo() + " ë² íŒ… (" + normalizedOption + ")");
         chipMapper.insertChipTransaction(tx);
 
         return gameMapper.findBetById(bet.getBetId());
@@ -179,15 +179,15 @@ public class GameService {
     @Transactional
     public BetDto settleBet(Long betId, Long payoutAmount, String status, String resultData) {
         if (betId == null || payoutAmount == null || payoutAmount < 0) {
-            throw new IllegalArgumentException("º£ÆÃ ID¿Í Áö±Ş ±İ¾×(0 ÀÌ»ó)Àº ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ë² íŒ… IDì™€ ì§€ê¸‰ ê¸ˆì•¡(0 ì´ìƒ)ì€ í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
 
         BetDto bet = gameMapper.findBetById(betId);
         if (bet == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â º£ÆÃ ³»¿ªÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” ë² íŒ… ë‚´ì—­ì…ë‹ˆë‹¤.");
         }
         if (!"PENDING".equalsIgnoreCase(bet.getStatus())) {
-            throw new IllegalArgumentException("ÀÌ¹Ì Á¤»êµÇ¾ú°Å³ª Ã³¸®ÇÒ ¼ö ¾ø´Â º£ÆÃÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì´ë¯¸ ì •ì‚°ë˜ì—ˆê±°ë‚˜ ì²˜ë¦¬í•  ìˆ˜ ì—†ëŠ” ë² íŒ…ì…ë‹ˆë‹¤.");
         }
 
         GameRoundDto round = getRound(bet.getRoundId());
@@ -211,12 +211,12 @@ public class GameService {
 
     private Map<String, Object> resolveRound(Long roundId, String slotMachineId) {
         if (roundId == null) {
-            throw new IllegalArgumentException("¶ó¿îµå ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ë¼ìš´ë“œ IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
 
         GameRoundDto round = getRound(roundId);
         if (!"BETTING".equalsIgnoreCase(round.getStatus()) && !"DEALING".equalsIgnoreCase(round.getStatus())) {
-            throw new IllegalArgumentException("ÀÌ¹Ì Á¤»êµÇ¾ú°Å³ª Á¾·áµÈ ¶ó¿îµåÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì´ë¯¸ ì •ì‚°ë˜ì—ˆê±°ë‚˜ ì¢…ë£Œëœ ë¼ìš´ë“œì…ë‹ˆë‹¤.");
         }
 
         GameEngine.RoundOutcome outcome = gameEngine.generateRoundOutcome(round.getGameCode(), slotMachineId);
@@ -280,14 +280,14 @@ public class GameService {
     @Transactional
     public Map<String, Object> playRouletteDraft(Long roomId, Long userId, List<BetDto> bets) {
         if (roomId == null || bets.isEmpty() || bets.size() > 46) {
-            throw new IllegalArgumentException("·ê·¿ º£ÆÃÀ» È®ÀÎÇØÁÖ¼¼¿ä.");
+            throw new IllegalArgumentException("ë£°ë › ë² íŒ…ì„ í™•ì¸í•´ì£¼ì„¸ìš”.");
         }
         RoomDto room = roomMapper.findRoomById(roomId);
         if (room == null || !"ROULETTE".equals(room.getGameCode())) {
-            throw new IllegalArgumentException("·ê·¿ ¹æÀ» Ã£À» ¼ö ¾ø½À´Ï´Ù.");
+            throw new IllegalArgumentException("ë£°ë › ë°©ì„ ì°¾ì„ ìˆ˜ ì—†ìŠµë‹ˆë‹¤.");
         }
         UserDto user = userMapper.findById(userId);
-        if (user == null) throw new IllegalArgumentException("È¸¿øÀ» Ã£À» ¼ö ¾ø½À´Ï´Ù.");
+        if (user == null) throw new IllegalArgumentException("íšŒì›ì„ ì°¾ì„ ìˆ˜ ì—†ìŠµë‹ˆë‹¤.");
         GameDto game = gameMapper.findGameByCode("ROULETTE");
         Long baseMax = room.getMaxBet() != null ? room.getMaxBet() : game.getDefaultMaxBet();
         long limit = baseMax == null ? 100000L : Math.min(100000L, effectiveBetLimit(baseMax, user));
@@ -297,11 +297,11 @@ public class GameService {
             String option = gameEngine.validateAndNormalizeBetOption("ROULETTE", bet.getBetOption());
             Long amount = bet.getBetAmount();
             if (!options.add(option) || amount == null || amount <= 0 || amount > limit - total) {
-                throw new IllegalArgumentException("·ê·¿ º£ÆÃ ±İ¾× ¶Ç´Â ÃÖ´ë ÇÑµµ¸¦ È®ÀÎÇØÁÖ¼¼¿ä.");
+                throw new IllegalArgumentException("ë£°ë › ë² íŒ… ê¸ˆì•¡ ë˜ëŠ” ìµœëŒ€ í•œë„ë¥¼ í™•ì¸í•´ì£¼ì„¸ìš”.");
             }
             total += amount;
         }
-        if (total > user.getChipBalance()) throw new IllegalArgumentException("º¸À¯ Ä¨ÀÌ ºÎÁ·ÇÕ´Ï´Ù.");
+        if (total > user.getChipBalance()) throw new IllegalArgumentException("ë³´ìœ  ì¹©ì´ ë¶€ì¡±í•©ë‹ˆë‹¤.");
 
         GameRoundDto round = startRound("ROULETTE", roomId);
         for (BetDto bet : bets) {
@@ -318,7 +318,7 @@ public class GameService {
         if (payoutAmount > 0) {
             UserDto beforeUser = userMapper.findById(bet.getUserId());
             if (beforeUser == null) {
-                throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â È¸¿øÀÔ´Ï´Ù.");
+                throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” íšŒì›ì…ë‹ˆë‹¤.");
             }
             Long balanceBefore = beforeUser.getChipBalance();
 
@@ -334,8 +334,8 @@ public class GameService {
             tx.setBalanceAfter(afterUser.getChipBalance());
             tx.setRefType("BET");
             tx.setRefId(bet.getBetId());
-            tx.setMemo(round.getGameCode() + " ¶ó¿îµå #" + round.getRoundNo()
-                    + (isRefund ? " º£ÆÃ È¯ºÒ" : " ´çÃ· Áö±Ş"));
+            tx.setMemo(round.getGameCode() + " ë¼ìš´ë“œ #" + round.getRoundNo()
+                    + (isRefund ? " ë² íŒ… í™˜ë¶ˆ" : " ë‹¹ì²¨ ì§€ê¸‰"));
             chipMapper.insertChipTransaction(tx);
         }
 

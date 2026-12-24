@@ -52,7 +52,7 @@ public class AuthController {
         session.setAttribute(AuthInterceptor.SESSION_USER_ROLE, created.getRole());
         session.setAttribute(AuthInterceptor.SESSION_CREDENTIAL_VERSION, created.getCredentialVersion());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "ȸ�������� �Ϸ�Ǿ����ϴ�."));
+                .body(ApiResponse.ok(created, "회원가입이 완료되었습니다."));
     }
 
     @PostMapping("/login")
@@ -61,7 +61,7 @@ public class AuthController {
         session.setAttribute(AuthInterceptor.SESSION_USER_ID, user.getUserId());
         session.setAttribute(AuthInterceptor.SESSION_USER_ROLE, user.getRole());
         session.setAttribute(AuthInterceptor.SESSION_CREDENTIAL_VERSION, user.getCredentialVersion());
-        return ResponseEntity.ok(ApiResponse.ok(user, "�α��ο� �����߽��ϴ�."));
+        return ResponseEntity.ok(ApiResponse.ok(user, "로그인에 성공했습니다."));
     }
 
     @PostMapping("/verify-adult")
@@ -71,7 +71,7 @@ public class AuthController {
         session.setAttribute(AuthInterceptor.SESSION_USER_ID, verifiedUser.getUserId());
         session.setAttribute(AuthInterceptor.SESSION_USER_ROLE, verifiedUser.getRole());
         session.setAttribute(AuthInterceptor.SESSION_CREDENTIAL_VERSION, verifiedUser.getCredentialVersion());
-        return ResponseEntity.ok(ApiResponse.ok(verifiedUser, "���������� �Ϸ�Ǿ����ϴ�."));
+        return ResponseEntity.ok(ApiResponse.ok(verifiedUser, "성인 인증이 완료되었습니다."));
     }
 
     @PostMapping("/logout")
@@ -79,7 +79,7 @@ public class AuthController {
         if (session != null) {
             session.invalidate();
         }
-        return ResponseEntity.ok(ApiResponse.ok(null, "�α׾ƿ��Ǿ����ϴ�."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "로그아웃되었습니다."));
     }
 
     @GetMapping("/me")

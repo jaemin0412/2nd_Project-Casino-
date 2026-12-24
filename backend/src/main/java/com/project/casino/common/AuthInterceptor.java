@@ -26,12 +26,12 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        // CORS Preflight ��û�� ���
+        // CORS 사전 요청 허용
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
 
-        // īŻ�α� / �κ� ��� �� ���� GET ��������Ʈ�� ��α��� ���
+        // 공개 게임 및 방 목록은 인증 없이 조회할 수 있습니다.
         if ("GET".equalsIgnoreCase(request.getMethod()) && isPublicGetPath(request)) {
             return true;
         }
@@ -45,17 +45,17 @@ public class AuthInterceptor implements HandlerInterceptor {
             if (session != null && userIdObj != null) session.invalidate();
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType("application/json;charset=UTF-8");
-            ApiResponse<Void> failBody = ApiResponse.fail("�α����� �ʿ��մϴ�.");
+            ApiResponse<Void> failBody = ApiResponse.fail("로그인이 필요합니다.");
             response.getWriter().write(OBJECT_MAPPER.writeValueAsString(failBody));
             return false;
         }
         
-     // AuthInterceptor.preHandle ���ο� ������ ��� üũ �߰� ����
+        // 관리자 메뉴는 관리자 세션만 사용할 수 있습니다.
         String uri = request.getRequestURI();
         if (uri.contains("/api/admin/")) {
             Object role = session.getAttribute(SESSION_USER_ROLE);
             if (!"ADMIN".equals(String.valueOf(role))) {
-                throw new SecurityException("������ ������ �ʿ��� ��û�Դϴ�.");
+                throw new SecurityException("관리자 권한이 필요한 요청입니다.");
             }
         }
 

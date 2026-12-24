@@ -238,8 +238,8 @@ const donutSegments = computed(() => {
 
 const salesDailyList = computed(() => {
   const list = Array.isArray(sales.value?.daily) ? sales.value.daily : [];
-  return list.slice(-10).map((d) => ({
-    label: String(d.stat_date || d.date || d.day || '').slice(5, 10) || '-',
+  return list.slice(0, 10).reverse().map((d) => ({
+    label: String(d.sales_date || d.stat_date || d.date || d.day || '').slice(5, 10) || '-',
     bet: Number(d.total_bet ?? 0),
     profit: Number(d.house_net_profit ?? 0),
   }));
@@ -722,11 +722,16 @@ async function toggleUserStatus(u) {
 
 async function applyChipAdjust(u, presetAmount = null) {
   const amount = presetAmount !== null ? presetAmount : Number(chipAdjustMap.value[u.user_id] || 0);
-  if (!amount) {
+  if (!Number.isSafeInteger(amount) || amount === 0) {
     notify('조정할 칩 금액을 입력해 주세요.', true);
     return;
   }
-  await api.post(`/admin/users/${u.user_id}/chips`, { amount, memo: '관리자 수동 칩 조정' });
+  try {
+    await api.post(`/admin/users/${u.user_id}/chips`, { amount, memo: '관리자 수동 칩 조정' });
+  } catch (error) {
+    notify(error.response?.data?.message || '칩 조정을 저장하지 못했습니다.', true);
+    return;
+  }
   chipAdjustMap.value[u.user_id] = 0;
   await loadAllData();
   notify(`${u.nickname} 칩이 ${formatSignedNum(amount)}만큼 조정되었습니다.`);
@@ -754,11 +759,16 @@ async function changeRoomStatus(room, status) {
 }
 
 async function saveGameConfig(game) {
-  await api.patch(`/admin/games/${game.game_code}/config`, {
-    isActive: game.is_active ? 1 : 0,
-    defaultMinBet: game.default_min_bet,
-    defaultMaxBet: game.default_max_bet,
-  });
+  try {
+    await api.patch(`/admin/games/${game.game_code}/config`, {
+      isActive: game.is_active ? 1 : 0,
+      defaultMinBet: game.default_min_bet,
+      defaultMaxBet: game.default_max_bet,
+    });
+  } catch (error) {
+    notify(error.response?.data?.message || '게임 설정을 저장하지 못했습니다.', true);
+    return;
+  }
   await loadAllData();
   notify(`${game.game_name} 설정이 저장되었습니다.`);
 }

@@ -8,11 +8,11 @@ public final class AuthHelper {
 
     public static Long getLoginUserId(HttpSession session) {
         if (session == null) {
-            throw new SecurityException("·Î±×ÀÎÀÌ ÇÊ¿äÇÕ´Ï´Ù.");
+            throw new SecurityException("ë¡œê·¸ì¸ì´ í•„ìš”í•©ë‹ˆë‹¤.");
         }
         Object userIdObj = session.getAttribute(AuthInterceptor.SESSION_USER_ID);
         if (userIdObj == null) {
-            throw new SecurityException("·Î±×ÀÎÀÌ ÇÊ¿äÇÕ´Ï´Ù.");
+            throw new SecurityException("ë¡œê·¸ì¸ì´ í•„ìš”í•©ë‹ˆë‹¤.");
         }
         return ((Number) userIdObj).longValue();
     }
@@ -31,14 +31,14 @@ public final class AuthHelper {
             return loginUserId;
         }
         if (!loginUserId.equals(requestedUserId) && !isAdmin(session)) {
-            throw new SecurityException("º»ÀÎ °èÁ¤À¸·Î¸¸ ¿äÃ»ÇÒ ¼ö ÀÖ½À´Ï´Ù.");
+            throw new SecurityException("ë³¸ì¸ ê³„ì •ìœ¼ë¡œë§Œ ìš”ì²­í•  ìˆ˜ ìˆìŠµë‹ˆë‹¤.");
         }
         return requestedUserId;
     }
 
     public static void requireSelfOrAdmin(HttpSession session, Long targetUserId) {
         if (targetUserId == null) {
-            throw new IllegalArgumentException("È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         resolveSelfOrAdminUserId(session, targetUserId);
     }
@@ -46,7 +46,7 @@ public final class AuthHelper {
     public static void requireAdmin(HttpSession session) {
         getLoginUserId(session);
         if (!isAdmin(session)) {
-            throw new SecurityException("°ü¸®ÀÚ(ADMIN) ±ÇÇÑÀÌ ÇÊ¿äÇÕ´Ï´Ù.");
+            throw new SecurityException("ê´€ë¦¬ì(ADMIN) ê¶Œí•œì´ í•„ìš”í•©ë‹ˆë‹¤.");
         }
     }
 }

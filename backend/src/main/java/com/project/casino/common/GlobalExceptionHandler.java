@@ -24,6 +24,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleServerError(Exception e) {
         e.printStackTrace();
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.fail("¼­¹ö ³»ºÎ ¿À·ù°¡ ¹ß»ıÇß½À´Ï´Ù: " + e.getMessage()));
+                .body(ApiResponse.fail("ì„œë²„ ë‚´ë¶€ ì˜¤ë¥˜ê°€ ë°œìƒí–ˆìŠµë‹ˆë‹¤: " + e.getMessage()));
     }
 }

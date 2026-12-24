@@ -118,7 +118,7 @@ export function useCasinoHud(emit) {
         const wins = Number(row.winCount ?? row.wins ?? 0);
         const losses = Number(row.loseCount ?? row.lossCount ?? row.losses ?? 0);
         const games = Number(
-          row.totalGames ?? row.gamesPlayed ?? row.playCount ?? row.roundCount ?? row.betCount ?? wins + losses
+          row.totalPlays ?? row.totalGames ?? row.gamesPlayed ?? row.playCount ?? row.roundCount ?? row.betCount ?? wins + losses
         );
         totalGames += games;
         totalWins += wins;
@@ -133,7 +133,7 @@ export function useCasinoHud(emit) {
     const wins = Number(summary.winCount ?? summary.wins ?? 0);
     const losses = Number(summary.loseCount ?? summary.lossCount ?? summary.losses ?? 0);
     const rawGames =
-      summary.totalGames ?? summary.gamesPlayed ?? summary.playCount ?? summary.roundCount ?? summary.betCount;
+      summary.totalPlays ?? summary.totalGames ?? summary.gamesPlayed ?? summary.playCount ?? summary.roundCount ?? summary.betCount;
 
     if (rawGames !== undefined && rawGames !== null) {
       const totalGames = Number(rawGames);

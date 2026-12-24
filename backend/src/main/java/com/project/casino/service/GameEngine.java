@@ -49,7 +49,7 @@ public class GameEngine {
 
     public String validateAndNormalizeBetOption(String gameCode, String betOption) {
         if (gameCode == null || gameCode.trim().isEmpty()) {
-            throw new IllegalArgumentException("°ÔÀÓ ÄÚµå´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ê²Œì„ ì½”ë“œëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         String code = gameCode.trim().toUpperCase();
 
@@ -64,19 +64,19 @@ public class GameEngine {
             }
             String opt = betOption.trim().toUpperCase();
             if (!"SPIN".equals(opt)) {
-                throw new IllegalArgumentException("SLOT º£ÆÃ ¿É¼ÇÀº SPIN¸¸ Áö¿øÇÕ´Ï´Ù.");
+                throw new IllegalArgumentException("SLOT ë² íŒ… ì˜µì…˜ì€ SPINë§Œ ì§€ì›í•©ë‹ˆë‹¤.");
             }
             return opt;
         }
 
         if (betOption == null || betOption.trim().isEmpty()) {
-            throw new IllegalArgumentException("º£ÆÃ ¿É¼Ç(betOption)Àº ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ë² íŒ… ì˜µì…˜(betOption)ì€ í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         String opt = betOption.trim().toUpperCase();
 
         if ("BACCARAT".equals(code)) {
             if (!"PLAYER".equals(opt) && !"BANKER".equals(opt) && !"TIE".equals(opt)) {
-                throw new IllegalArgumentException("BACCARAT º£ÆÃ ¿É¼ÇÀº PLAYER, BANKER, TIE Áß ÇÏ³ª¿©¾ß ÇÕ´Ï´Ù.");
+                throw new IllegalArgumentException("BACCARAT ë² íŒ… ì˜µì…˜ì€ PLAYER, BANKER, TIE ì¤‘ í•˜ë‚˜ì—¬ì•¼ í•©ë‹ˆë‹¤.");
             }
             return opt;
         }
@@ -94,11 +94,11 @@ public class GameEngine {
                         return "NUM_" + num;
                     }
                 } catch (NumberFormatException ignored) {
-                    // ¾Æ·¡ ¿¹¿Ü·Î Ã³¸®
+                    // ì•„ë˜ ì˜ˆì™¸ë¡œ ì²˜ë¦¬
                 }
             }
             throw new IllegalArgumentException(
-                    "Áö¿øÇÏÁö ¾Ê´Â ROULETTE º£ÆÃ ¿É¼ÇÀÔ´Ï´Ù. (NUM_0~NUM_36, RED, BLACK, EVEN, ODD, LOW, HIGH, DOZEN_1~3)");
+                    "ì§€ì›í•˜ì§€ ì•ŠëŠ” ROULETTE ë² íŒ… ì˜µì…˜ì…ë‹ˆë‹¤. (NUM_0~NUM_36, RED, BLACK, EVEN, ODD, LOW, HIGH, DOZEN_1~3)");
         }
 
         return opt;
@@ -127,14 +127,14 @@ public class GameEngine {
                 resultMap = slotRules.playSlot();
             }
         } else {
-            throw new IllegalArgumentException("¼­¹ö ÀÚµ¿ ÆÇÁ¤À» Áö¿øÇÏÁö ¾Ê´Â °ÔÀÓÀÔ´Ï´Ù: " + code);
+            throw new IllegalArgumentException("ì„œë²„ ìë™ íŒì •ì„ ì§€ì›í•˜ì§€ ì•ŠëŠ” ê²Œì„ì…ë‹ˆë‹¤: " + code);
         }
 
         try {
             String json = OBJECT_MAPPER.writeValueAsString(resultMap);
             return new RoundOutcome(code, resultMap, json);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("°ÔÀÓ °á°ú JSON Á÷·ÄÈ­¿¡ ½ÇÆĞÇß½À´Ï´Ù.", e);
+            throw new IllegalStateException("ê²Œì„ ê²°ê³¼ JSON ì§ë ¬í™”ì— ì‹¤íŒ¨í–ˆìŠµë‹ˆë‹¤.", e);
         }
     }
 
@@ -151,7 +151,7 @@ public class GameEngine {
             return slotRules.evaluateSlot(betAmount, result);
         }
 
-        throw new IllegalArgumentException("Áö¿øÇÏÁö ¾Ê´Â °ÔÀÓ ÄÚµåÀÔ´Ï´Ù: " + code);
+        throw new IllegalArgumentException("ì§€ì›í•˜ì§€ ì•ŠëŠ” ê²Œì„ ì½”ë“œì…ë‹ˆë‹¤: " + code);
     }
 
 }

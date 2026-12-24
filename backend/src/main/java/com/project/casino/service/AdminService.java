@@ -23,7 +23,7 @@ public class AdminService {
     @Transactional
     public void updateUserStatus(Long adminId, Long userId, String status, String ip) {
         if (!"ACTIVE".equals(status) && !"SUSPENDED".equals(status)) {
-            throw new IllegalArgumentException("��ȿ���� ���� ȸ�� �����Դϴ�.");
+            throw new IllegalArgumentException("유효하지 않은 회원 상태입니다.");
         }
         adminMapper.updateUserStatus(userId, status);
         adminMapper.insertAuditLog(adminId, "USER_STATUS", "USER", userId,
@@ -33,10 +33,21 @@ public class AdminService {
     @Transactional
     public void adjustUserChips(Long adminId, Long userId, long amount, String memo, String ip) {
         if (amount == 0) {
-            throw new IllegalArgumentException("������ Ĩ �ݾ��� 0�� �� �� �����ϴ�.");
+            throw new IllegalArgumentException("조정할 칩 금액은 0이 될 수 없습니다.");
         }
-        adminMapper.addUserChips(userId, amount);
-        adminMapper.insertChipTransaction(userId, "ADMIN_ADJUST", amount, memo);
+        Long before = adminMapper.lockChipBalance(userId);
+        if (before == null) throw new IllegalArgumentException("존재하지 않는 회원입니다.");
+        long after;
+        try {
+            after = Math.addExact(before, amount);
+        } catch (ArithmeticException ex) {
+            throw new IllegalArgumentException("칩 잔액 한도를 초과합니다.");
+        }
+        if (after < 0) throw new IllegalArgumentException("잔액보다 많은 칩을 차감할 수 없습니다.");
+        if (adminMapper.addUserChips(userId, amount) != 1
+                || adminMapper.insertChipTransaction(userId, "ADMIN_ADJUST", amount, before, after, memo) != 1) {
+            throw new IllegalStateException("칩 조정 내역을 저장하지 못했습니다.");
+        }
         adminMapper.insertAuditLog(adminId, "CHIP_ADJUST", "USER", userId,
                 "amount=" + amount + ", memo=" + memo, ip);
     }
@@ -64,7 +75,7 @@ public class AdminService {
     @Transactional
     public void replyInquiry(Long adminId, Long inquiryId, String reply, String status, String ip) {
         if (reply == null || reply.trim().isEmpty()) {
-            throw new IllegalArgumentException("�亯 ������ �Է��� �ּ���.");
+            throw new IllegalArgumentException("답변 내용을 입력해 주세요.");
         }
         adminMapper.updateInquiryReply(inquiryId, adminId, reply.trim(), status);
         adminMapper.insertAuditLog(adminId, "INQUIRY_REPLY", "INQUIRY", inquiryId,
@@ -88,18 +99,23 @@ public class AdminService {
     }
 
     @Transactional
-    public void updateGameConfig(Long adminId, Long gameId, Map body, String ip) {
+    public void updateGameConfig(Long adminId, String gameCode, Map body, String ip) {
         Integer isActive = body.get("isActive") != null ? Integer.parseInt(String.valueOf(body.get("isActive"))) : 1;
         Long minBet = body.get("defaultMinBet") != null ? Long.parseLong(String.valueOf(body.get("defaultMinBet"))) : 100L;
         Long maxBet = body.get("defaultMaxBet") != null ? Long.parseLong(String.valueOf(body.get("defaultMaxBet"))) : 10000L;
-        adminMapper.updateGameConfig(gameId, isActive, minBet, maxBet);
-        adminMapper.insertAuditLog(adminId, "GAME_CONFIG", "GAME", gameId,
-                "active=" + isActive + ", min=" + minBet + ", max=" + maxBet, ip);
+        if ((isActive != 0 && isActive != 1) || minBet <= 0 || maxBet < minBet) {
+            throw new IllegalArgumentException("활성 상태와 최소·최대 베팅 금액을 확인해 주세요.");
+        }
+        if (adminMapper.updateGameConfig(gameCode, isActive, minBet, maxBet) != 1) {
+            throw new IllegalArgumentException("게임 설정을 저장할 수 없습니다.");
+        }
+        adminMapper.insertAuditLog(adminId, "GAME_CONFIG", "GAME", null,
+                "game=" + gameCode + ", active=" + isActive + ", min=" + minBet + ", max=" + maxBet, ip);
     }
 
     @Transactional
     public void saveNotice(Long adminId, Map body, String ip) {
-        String title = String.valueOf(body.getOrDefault("title", "�ý��� ����"));
+        String title = String.valueOf(body.getOrDefault("title", "시스템 공지"));
         String message = String.valueOf(body.getOrDefault("message", ""));
         String level = String.valueOf(body.getOrDefault("level", "INFO"));
         adminMapper.deactivateAllNotices();

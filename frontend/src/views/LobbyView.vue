@@ -453,9 +453,9 @@ async function handleWithdraw() {
 
 let settleChain = Promise.resolve();
 
-function handleCardSettle({ delta, memo, done } = {}) {
+function handleCardSettle({ delta, memo, done, receipt } = {}) {
   const numericDelta = Math.round(Number(delta || 0));
-  if (!Number.isFinite(numericDelta) || numericDelta === 0) {
+  if (!Number.isFinite(numericDelta) || (numericDelta === 0 && !receipt)) {
     done?.();
     return Promise.resolve();
   }
@@ -467,6 +467,7 @@ function handleCardSettle({ delta, memo, done } = {}) {
         const res = await api.post('/chips/settle', {
           userId: auth.user?.userId,
           delta: numericDelta,
+          receipt,
           memo: memo || (numericDelta > 0 ? 'CARD GAME WIN' : 'CARD GAME LOSE'),
         });
         const rawBalance = res.data?.data?.chipBalance;

@@ -287,7 +287,7 @@ public class DiceTableService implements InitializingBean, DisposableBean {
             bet.payout = (long) bet.amount * multiplier;
             payouts.put(bet.stakeId, bet.payout);
         });
-        wallet.settle(payouts);
+        wallet.settle(payouts, table.game.name(), "CANCELLED".equals(table.outcome));
         phase(table, Phase.RESULT, now, 8500);
     }
 

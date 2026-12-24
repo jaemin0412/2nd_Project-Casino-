@@ -11,11 +11,15 @@ public interface AdminMapper {
 
     int updateUserStatus(@Param("userId") Long userId, @Param("status") String status);
 
+    Long lockChipBalance(@Param("userId") Long userId);
+
     int addUserChips(@Param("userId") Long userId, @Param("amount") long amount);
 
     int insertChipTransaction(@Param("userId") Long userId,
                               @Param("txType") String txType,
                               @Param("amount") long amount,
+                              @Param("before") long before,
+                              @Param("after") long after,
                               @Param("memo") String memo);
 
     int insertAuditLog(@Param("adminId") Long adminId,
@@ -49,7 +53,7 @@ public interface AdminMapper {
 
     List findGamesOverview();
 
-    int updateGameConfig(@Param("gameId") Long gameId,
+    int updateGameConfig(@Param("gameCode") String gameCode,
                          @Param("isActive") Integer isActive,
                          @Param("defaultMinBet") Long defaultMinBet,
                          @Param("defaultMaxBet") Long defaultMaxBet);

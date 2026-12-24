@@ -29,11 +29,11 @@ public class RankService {
 
     public List<UserGameStatsDto> getUserStats(Long userId) {
         if (userId == null) {
-            throw new IllegalArgumentException("È¸¿ø ID´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("íšŒì› IDëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         UserDto user = userMapper.findById(userId);
         if (user == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â È¸¿øÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” íšŒì›ì…ë‹ˆë‹¤.");
         }
         return rankMapper.findStatsByUserId(userId);
     }
@@ -41,17 +41,17 @@ public class RankService {
     @Transactional
     public UserGameStatsDto recordGameStat(Long userId, String gameCode, Long wagered, Long payout, Boolean isWin) {
         if (userId == null || gameCode == null || gameCode.trim().isEmpty()) {
-            throw new IllegalArgumentException("È¸¿ø ID¿Í °ÔÀÓ ÄÚµå´Â ÇÊ¼öÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("íšŒì› IDì™€ ê²Œì„ ì½”ë“œëŠ” í•„ìˆ˜ì…ë‹ˆë‹¤.");
         }
         UserDto user = userMapper.findById(userId);
         if (user == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â È¸¿øÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” íšŒì›ì…ë‹ˆë‹¤.");
         }
 
         String normalizedCode = gameCode.trim().toUpperCase();
         GameDto game = gameMapper.findGameByCode(normalizedCode);
         if (game == null) {
-            throw new IllegalArgumentException("Á¸ÀçÇÏÁö ¾Ê´Â °ÔÀÓ ÄÚµåÀÔ´Ï´Ù.");
+            throw new IllegalArgumentException("ì¡´ì¬í•˜ì§€ ì•ŠëŠ” ê²Œì„ ì½”ë“œì…ë‹ˆë‹¤.");
         }
 
         long safeWagered = (wagered != null && wagered > 0) ? wagered : 0L;
@@ -70,7 +70,7 @@ public class RankService {
 
         rankMapper.upsertUserGameStats(stats);
 
-        // users Å×ÀÌºí ´©Àû º£ÆÃ/¼öÀÍ ¹İ¿µ ¹× VIP µî±Ş ÀÚµ¿ ½Â±Ş
+        // users í…Œì´ë¸” ëˆ„ì  ë² íŒ…/ìˆ˜ìµ ë°˜ì˜ ë° VIP ë“±ê¸‰ ìë™ ìŠ¹ê¸‰
         userMapper.updateUserStats(userId, safeWagered, netProfit);
         UserDto updatedUser = userMapper.findById(userId);
         if (updatedUser != null && updatedUser.getTotalWagered() != null) {
@@ -155,7 +155,7 @@ public class RankService {
         }
         if (!"BALANCE".equals(upper) && !"PROFIT".equals(upper)
                 && !"WAGERED".equals(upper) && !"WINS".equals(upper) && !"MAX_WIN".equals(upper)) {
-            throw new IllegalArgumentException("Áö¿øÇÏÁö ¾Ê´Â metricTypeÀÔ´Ï´Ù. (BALANCE, PROFIT, WAGERED, WINS, MAX_WIN)");
+            throw new IllegalArgumentException("ì§€ì›í•˜ì§€ ì•ŠëŠ” metricTypeì…ë‹ˆë‹¤. (BALANCE, PROFIT, WAGERED, WINS, MAX_WIN)");
         }
         return upper;
     }

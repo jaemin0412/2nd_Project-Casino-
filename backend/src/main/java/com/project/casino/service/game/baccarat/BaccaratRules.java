@@ -17,7 +17,7 @@ public final class BaccaratRules {
         int playerScore = calcBaccaratScore(playerCards);
         int bankerScore = calcBaccaratScore(bankerCards);
 
-        // ³»Ãß·²(8 ¶Ç´Â 9)ÀÌ ¾Æ´Ï¸é 3¹øÂ° Ä«µå ±ÔÄ¢ Àû¿ë
+        // ë‚´ì¶”ëŸ´(8 ë˜ëŠ” 9)ì´ ì•„ë‹ˆë©´ 3ë²ˆì§¸ ì¹´ë“œ ê·œì¹™ ì ìš©
         if (playerScore < 8 && bankerScore < 8) {
             Integer playerThirdPoint = null;
             if (playerScore <= 5) {

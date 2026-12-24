@@ -49,7 +49,7 @@ public class AdminController {
         AuthHelper.requireAdmin(session);
         String status = String.valueOf(body.get("status"));
         adminService.updateUserStatus(adminId, userId, status, request.getRemoteAddr());
-        return ResponseEntity.ok(ApiResponse.ok(null, "È¸¿ø »óÅÂ°¡ º¯°æµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "íšŒì› ìƒíƒœê°€ ë³€ê²½ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @PostMapping("/users/{userId}/chips")
@@ -61,9 +61,9 @@ public class AdminController {
         Long adminId = AuthHelper.getLoginUserId(session);
         AuthHelper.requireAdmin(session);
         long amount = Long.parseLong(String.valueOf(body.get("amount")));
-        String memo = body.get("memo") != null ? String.valueOf(body.get("memo")) : "°ü¸®ÀÚ Ä¨ Á¶Á¤";
+        String memo = body.get("memo") != null ? String.valueOf(body.get("memo")) : "ê´€ë¦¬ì ì¹© ì¡°ì •";
         adminService.adjustUserChips(adminId, userId, amount, memo, request.getRemoteAddr());
-        return ResponseEntity.ok(ApiResponse.ok(null, "Ä¨ ÀÜ¾×ÀÌ ¹İ¿µµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "ì¹© ì”ì•¡ì´ ë°˜ì˜ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @GetMapping("/sales/summary")
@@ -108,7 +108,7 @@ public class AdminController {
         String reply = String.valueOf(body.get("adminReply"));
         String status = body.get("status") != null ? String.valueOf(body.get("status")) : "ANSWERED";
         adminService.replyInquiry(adminId, inquiryId, reply, status, request.getRemoteAddr());
-        return ResponseEntity.ok(ApiResponse.ok(null, "¹®ÀÇ ´äº¯ÀÌ ÀúÀåµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "ë¬¸ì˜ ë‹µë³€ì´ ì €ì¥ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @GetMapping("/operations/overview")
@@ -127,19 +127,19 @@ public class AdminController {
         AuthHelper.requireAdmin(session);
         String status = String.valueOf(body.get("status"));
         adminService.updateRoomStatus(adminId, roomId, status, request.getRemoteAddr());
-        return ResponseEntity.ok(ApiResponse.ok(null, "¹æ »óÅÂ°¡ º¯°æµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "ë°© ìƒíƒœê°€ ë³€ê²½ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
-    @PatchMapping("/games/{gameId}/config")
+    @PatchMapping("/games/{gameCode}/config")
     public ResponseEntity<ApiResponse<Void>> updateGameConfig(
-            @PathVariable Long gameId,
+            @PathVariable("gameCode") String gameCode,
             @RequestBody Map body,
             HttpSession session,
             HttpServletRequest request) {
         Long adminId = AuthHelper.getLoginUserId(session);
         AuthHelper.requireAdmin(session);
-        adminService.updateGameConfig(adminId, gameId, body, request.getRemoteAddr());
-        return ResponseEntity.ok(ApiResponse.ok(null, "°ÔÀÓ ¼³Á¤ÀÌ ÀúÀåµÇ¾ú½À´Ï´Ù."));
+        adminService.updateGameConfig(adminId, gameCode, body, request.getRemoteAddr());
+        return ResponseEntity.ok(ApiResponse.ok(null, "ê²Œì„ ì„¤ì •ì´ ì €ì¥ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @PutMapping("/notice")
@@ -150,7 +150,7 @@ public class AdminController {
         Long adminId = AuthHelper.getLoginUserId(session);
         AuthHelper.requireAdmin(session);
         adminService.saveNotice(adminId, body, request.getRemoteAddr());
-        return ResponseEntity.ok(ApiResponse.ok(null, "°øÁö »çÇ×ÀÌ ¹İ¿µµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "ê³µì§€ ì‚¬í•­ì´ ë°˜ì˜ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @GetMapping("/layout")
@@ -168,7 +168,7 @@ public class AdminController {
         AuthHelper.requireAdmin(session);
         return ResponseEntity.ok(ApiResponse.ok(
                 adminService.createPlacement(adminId, body, request.getRemoteAddr()),
-                "3D ¿ÀºêÁ§Æ®°¡ Ãß°¡µÇ¾ú½À´Ï´Ù."));
+                "3D ì˜¤ë¸Œì íŠ¸ê°€ ì¶”ê°€ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @PutMapping("/layout/placements")
@@ -179,7 +179,7 @@ public class AdminController {
         Long adminId = AuthHelper.getLoginUserId(session);
         AuthHelper.requireAdmin(session);
         adminService.savePlacements(adminId, placements, request.getRemoteAddr());
-        return ResponseEntity.ok(ApiResponse.ok(null, "¹èÄ¡ Á¤º¸°¡ ÀúÀåµÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "ë°°ì¹˜ ì •ë³´ê°€ ì €ì¥ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @DeleteMapping("/layout/placements/{placementId}")
@@ -190,6 +190,6 @@ public class AdminController {
         Long adminId = AuthHelper.getLoginUserId(session);
         AuthHelper.requireAdmin(session);
         adminService.deletePlacement(adminId, placementId, request.getRemoteAddr());
-        return ResponseEntity.ok(ApiResponse.ok(null, "¹èÄ¡ ¿ÀºêÁ§Æ®°¡ »èÁ¦µÇ¾ú½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "ë°°ì¹˜ ì˜¤ë¸Œì íŠ¸ê°€ ì‚­ì œë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 }

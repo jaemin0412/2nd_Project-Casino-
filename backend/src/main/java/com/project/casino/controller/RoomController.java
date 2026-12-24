@@ -62,7 +62,7 @@ public class RoomController {
         req.setHostUserId(hostUserId);
         RoomDto created = roomService.createRoom(req);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "¹æÀÌ »ı¼ºµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(created, "ë°©ì´ ìƒì„±ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @PostMapping("/{roomId}/join")
@@ -80,7 +80,7 @@ public class RoomController {
 
         RoomParticipantDto joined = roomService.joinRoom(roomId, userId, seatNo, inviteCode);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(joined, "¹æ¿¡ ÀÔÀåÇß½À´Ï´Ù."));
+                .body(ApiResponse.ok(joined, "ë°©ì— ì…ì¥í–ˆìŠµë‹ˆë‹¤."));
     }
 
     @PostMapping("/{roomId}/leave")
@@ -92,7 +92,7 @@ public class RoomController {
                 ? ((Number) req.get("userId")).longValue() : null;
         Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         roomService.leaveRoom(roomId, userId);
-        return ResponseEntity.ok(ApiResponse.ok(null, "¹æ¿¡¼­ ÅğÀåÇß½À´Ï´Ù."));
+        return ResponseEntity.ok(ApiResponse.ok(null, "ë°©ì—ì„œ í‡´ì¥í–ˆìŠµë‹ˆë‹¤."));
     }
 
     @PostMapping("/{roomId}/close")
@@ -102,6 +102,6 @@ public class RoomController {
         Long loginUserId = AuthHelper.getLoginUserId(session);
         boolean isAdmin = AuthHelper.isAdmin(session);
         return ResponseEntity.ok(ApiResponse.ok(
-                roomService.closeRoom(roomId, loginUserId, isAdmin), "¹æÀÌ Á¾·áµÇ¾ú½À´Ï´Ù."));
+                roomService.closeRoom(roomId, loginUserId, isAdmin), "ë°©ì´ ì¢…ë£Œë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 }

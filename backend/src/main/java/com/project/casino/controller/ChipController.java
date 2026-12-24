@@ -20,6 +20,7 @@ import com.project.casino.common.AuthHelper;
 import com.project.casino.dto.ChipTransactionDto;
 import com.project.casino.dto.UserDto;
 import com.project.casino.service.ChipService;
+import com.project.casino.service.PokerSettlementService;
 
 @RestController
 @RequestMapping("/api/chips")
@@ -27,6 +28,9 @@ public class ChipController {
 
     @Autowired
     private ChipService chipService;
+
+    @Autowired
+    private PokerSettlementService pokerSettlementService;
 
     @GetMapping("/balance/{userId}")
     public ResponseEntity<ApiResponse<UserDto>> getBalance(
@@ -59,7 +63,7 @@ public class ChipController {
         Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         ChipTransactionDto created = chipService.charge(userId, amount, memo);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "ÆÄ»ê ±¸Á¦ Ä¨ÀÌ Áö±ŞµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(created, "íŒŒì‚° êµ¬ì œ ì¹©ì´ ì§€ê¸‰ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @PostMapping("/vending")
@@ -76,7 +80,7 @@ public class ChipController {
         Long userId = AuthHelper.resolveSelfOrAdminUserId(session, req.getUserId());
         ChipTransactionDto created = chipService.withdraw(userId, req.getAmount(), req.getMemo());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "Ä¨ È¯ÀüÀÌ ¿Ï·áµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(created, "ì¹© í™˜ì „ì´ ì™„ë£Œë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @PostMapping("/daily-bonus")
@@ -88,7 +92,7 @@ public class ChipController {
         Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         ChipTransactionDto bonusTx = chipService.claimDailyBonus(userId);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(bonusTx, "ÀÏÀÏ VIP º¸³Ê½º°¡ Áö±ŞµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(bonusTx, "ì¼ì¼ VIP ë³´ë„ˆìŠ¤ê°€ ì§€ê¸‰ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 
     @GetMapping("/transactions/{userId}")
@@ -117,7 +121,7 @@ public class ChipController {
         Long userId = AuthHelper.resolveSelfOrAdminUserId(session, reqUserId);
         ChipTransactionDto tx = chipService.claimMissionReward(userId, missionCode);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(tx, "ÀÏÀÏ ¹Ì¼Ç º¸»óÀÌ Áö±ŞµÇ¾ú½À´Ï´Ù."));
+                .body(ApiResponse.ok(tx, "ì¼ì¼ ë¯¸ì…˜ ë³´ìƒì´ ì§€ê¸‰ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
     
     @PostMapping("/settle")
@@ -132,7 +136,10 @@ public class ChipController {
         String memo = (req != null && req.get("memo") != null)
                 ? String.valueOf(req.get("memo")) : "CARD GAME SETTLE";
 
-        UserDto updated = chipService.settleCardGame(userId, delta, memo);
-        return ResponseEntity.ok(ApiResponse.ok(updated, "°ÔÀÓ Ä¨ÀÌ Á¤»êµÇ¾ú½À´Ï´Ù."));
+        String receipt = req != null && req.get("receipt") instanceof String ? (String) req.get("receipt") : "";
+        UserDto updated = receipt.isEmpty()
+                ? chipService.settleCardGame(userId, delta, memo)
+                : pokerSettlementService.settle(userId, receipt, memo);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "ê²Œì„ ì¹©ì´ ì •ì‚°ë˜ì—ˆìŠµë‹ˆë‹¤."));
     }
 }

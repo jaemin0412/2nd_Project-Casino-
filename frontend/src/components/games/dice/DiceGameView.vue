@@ -208,7 +208,8 @@ const swapHand = useGameCameraSetting('dice', 'swapHand', false), preview = useG
 const host = ref(), video = ref(), guide = ref(), stage = shallowRef();
 const gesture = new DiceMenuGesture();
 const abort = new AbortController();
-let camera, pollTimer, dead = false;
+let camera, pollTimer, dead = false, consecutivePollErrors = 0;
+
 watch([stage, headEnabled, headGain, headReverse], () => {
   if (!stage.value) return;
   Object.assign(stage.value.head, { enabled: headEnabled.value, gain: headGain.value, reverse: headReverse.value });
@@ -349,49 +350,57 @@ function publish(next) {
 }
 async function openGameSelection() {
   try {
-    // Clear the previous table before polling, including after a page refresh.
     const response = await api.post('/dice/actions', { action: 'menu' }, { signal: abort.signal, timeout: 5000 });
     if (dead || leaving.value) return;
-    const initial = response.data.data;
+    const initial = response.data?.data;
     if (!initial?.accountWallet) {
       error.value = '계정 칩 서비스에 연결하는 중이에요.';
       pollTimer = setTimeout(openGameSelection, 1500);
       return;
     }
+    consecutivePollErrors = 0;
     error.value = '';
     publish(initial);
     poll();
   } catch (e) {
     if (dead || leaving.value) return;
-    error.value = diceError(e, 'select');
-    pollTimer = setTimeout(openGameSelection, 1500);
+    const status = e.response?.status;
+    error.value = status === 500
+      ? '주사위 서버 내부 오류(500)가 발생했습니다. 서버 로그를 확인해 주세요.'
+      : diceError(e, 'select');
+    pollTimer = setTimeout(openGameSelection, 3000);
   }
 }
 
 async function poll() {
+  if (dead || leaving.value) return;
+  let nextDelay = 550;
   try {
     const response = await api.get('/dice/state', { signal: abort.signal, timeout: 5000 });
-    publish(response.data.data);
+    const next = response.data?.data;
+    if (!next?.accountWallet) {
+      throw new Error('MISSING_WALLET');
+    }
+    consecutivePollErrors = 0;
+    error.value = '';
+    publish(next);
   } catch (e) {
-    if (!dead) error.value = '주사위 서버에 연결하지 못했습니다.';
+    if (dead || leaving.value) return;
+    consecutivePollErrors += 1;
+    const status = e.response?.status;
+    error.value = status === 500
+      ? `주사위 서버 오류(500)로 연결이 중단되었습니다. (재시도 ${consecutivePollErrors}회)`
+      : '주사위 서버에 연결하지 못했습니다.';
+    // 500 반복 시 지수 백오프 (최대 10초)
+    nextDelay = Math.min(10000, 1000 * (2 ** Math.min(consecutivePollErrors - 1, 3)));
   } finally {
-    if (!dead && !leaving.value) pollTimer = setTimeout(poll, 550);
+    if (!dead && !leaving.value) {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(poll, nextDelay);
+    }
   }
 }
-async function send(action, fields = {}) {
-  if (busy.value || leaving.value || dead) return;
-  busy.value = true;
-  error.value = '';
-  try {
-    const response = await api.post('/dice/actions', { action, round: state.value.round, stage: state.value.started, ...fields },
-      { signal: abort.signal, timeout: 7000 });
-    publish(response.data.data);
-  } catch (e) {
-    if (!dead && !leaving.value) error.value = diceError(e, action);
-  } finally {
-    busy.value = false;
-  }
-}
+
 function onFrame(data) {
   const now = performance.now();
   if (data.faceSampled) {

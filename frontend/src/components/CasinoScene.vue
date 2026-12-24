@@ -1150,18 +1150,25 @@ onMounted(() => {
   scene.add(new THREE.HemisphereLight(0xffd79a, 0x0c090a, 0.22));
 
   const params = new URLSearchParams(window.location.search);
-  const startRoomId = ROOMS[props.restoreView?.roomId]
-    ? props.restoreView.roomId
+  const restore = props.restoreView;
+  const startRoomId = ROOMS[restore?.roomId]
+    ? restore.roomId
     : ROOMS[params.get('room')]
       ? params.get('room')
       : DEFAULT_ROOM_ID;
 
-  loadRoom(startRoomId, { useFade: false, introArrival: !props.restoreView }).then(() => {
-    if (sceneDisposed || !props.restoreView || currentRoom?.id !== props.restoreView.roomId) return;
-    camera.position.fromArray(props.restoreView.position);
-    camera.quaternion.fromArray(props.restoreView.quaternion);
-    if (props.restoreView.seatId) {
-      seatedZone.value = currentRoom.seats?.find((s) => s.id === props.restoreView.seatId) || null;
+  const hasRestorePose =
+    Array.isArray(restore?.position) && restore.position.length === 3 &&
+    Array.isArray(restore?.quaternion) && restore.quaternion.length === 4;
+
+  loadRoom(startRoomId, { useFade: false, introArrival: !hasRestorePose }).then(() => {
+    if (sceneDisposed || !restore || currentRoom?.id !== startRoomId) return;
+    if (hasRestorePose) {
+      camera.position.fromArray(restore.position);
+      camera.quaternion.fromArray(restore.quaternion);
+    }
+    if (restore.seatId) {
+      seatedZone.value = currentRoom.seats?.find((s) => s.id === restore.seatId) || null;
       seatTargetPos.copy(camera.position);
     }
     playerEyePos.copy(camera.position);

@@ -544,6 +544,37 @@ if (zoneId === 'blackjack-spectate') {
   await handleSelectTable(gameCode, zonePosition);
 }
 
+const LOBBY_VIEW_STORAGE_KEY = 'cashno:lobby-view-restore';
+
+function persistLobbyView() {
+  try {
+    const payload = {
+      roomId: roomId.value,
+      roomRestore: roomRestore.value,
+      savedAt: Date.now(),
+    };
+    sessionStorage.setItem(LOBBY_VIEW_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // 저장소 접근 불가 시 무시
+  }
+}
+
+function restoreLobbyView() {
+  try {
+    const raw = sessionStorage.getItem(LOBBY_VIEW_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed?.roomId && !['lobby-room', 'entrance-room'].includes(parsed.roomId)) {
+      roomId.value = parsed.roomId;
+    }
+    if (parsed?.roomRestore && typeof parsed.roomRestore === 'object') {
+      roomRestore.value = parsed.roomRestore;
+    }
+  } catch {
+    // 손상된 상태 무시
+  }
+}
+
 </script>
 
 <template>

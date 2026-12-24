@@ -1,3 +1,4 @@
+import { bindRendererSettings, createFrameGate } from '../../../settings/graphics.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -137,7 +138,8 @@ export function createGClassCockpit(host, video) {
   };
   const observer = new ResizeObserver(resize);
   observer.observe(host);
-  resize();
+  const stopGraphics = bindRendererSettings(renderer, renderer.getPixelRatio(), resize);
+  const drawFrame = createFrameGate();
   function draw(now) {
     const dt = last ? Math.min((now - last) / 1000, .09) : .03;
     last = now;
@@ -146,11 +148,12 @@ export function createGClassCockpit(host, video) {
   }
   function tick(now) {
     frame = requestAnimationFrame(tick);
-    if (!document.hidden && now - last >= 28) draw(now);
+    if (!document.hidden && now - last >= 28 && drawFrame(now)) draw(now);
   }
   frame = requestAnimationFrame(tick);
   return {
     dispose() {
+      stopGraphics();
       cancelAnimationFrame(frame);
       observer.disconnect();
       video.removeEventListener('loadedmetadata', fitVideo);

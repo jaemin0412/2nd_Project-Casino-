@@ -351,6 +351,8 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
     const instance = skinned ? cloneSkeleton(baseModel) : baseModel.clone();
     instance.animations = baseModel.animations || [];
     instance.userData.isCachedModel = true;
+    instance.userData.sourceModelFile = cfg.file;
+    if (cfg.optionalDecoration) instance.userData.optionalDecoration = true;
     if (isNpc) instance.userData.isNpc = true;
 
     instance.rotation.y = cfg.rotY || 0;
@@ -383,7 +385,7 @@ export const loadRoomModels = async (targetGroup, modelConfigs = [], onProgress)
       instance.position.y += cfg.pos[1] - center.y;
     }
 
-    const canInstance = !skinned && !isNpc && (!instance.animations || instance.animations.length === 0);
+    const canInstance = !skinned && !isNpc && !cfg.optionalDecoration && (!instance.animations || instance.animations.length === 0);
     if (canInstance) {
       staticEntries.push({
         instance,

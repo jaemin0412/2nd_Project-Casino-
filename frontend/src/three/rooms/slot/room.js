@@ -1,3 +1,4 @@
+import { speakAtMasterVolume } from "../../../settings/audioMixer.js";
 import { slotModels } from './models.js';
 import { slotMovement } from './movement.js';
 import { slotSeats } from './seats.js';
@@ -72,7 +73,7 @@ export const slotRoom = {
         '어서 오세요. 슬롯 아케이드에 오신 걸 환영합니다.',
       );
       greeting.lang = 'ko-KR';
-      speech.speak(greeting);
+      speakAtMasterVolume(speech, greeting);
     },
   }),
 };

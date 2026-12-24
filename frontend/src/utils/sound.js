@@ -1,3 +1,5 @@
+import { audioOutput } from '../settings/audioMixer.js';
+
 let audioCtx = null;
 let muted = false;
 
@@ -26,7 +28,7 @@ function playTone(freq, duration, type = 'sine', volume = 0.12, delay = 0) {
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(audioOutput(ctx));
     osc.start(start);
     osc.stop(start + duration);
   } catch {

@@ -1,6 +1,11 @@
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted } from 'vue';
+import { preferences, setPreferences } from '../settings/preferences.js';
+import { setMediaVolume } from '../settings/audioMixer.js';
 
-export const roomMusicVolume = ref(25);
+export const roomMusicVolume = computed({
+  get: () => preferences.value.music,
+  set: music => setPreferences({ music }),
+});
 
 const tracks = {
   'entrance-room': 'entrance.mp3',
@@ -33,7 +38,7 @@ export function useRoomMusic() {
   let ducks = 0;
   let roomGain = 1;
   let currentRoomId = null;
-  const applyVolume = () => { audio.volume = roomMusicVolume.value / 100 * mix * roomGain; };
+  const applyVolume = () => { setMediaVolume(audio, mix * roomGain, 'music'); };
 
   function updateListenerPosition(position, deltaSeconds) {
     if (currentRoomId !== VIP_POOL_ROOM) return;
@@ -43,7 +48,7 @@ export function useRoomMusic() {
     roomGain += difference * (1 - Math.exp(-deltaSeconds * 4));
     applyVolume();
   }
-  watch(roomMusicVolume, applyVolume, { immediate: true });
+  applyVolume();
 
   function duckMusic() {
     ducks++;

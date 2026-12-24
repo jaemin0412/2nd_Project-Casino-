@@ -1,0 +1,87 @@
+.casino-menu {
+  --menu-gold: #edc77c;
+  --menu-line: #745b32;
+  --menu-surface: #171b20;
+  box-sizing: border-box;
+  position: fixed;
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--menu-line);
+  border-radius: 16px;
+  background: linear-gradient(160deg, #171b21, #101317 68%);
+  color: #f4ede0;
+  box-shadow: 0 24px 80px #000b;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.casino-menu[open] { display: flex; flex-direction: column; }
+.casino-menu.guide-menu { width: min(940px, calc(100vw - 24px)); }
+.casino-menu::backdrop { background: #07090cce; }
+.casino-menu h2, .casino-menu h3, .casino-menu p { margin: 0; }
+.casino-menu .menu-heading, .casino-menu .menu-tabs, .casino-menu .menu-footer { flex: none; padding: 12px 20px; }
+.casino-menu .menu-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+.casino-menu h2, .casino-menu h3, .casino-menu .key-description strong { color: var(--menu-gold); }
+.casino-menu h2 { font-size: clamp(1.15rem, 4vw, 1.55rem); }
+.casino-menu .menu-heading span, .casino-menu .setting-note, .casino-menu .fader-caption { color: #d5c5ad; font-size: .84rem; }
+.casino-menu .menu-tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid #57462c; }
+.casino-menu .menu-body {
+  overflow: auto; min-height: 0; padding: 16px 20px;
+  display: grid; grid-auto-rows: max-content; align-content: start; gap: 14px;
+}
+.casino-menu .menu-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid #57462c; }
+.casino-menu :is(button, select) {
+  min-height: 34px; max-width: 100%; font: inherit; padding: 7px 10px;
+  background: #20252c; color: #f4ede0; border: 1px solid #5d503c; border-radius: 7px;
+  cursor: pointer; white-space: normal;
+}
+.casino-menu :is(button, select):disabled { opacity: .55; cursor: default; }
+.casino-menu :is(button, select, input):focus-visible { outline: 2px solid #fff1c3; outline-offset: 2px; }
+.casino-menu button[aria-pressed="true"] { background: #382d1f; color: #ffe0a0; border-color: var(--menu-gold); }
+.casino-menu button.primary { background: var(--menu-gold); color: #1b1409; border-color: var(--menu-gold); font-weight: 700; }
+.casino-menu .display-confirm {
+  margin: 10px 20px 0; padding: 10px; border: 1px solid var(--menu-gold); border-radius: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; background: #2b2218;
+}
+.casino-menu .display-confirm div { display: flex; gap: 6px; flex-wrap: wrap; }
+.casino-menu .display-notice { margin: 8px 20px 0; color: #ffd2a1; }
+.casino-menu .model-warning { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--menu-line); border-radius: 8px; }
+.casino-menu .settings-list { display: grid; gap: 12px; }
+.casino-menu .setting-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(88px, 42%); align-items: center; gap: 8px; }
+.casino-menu .fader-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; }
+.casino-menu .fader-row input, .casino-menu .marked-fader { grid-column: 1 / -1; width: 100%; margin: 0; }
+.casino-menu input[type="range"] { min-height: 26px; accent-color: var(--menu-gold); cursor: pointer; }
+.casino-menu .marked-fader { position: relative; display: grid; padding-bottom: 13px; }
+.casino-menu .fader-mark { position: absolute; top: 3px; left: 50%; height: 22px; border-left: 1px solid #f3d998; pointer-events: none; }
+.casino-menu .fader-caption { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.casino-menu .audio-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.casino-menu .mute-button { min-width: 42px; }
+.casino-menu .language-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.casino-menu button.language-card { position: relative; display: grid; gap: 5px; justify-items: center; min-height: 96px; padding: 12px 7px; }
+.casino-menu button.language-card[aria-pressed="true"] { background: #1b1915; }
+.casino-menu .language-check { position: absolute; top: 5px; right: 9px; color: var(--menu-gold); }
+.casino-menu .flag { width: 2.75rem; height: auto; border: 1px solid #ad9969; border-radius: 3px; }
+.casino-menu .keyboard-pan { overflow-x: auto; padding: 3px; }
+.casino-menu .keyboard { min-width: 525px; display: grid; gap: 4px; }
+.casino-menu .keyboard-row { display: flex; gap: 4px; }
+.casino-menu .keyboard-row button { flex: 1; min-width: 0; min-height: 32px; padding: 4px 1px; color: #c9c4b9; }
+.casino-menu .keyboard-row button.wide { flex: 1.35; }
+.casino-menu .keyboard-row button.space { flex: 5; }
+.casino-menu .keyboard-row button.available { color: #ffe0a0; border-color: #936f3b; }
+.casino-menu .keyboard-row button[aria-pressed="true"] { background: #6a4c21; border: 2px solid var(--menu-gold); color: #fff3d2; }
+.casino-menu .key-description, .casino-menu .guide-details { border-left: 2px solid var(--menu-line); padding: 7px 10px; line-height: 1.55; }
+.casino-menu .key-description strong { display: block; }
+.casino-menu .guide-details h3 { font-size: .96rem; }
+@media (max-width: 520px) {
+  .casino-menu .menu-heading, .casino-menu .menu-tabs, .casino-menu .menu-footer,
+  .casino-menu .menu-body { padding-inline: 10px; }
+  .casino-menu .display-confirm, .casino-menu .display-notice { margin-inline: 10px; }
+}
+@media (max-height: 480px) {
+  .casino-menu .menu-heading, .casino-menu .menu-tabs, .casino-menu .menu-footer { padding-block: 5px; }
+  .casino-menu .display-confirm { padding: 5px; margin-top: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .casino-menu, .casino-menu *, .casino-menu::backdrop { animation: none !important; transition: none !important; }
+}

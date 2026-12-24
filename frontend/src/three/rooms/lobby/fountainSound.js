@@ -1,3 +1,4 @@
+import { audioOutput } from "../../../settings/audioMixer.js";
 const INNER_RADIUS = 2.2;
 const OUTER_RADIUS = 6;
 
@@ -31,7 +32,7 @@ export function createFountainSound() {
       filter.Q.value = .54;
       gain = context.createGain();
       gain.gain.value = 0;
-      stream.connect(filter).connect(gain).connect(context.destination);
+      stream.connect(filter).connect(gain).connect(audioOutput(context));
       stream.start();
     }
     if (context.state === 'suspended') void context.resume().catch(() => {});

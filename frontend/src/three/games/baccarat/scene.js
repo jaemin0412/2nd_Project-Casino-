@@ -1,3 +1,4 @@
+import { bindRendererSettings, createFrameGate } from '../../../settings/graphics.js';
 import {PlayerMonitor} from './playerMonitor.js';
 import {seatView,TABLE_FOCUS} from './seatView.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -57,7 +58,9 @@ export class BaccaratGame {
     this.marker=new T.Mesh(new T.RingGeometry(.086,.101,36),new T.MeshBasicMaterial({color:0xd8c28d,side:T.DoubleSide,depthTest:false}));
     this.marker.rotation.x=-Math.PI/2;this.marker.renderOrder=20;this.scene.add(this.marker);
     this.resize=()=>{if(this.dead)return;const w=host.clientWidth,h=host.clientHeight;this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h);};
-    this.observer=new ResizeObserver(this.resize);this.observer.observe(host);this.resize();
+    this.observer=new ResizeObserver(this.resize);this.observer.observe(host);
+    this.stopGraphics = bindRendererSettings(this.renderer, Math.min(devicePixelRatio || 1, 1.25), this.resize);
+    this.drawFrame = createFrameGate();
     this.setSeat(5,true);
     this.bindMouse(); this.last=performance.now();this.tick(this.last);
   }
@@ -297,9 +300,9 @@ export class BaccaratGame {
     }
 
     this.updateTable(now,dt);
-    this.renderer.render(this.scene,this.camera);
+    if (this.drawFrame(performance.now())) this.renderer.render(this.scene,this.camera);
   };
 
   disposeObject(root){const gs=new Set(),ms=new Set(),ts=new Set();root.traverse(o=>{if(o.geometry)gs.add(o.geometry);for(const m of o.material?(Array.isArray(o.material)?o.material:[o.material]):[]){ms.add(m);for(const v of Object.values(m))if(v?.isTexture)ts.add(v);}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>{t.dispose();t.source?.data?.close?.();});}
-  dispose(){if(this.dead)return;this.dead=true;this.cancel();this.abortController.abort();cancelAnimationFrame(this.raf);this.observer.disconnect();this.disposeObject(this.scene);this.scene.clear();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();}
+  dispose(){if(this.dead)return;this.dead=true;this.stopGraphics?.();this.cancel();this.abortController.abort();cancelAnimationFrame(this.raf);this.observer.disconnect();this.disposeObject(this.scene);this.scene.clear();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();}
 }

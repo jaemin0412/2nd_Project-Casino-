@@ -1,11 +1,13 @@
+import { setMediaVolume } from '../../../settings/audioMixer.js';
+
 export class IronManSound {
   constructor() {
     this.flight = new Audio('/audio/sfx/ironman-flight.mp3');
     this.flight.loop = true;
-    this.flight.volume = 0.4;
+    setMediaVolume(this.flight, 0.4, 'character');
 
     this.beam = new Audio('/audio/sfx/beamsound-2x.mp3');
-    this.beam.volume = 0.7;
+    setMediaVolume(this.beam, 0.7, 'character');
     this.isFlying = false;
   }
 

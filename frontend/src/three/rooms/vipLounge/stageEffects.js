@@ -1,3 +1,4 @@
+import { audioOutput } from "../../../settings/audioMixer.js";
 import * as THREE from 'three';
 
 const STAGE_AUDIO_POS = new THREE.Vector3(-16.8, 1.5, -1.5);
@@ -55,7 +56,7 @@ function createLoungeJazzAudio() {
       ctx = new AudioCtx();
       masterGain = ctx.createGain();
       masterGain.gain.value = 0.05;
-      masterGain.connect(ctx.destination);
+      masterGain.connect(audioOutput(ctx, 'music'));
     }
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});

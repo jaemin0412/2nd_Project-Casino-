@@ -1,3 +1,4 @@
+import { bindRendererSettings, createFrameGate } from '../../../settings/graphics.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -333,7 +334,8 @@ export function createSlotCabinet(container, digital, theme, onControlPosition) 
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   observer.observe(container.parentElement);
-  resize();
+  const stopGraphics = bindRendererSettings(renderer, renderer.getPixelRatio(), resize, null, () => { dirty = true; });
+  const drawFrame = createFrameGate();
   renderer.setAnimationLoop((time) => {
     const delta = Math.min(Math.max((time - previousFrame) / 1000, 0), 0.05);
     previousFrame = time;
@@ -349,8 +351,10 @@ export function createSlotCabinet(container, digital, theme, onControlPosition) 
       if (reel.rolling) reel.phase = (reel.phase + delta * (1.95 + i * 0.22)) % 1;
       if (reel.texture) reel.texture.offset.y = reel.phase - reel.texture.repeat.y / 2;
     }
-    renderer.render(scene, camera);
-    dirty = false;
+    if (drawFrame(time)) {
+      renderer.render(scene, camera);
+      dirty = false;
+    }
   });
 
   return {
@@ -375,6 +379,7 @@ export function createSlotCabinet(container, digital, theme, onControlPosition) 
       dirty = true;
     },
     dispose() {
+      stopGraphics();
       observer.disconnect();
       renderer.setAnimationLoop(null);
       set.detachAttendant();

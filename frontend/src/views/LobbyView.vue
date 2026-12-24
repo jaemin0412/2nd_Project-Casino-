@@ -1,13 +1,18 @@
 <script setup>
 import {useGameSession} from '../composables/common/useGameSession.js';
 
-import { ref, shallowRef, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue';
+import { computed, ref, shallowRef, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent, watch } from 'vue';
 import BaccaratGameView from '../components/games/baccarat/BaccaratGameView.vue';
 import BaccaratGameHud from '../components/games/baccarat/BaccaratGameHud.vue';
 import api from '../api';
 import { useAuthStore } from '../stores/auth';
 import { sound } from '../utils/sound';
 import CasinoHud from '../components/CasinoHud.vue';
+import GameGuide from '../components/settings/GameGuide.vue';
+import GameSettings from '../components/settings/GameSettings.vue';
+import { activeMenu, openGameMenu, closeGameMenu } from '../settings/inputProtection.js';
+import { preferences } from '../settings/preferences.js';
+import { HTML_LANGUAGE, t } from '../settings/i18n.js';
 import CasinoScene from '../components/CasinoScene.vue';
 import GameStageOverlay from '../components/GameStageOverlay.vue';
 import TablePlayHud from '../components/TablePlayHud.vue';
@@ -26,6 +31,28 @@ const auth = useAuthStore();
 const sceneRef = ref(null);
 const tablePlayHudRef = ref(null);
 const gameStageRef = ref(null);
+const menuRef = ref(null);
+const roomId = ref(null);
+const equippedSkin = ref(null);
+const pokerMode = ref('holdem');
+let previousHtmlLanguage;
+
+function openMenu(kind, trigger) {
+  openGameMenu(kind, trigger, (event, code) => menuRef.value?.handleKey(event, code) ?? false);
+}
+
+onMounted(() => {
+  previousHtmlLanguage = document.documentElement.lang;
+  document.documentElement.lang = HTML_LANGUAGE[preferences.value.language];
+});
+watch(() => preferences.value.language, language => {
+  document.documentElement.lang = HTML_LANGUAGE[language];
+});
+onBeforeUnmount(() => {
+  closeGameMenu({ restoreFocus: false });
+  if (previousHtmlLanguage !== undefined) document.documentElement.lang = previousHtmlLanguage;
+});
+
 const slotMachineId = ref('slot-left-1');
 const roomRestore = ref(null);
 const baccaratController = shallowRef(null);
@@ -136,6 +163,7 @@ function openHoldem() {
   roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
   sceneRef.value?.prepareForGameExit();
   ensureHoldemSocket();
+  pokerMode.value = holdemInitialVariant.value === 'SEOTDA' ? 'seotda' : 'holdem';
   activeHoldem.value = true;
 }
 function closeHoldem() {
@@ -168,6 +196,16 @@ function enterDice() {
   activeDice.value = true;
 }
 const activeCardGame = ref(null);
+const guideContext = computed(() => {
+  let game = 'lobby';
+  if (watchingBlackjack.value || watchingBaccarat.value) game = 'spectate';
+  else if (activeHoldem.value) game = pokerMode.value;
+  else if (activeDice.value) game = 'dice';
+  else if (activeBlackjack.value) game = 'blackjack';
+  else if (activeGame.value || activeCardGame.value) game = String(activeGame.value || activeCardGame.value).toLowerCase();
+  else if (roomId.value && !['lobby-room', 'entrance-room'].includes(roomId.value)) game = 'room';
+  return { game, room: roomId.value, skin: equippedSkin.value };
+});
 
 const statusToast = ref('');
 
@@ -510,7 +548,7 @@ if (zoneId === 'blackjack-spectate') {
 <template>
   <div class="lobby-page">
     <div class="hud-top-layer">
-      <CasinoHud @open-tablet="openTablet" />
+      <CasinoHud @open-tablet="openTablet" @open-menu="openMenu" />
     </div>
 
     <CasinoScene
@@ -520,30 +558,32 @@ if (zoneId === 'blackjack-spectate') {
       ref="sceneRef"
       @open-game="handleOpenZone"
       @hud-updated="syncAuthFromHud"
+      @room-changed="roomId = $event"
+      @skin-changed="equippedSkin = $event"
       @elevator-logout="exitByElevator"
     />
 
     <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack && !watchingBaccarat" class="controls-guide">
-      <span><strong>V키</strong> 시점 변경</span>
-      <span><strong>WASD</strong> 이동</span>
-      <span><strong>TAB</strong> 전적/자산</span>
-      <span><strong>ESC</strong> 커서 해제</span>
+      <span><strong>V</strong> {{ t('view') }}</span>
+      <span><strong>WASD</strong> {{ t('move') }}</span>
+      <span><strong>TAB</strong> {{ t('stats') }}</span>
+      <span><strong>ESC</strong> {{ t('release') }}</span>
     </div>
 
     <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack && !watchingBaccarat" class="quick-warp">
-      <span class="warp-title">QUICK JUMP</span>
-      <button @click="handleSelectTable('BACCARAT')">🃏 바카라</button>
-      <button @click="handleSelectTable('ROULETTE')">🎡 룰렛</button>
-      <button @click="handleOpenZone('slot-left-1')">🎰 슬롯</button>
-      <button @click="openCardGame('BLACKJACK')">🂡 블랙잭</button>
-      <button @click="openCardGame('DICE')">🎲 주사위</button>
-      <button @click="openHoldem()">♠ 홀덤/섯다🎴</button>
+      <span class="warp-title">{{ t('quickJump') }}</span>
+      <button @click="handleSelectTable('BACCARAT')">🃏 {{ t('baccarat') }}</button>
+      <button @click="handleSelectTable('ROULETTE')">🎡 {{ t('roulette') }}</button>
+      <button @click="handleOpenZone('slot-left-1')">🎰 {{ t('slot') }}</button>
+      <button @click="openCardGame('BLACKJACK')">🂡 {{ t('blackjack') }}</button>
+      <button @click="openCardGame('DICE')">🎲 {{ t('dice') }}</button>
+      <button @click="openHoldem()">♠ {{ t('holdemSeotda') }}</button>
       <div class="warp-divider"></div>
       <button
         v-if="auth.user?.role === 'ADMIN'"
         class="admin-btn"
         @click="router.push('/admin')">
-        🛠 관리자 콘솔
+        🛠 {{ t('admin') }}
       </button>
     </div>
 
@@ -592,6 +632,7 @@ if (zoneId === 'blackjack-spectate') {
       :user="auth.user"
       @sync-balance="onHoldemSyncBalance"
       @settle="handleCardSettle"
+      @change-mode="pokerMode = $event === 'sevencard' ? 'seven' : $event"
       @exit="closeHoldem"
     />
 
@@ -602,6 +643,9 @@ if (zoneId === 'blackjack-spectate') {
       @close="closeCardGame"
       @settle="handleCardSettle"
     />
+
+    <GameGuide v-if="activeMenu === 'guide'" ref="menuRef" :context="guideContext" @close="closeGameMenu()" />
+    <GameSettings v-if="activeMenu === 'settings'" ref="menuRef" @close="closeGameMenu()" />
 
     <!-- 통합 태블릿 UI (실시간 랭킹 / 내 게임 전적 / 칩 환전소) -->
     <CasinoTablet
@@ -756,7 +800,7 @@ if (zoneId === 'blackjack-spectate') {
 
 .hud-top-layer {
   position: relative;
-  z-index: 45;
+  z-index: 65;
 }
 .hud-play-layer {
   position: relative;

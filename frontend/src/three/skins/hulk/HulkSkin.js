@@ -1,3 +1,4 @@
+import { setMediaVolume } from "../../../settings/audioMixer.js";
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -9,7 +10,7 @@ import { UltimateController, skillAction } from '../combat/UltimateController.js
 export const HULK_ASSET='/models/skins/hulk.glb';
 const ONESHOTS=new Set(['transform','scream','hook','jump','gamma']);
 export class HulkSkin {
-  constructor(scene,{sound=true}={}){this.group=new THREE.Group();this.group.name='hulk-avatar';this.group.visible=false;scene.add(this.group);this.effects=new HulkEffects(scene);this.combat=new UltimateController(scene,['hulk-gamma']);this.sound=sound&&typeof AudioContext!=='undefined'?new HulkSound():null;this.actions=new Map();this.mode='first';this.transformed=false;this.growth=0;this.disposed=false;this.yaw=0;this.wasAirborne=false;this.breath=sound&&typeof Audio!=='undefined'?new Audio('/audio/sfx/hulk-breath.wav'):null;if(this.breath){this.breath.loop=true;this.breath.volume=.26;}}
+  constructor(scene,{sound=true}={}){this.group=new THREE.Group();this.group.name='hulk-avatar';this.group.visible=false;scene.add(this.group);this.effects=new HulkEffects(scene);this.combat=new UltimateController(scene,['hulk-gamma']);this.sound=sound&&typeof AudioContext!=='undefined'?new HulkSound():null;this.actions=new Map();this.mode='first';this.transformed=false;this.growth=0;this.disposed=false;this.yaw=0;this.wasAirborne=false;this.breath=sound&&typeof Audio!=='undefined'?new Audio('/audio/sfx/hulk-breath.wav'):null;if(this.breath){this.breath.loop=true;setMediaVolume(this.breath, .26, 'character');}}
   async load(){
     const gltf=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(HULK_ASSET);
     if(this.disposed){disposeTree(gltf.scene);return false;}

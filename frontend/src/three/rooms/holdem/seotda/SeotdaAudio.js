@@ -1,6 +1,6 @@
 import { gameSfx } from '../../../../utils/gameSfx.js';
 import { sound } from '../../../../utils/sound.js';
-import { roomMusicVolume } from '../../../../composables/useRoomMusic.js';
+import { audioOutput } from '../../../../settings/audioMixer.js';
 
 export class SeotdaAudio {
   constructor() {
@@ -20,7 +20,7 @@ export class SeotdaAudio {
       if (!this.track) this.track = setInterval(() => this.music(), 410);
     } catch {}
   }
-  tone(freq, length, volume, type = 'sine', delay = 0, endFreq = freq) {
+  tone(freq, length, volume, type = 'sine', delay = 0, endFreq = freq, channel = 'master') {
     const c = this.context;
     if (!this.enabled || sound.isMuted() || !c || c.state !== 'running') return;
     const oscillator = c.createOscillator(), gain = c.createGain();
@@ -31,7 +31,7 @@ export class SeotdaAudio {
     gain.gain.setValueAtTime(.0001, now);
     gain.gain.exponentialRampToValueAtTime(Math.max(.001, volume), now + .008);
     gain.gain.exponentialRampToValueAtTime(.0001, now + length);
-    oscillator.connect(gain).connect(c.destination);
+    oscillator.connect(gain).connect(audioOutput(c, channel));
     oscillator.start(now); oscillator.stop(now + length);
     oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
   }
@@ -39,11 +39,9 @@ export class SeotdaAudio {
     if (!this.enabled || sound.isMuted()) return;
     const melody = [196, 293.66, 261.63, 329.63, 293.66, 196, 220, 174.61, 196, 261.63, 293.66, 220];
     const note = melody[this.step % melody.length];
-    const gain = Math.max(0, Math.min(1, roomMusicVolume.value / 100));
-    if (gain === 0) return;
-    this.tone(note, .36, .045 * gain, 'triangle', 0, note * .99);
-    this.tone(note * 2, .14, .016 * gain, 'sine');
-    if (this.step % 4 === 0) this.tone(80, .25, .07 * gain, 'sine', 0, 38);
+    this.tone(note, .36, .045, 'triangle', 0, note * .99, 'music');
+    this.tone(note * 2, .14, .016, 'sine', 0, note * 2, 'music');
+    if (this.step % 4 === 0) this.tone(80, .25, .07, 'sine', 0, 38, 'music');
     this.step++;
   }
   deal() { if (this.enabled && !sound.isMuted()) gameSfx.deal(1); }

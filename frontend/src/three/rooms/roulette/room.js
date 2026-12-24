@@ -1,3 +1,4 @@
+import { speakAtMasterVolume } from "../../../settings/audioMixer.js";
 import { createApp } from 'vue';
 import { CylinderGeometry, Mesh, MeshStandardMaterial } from 'three';
 import RouletteTutorial from '../../../components/games/roulette/RouletteTutorial.vue';
@@ -98,7 +99,7 @@ export const rouletteRoom = {
         '어서 오세요. 룰렛룸에 오신 걸 환영합니다.',
       );
       greeting.lang = 'ko-KR';
-      speech.speak(greeting);
+      speakAtMasterVolume(speech, greeting);
     },
   }),
 };

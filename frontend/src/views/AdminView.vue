@@ -17,6 +17,7 @@ import { rouletteRoom } from '../three/rooms/roulette/room.js';
 import { buildRoomShell, disposeRoomGroup } from '../three/common/roomHelpers';
 import { loadRoomModels } from '../three/common/modelLoader';
 import { createRemotePlayersManager } from '../three/common/remotePlayers.js';
+import { CCTV_FRAME, aimCctvCamera, createCctvCamera, createCctvProjector } from '../three/common/cctvProjection.js';
 
 const OBSERVER_ROOM_ID = '__cctv_observer__';
 
@@ -67,7 +68,8 @@ const CCTV_CHANNELS = [
   { id: 'CAM-16', code: 'CH 16', name: '2F VIP 풀 (데크·입구)', roomKey: 'vipPool', floor: 2, pos: [15.2, 6.8, -19.5], target: [-4.0, 1.4, 8.0] },
 ];
 
-const globalThumbCache = (window.__CASHNO_CCTV_THUMBS__ ||= {});
+const globalThumbCache = (window.__CASHNO_CCTV_BACKGROUND_THUMBS__ ||= {});
+const cctvProjectors = new Map(CCTV_CHANNELS.map(cam => [cam.id, createCctvProjector(cam)]));
 
 const router = useRouter();
 
@@ -79,6 +81,8 @@ const isCapturing = ref(false);
 const isRefreshingData = ref(false);
 
 const livePlayers = ref({});
+const cctvConnected = ref(false);
+const salesLoadError = ref(false);
 
 const statusBanner = ref('');
 const errorBanner = ref('');
@@ -306,6 +310,22 @@ function getPlayersInRoom(roomKey) {
   );
 }
 
+const gridPlayers = computed(() => Object.fromEntries(CCTV_CHANNELS.map(cam => {
+  const players = getPlayersInRoom(cam.roomKey);
+  const project = cctvProjectors.get(cam.id);
+  const markers = players.flatMap(player => {
+    const style = project(player.position);
+    return style ? [{ id: player.socketId, name: player.nickname, style }] : [];
+  });
+  return [cam.id, { players, markers }];
+})));
+
+function updateCctvPlayer(player) {
+  if (!remotePlayers) return;
+  const roomId = getRoomIdByKey(player.roomId);
+  remotePlayers.upsertPlayer(roomId === player.roomId ? player : { ...player, roomId });
+}
+
 const activeCamPlayers = computed(() =>
   activeCam.value ? getPlayersInRoom(activeCam.value.roomKey) : [],
 );
@@ -355,10 +375,11 @@ function initCctvSocket() {
   const upsertLivePlayer = (p) => {
     if (!p?.socketId || p.socketId === cctvSocket?.id || p.roomId === OBSERVER_ROOM_ID) return;
     livePlayers.value = { ...livePlayers.value, [p.socketId]: p };
-    remotePlayers?.upsertPlayer(p);
+    updateCctvPlayer(p);
   };
 
   cctvSocket.on('connect', () => {
+    cctvConnected.value = true;
     cctvSocket.emit('lobby:join', {
       userId: null,
       nickname: 'CCTV_MONITOR',
@@ -368,14 +389,23 @@ function initCctvSocket() {
     });
   });
 
+  cctvSocket.on('disconnect', () => {
+    cctvConnected.value = false;
+    livePlayers.value = {};
+    remotePlayers?.dispose();
+  });
+
   cctvSocket.on('lobby:players', (list) => {
     if (!Array.isArray(list)) return;
     const nextMap = {};
     list.forEach((p) => {
       if (!p?.socketId || p.socketId === cctvSocket?.id || p.roomId === OBSERVER_ROOM_ID) return;
       nextMap[p.socketId] = p;
-      remotePlayers?.upsertPlayer(p);
+      updateCctvPlayer(p);
     });
+    for (const socketId of Object.keys(livePlayers.value)) {
+      if (!nextMap[socketId]) remotePlayers?.removePlayer(socketId);
+    }
     livePlayers.value = nextMap;
   });
 
@@ -441,38 +471,6 @@ async function createRoomGroup(roomKey = 'lobby', { enableShadow = true } = {}) 
   return roomGroup;
 }
 
-function buildThumbnailPlayerMarkers(roomKey) {
-  const group = new THREE.Group();
-  const roomPlayers = getPlayersInRoom(roomKey);
-  if (roomPlayers.length === 0) return group;
-
-  const bodyGeo = new THREE.CylinderGeometry(0.28, 0.32, 1.3, 12);
-  const headGeo = new THREE.SphereGeometry(0.24, 12, 12);
-  const ringGeo = new THREE.RingGeometry(0.45, 0.62, 20);
-  const bodyMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-  const headMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide });
-
-  roomPlayers.forEach((p) => {
-    const pos = p.position || { x: 0, y: 0, z: 0 };
-    const holder = new THREE.Group();
-    holder.position.set(pos.x ?? 0, pos.y ?? 0, pos.z ?? 0);
-
-    const body = new THREE.Mesh(bodyGeo, bodyMat);
-    body.position.y = 0.65;
-    const head = new THREE.Mesh(headGeo, headMat);
-    head.position.y = 1.52;
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.06;
-
-    holder.add(body, head, ring);
-    group.add(holder);
-  });
-
-  return group;
-}
-
 function disposeSingleView() {
   if (animFrameId) {
     cancelAnimationFrame(animFrameId);
@@ -513,7 +511,7 @@ async function captureAllCctvFeeds({ force = false } = {}) {
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
-    captureRenderer.setSize(360, 202);
+    captureRenderer.setSize(CCTV_FRAME.width, CCTV_FRAME.height);
     captureRenderer.shadowMap.enabled = false;
   }
 
@@ -524,7 +522,7 @@ async function captureAllCctvFeeds({ force = false } = {}) {
   dirLight.position.set(18, 30, 14);
   capScene.add(dirLight);
 
-  const capCamera = new THREE.PerspectiveCamera(62, 360 / 202, 0.1, 300);
+  const capCamera = createCctvCamera();
 
   const groupedByRoom = targetCams.reduce((acc, cam) => {
     (acc[cam.roomKey] ||= []).push(cam);
@@ -545,16 +543,13 @@ async function captureAllCctvFeeds({ force = false } = {}) {
         break;
       }
 
-      const markers = buildThumbnailPlayerMarkers(roomKey);
       if (roomGroup) capScene.add(roomGroup);
-      capScene.add(markers);
 
       await new Promise((resolve) => requestAnimationFrame(resolve));
 
       for (const cam of cams) {
         if (myToken !== captureToken || isDisposed) break;
-        capCamera.position.set(...cam.pos);
-        capCamera.lookAt(...cam.target);
+        aimCctvCamera(capCamera, cam);
         captureRenderer.render(capScene, capCamera);
         const dataUrl = captureRenderer.domElement.toDataURL('image/jpeg', 0.72);
         globalThumbCache[cam.id] = dataUrl;
@@ -565,8 +560,6 @@ async function captureAllCctvFeeds({ force = false } = {}) {
         capScene.remove(roomGroup);
         disposeRoomGroup(roomGroup);
       }
-      capScene.remove(markers);
-      disposeRoomGroup(markers);
     }
   } finally {
     if (myToken === captureToken) {
@@ -581,8 +574,10 @@ async function openCameraSingle(cam) {
 
   activeCam.value = cam;
   viewMode.value = 'single';
+  const requestToken = captureToken;
   await nextTick();
 
+  if (requestToken !== captureToken) return;
   disposeSingleView();
   if (!canvasHost.value || isDisposed) return;
 
@@ -617,7 +612,7 @@ async function openCameraSingle(cam) {
   canvasHost.value.appendChild(singleRenderer.domElement);
 
   const roomGroup = await createRoomGroup(cam.roomKey, { enableShadow: false });
-  if (isDisposed || viewMode.value !== 'single' || !singleScene) {
+  if (isDisposed || requestToken !== captureToken || viewMode.value !== 'single' || !singleScene) {
     if (roomGroup) disposeRoomGroup(roomGroup);
     return;
   }
@@ -628,7 +623,7 @@ async function openCameraSingle(cam) {
   const targetRoomId = getRoomIdByKey(cam.roomKey);
   remotePlayers = createRemotePlayersManager(singleScene, targetRoomId);
   remotePlayers.setCurrentRoom(targetRoomId);
-  Object.values(livePlayers.value).forEach((p) => remotePlayers.upsertPlayer(p));
+  Object.values(livePlayers.value).forEach(updateCctvPlayer);
 
   singleClock = new THREE.Clock();
   const animate = () => {
@@ -642,6 +637,7 @@ async function openCameraSingle(cam) {
 }
 
 async function backToGrid() {
+  captureToken++;
   disposeSingleView();
   viewMode.value = 'cctv';
   await nextTick();
@@ -673,10 +669,9 @@ async function loadAllData() {
       failedMessages.push(`회원 조회: ${usersRes.reason?.response?.data?.message || usersRes.reason?.message || '오류'}`);
     }
 
+    salesLoadError.value = salesRes.status === 'rejected';
     if (salesRes.status === 'fulfilled') {
       sales.value = salesRes.value.data?.data || { totals: {}, byGame: [], daily: [] };
-    } else {
-      failedMessages.push(`매출 조회: ${salesRes.reason?.response?.data?.message || salesRes.reason?.message || '오류'}`);
     }
 
     if (logsRes.status === 'fulfilled') {
@@ -851,6 +846,9 @@ onBeforeUnmount(() => {
     <main class="main-area" :class="{ 'cctv-full': activeTab === 'cctv' }">
       <p v-if="statusBanner" class="banner ok">✓ {{ statusBanner }}</p>
       <p v-if="errorBanner" class="banner err">⚠ {{ errorBanner }}</p>
+      <p v-if="salesLoadError && activeTab === 'sales'" class="banner err" role="status">
+        매출 데이터를 불러오지 못했어요.
+      </p>
 
       <!-- 16채널 풀스크린 CCTV 뷰 -->
       <template v-if="activeTab === 'cctv'">
@@ -859,19 +857,24 @@ onBeforeUnmount(() => {
             v-for="(cam, idx) in CCTV_CHANNELS"
             :key="cam.id"
             class="cctv-cell"
-            :class="{ 'has-players': getPlayersInRoom(cam.roomKey).length > 0 }"
+            :class="{ 'has-players': gridPlayers[cam.id].players.length > 0 }"
             @click="openCameraSingle(cam)"
           >
-            <img v-if="cctvThumbs[cam.id]" :src="cctvThumbs[cam.id]" :alt="cam.name" />
+            <div v-if="cctvThumbs[cam.id]" class="cctv-shot">
+              <img :src="cctvThumbs[cam.id]" :alt="cam.name" />
+              <span v-for="marker in gridPlayers[cam.id].markers" :key="marker.id"
+                class="cctv-player-marker" :style="marker.style">{{ marker.name }}</span>
+            </div>
             <div v-else class="cctv-wait">{{ cam.code }} 로딩 중...</div>
 
             <div class="cctv-top">
               <span>{{ cam.code }} · {{ cam.name }}</span>
               <span class="top-right-badges">
-                <span v-if="getPlayersInRoom(cam.roomKey).length > 0" class="live-user-badge">
-                  ● {{ getPlayersInRoom(cam.roomKey).length }}명 ({{ getPlayersInRoom(cam.roomKey).map((p) => p.nickname).join(', ') }})
+                <span v-if="gridPlayers[cam.id].players.length > 0" class="live-user-badge">
+                  ● {{ gridPlayers[cam.id].players.length }}명 ({{ gridPlayers[cam.id].players.map((p) => p.nickname).join(', ') }})
                 </span>
-                <span class="rec">● REC</span>
+                <span v-if="cctvConnected" class="rec">● REC</span>
+                <span v-else>연결 중</span>
               </span>
             </div>
             <div class="cctv-bottom">
@@ -884,7 +887,8 @@ onBeforeUnmount(() => {
         <div v-else class="single-cam-wrap">
           <div class="single-top-bar">
             <button class="back-btn" @click="backToGrid">← 16CH ({{ activeCam.code }} · {{ activeCam.name }})</button>
-            <span v-if="activeCamPlayers.length > 0" class="single-live-chip">
+            <span v-if="!cctvConnected" class="single-empty-chip">실시간 서버 연결 중</span>
+            <span v-else-if="activeCamPlayers.length > 0" class="single-live-chip">
               🟢 실시간 감시 중 · {{ activeCamPlayers.length }}명 ({{ activeCamPlayers.map((p) => p.nickname).join(', ') }})
             </span>
             <span v-else class="single-empty-chip">현재 접속 유저 없음</span>
@@ -2510,6 +2514,7 @@ onBeforeUnmount(() => {
 }
 .cctv-cell {
   position: relative;
+  container-type: size;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -2522,7 +2527,31 @@ onBeforeUnmount(() => {
   box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.55);
 }
 .cctv-cell:hover { border-color: #f3cf8b; }
-.cctv-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cctv-shot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100cqw, calc(100cqh * 360 / 202));
+  aspect-ratio: 360 / 202;
+  transform: translate(-50%, -50%);
+}
+.cctv-shot img { width: 100%; height: 100%; display: block; }
+.cctv-player-marker {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 5px;
+  border: 1px solid #4ade80;
+  border-radius: 4px;
+  background: #052e16;
+  color: #dcfce7;
+  font: 700 11px/1.25 sans-serif;
+  pointer-events: none;
+}
+.cctv-player-marker::before { content: '● '; color: #4ade80; }
 .cctv-wait {
   width: 100%;
   height: 100%;

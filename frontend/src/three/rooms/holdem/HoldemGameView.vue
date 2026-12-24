@@ -882,9 +882,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .holdem-view {
   position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: var(--casino-hud-height, 0px) 0 0;
   box-sizing: border-box;
   overflow: auto;
   z-index: 60;
@@ -1241,7 +1239,7 @@ onBeforeUnmount(() => {
 }
 .room-lock-toast {
   position: fixed;
-  top: 20px;
+  top: calc(var(--casino-hud-height, 0px) + 20px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 9999;
@@ -1258,7 +1256,7 @@ onBeforeUnmount(() => {
 }
 .viewer-waiting-banner {
   position: fixed;
-  top: 64px;
+  top: calc(var(--casino-hud-height, 0px) + 64px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 9990;
@@ -1272,7 +1270,7 @@ onBeforeUnmount(() => {
 }
 .waiting-queue-bar {
   position: fixed;
-  top: 64px;
+  top: calc(var(--casino-hud-height, 0px) + 64px);
   right: 16px;
   z-index: 9980;
   display: flex;

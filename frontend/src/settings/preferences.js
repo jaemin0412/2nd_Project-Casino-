@@ -2,7 +2,7 @@ import { computed, shallowRef } from 'vue';
 
 export const STORAGE_KEY = 'cashno.preferences.v1';
 export const DEFAULTS = Object.freeze({
-  display: 'window', resolution: 100, shadows: true, fps: 0, brightness: 100,
+  display: 'window', fullscreenOnEntry: true, resolution: 100, shadows: true, fps: 0, brightness: 100,
   master: 100, music: 25, character: 100, masterMuted: false, musicMuted: false,
   characterMuted: false, language: 'ko', hideDecoration: false,
 });

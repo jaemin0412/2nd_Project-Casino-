@@ -166,7 +166,8 @@ function openHoldem() {
   pokerMode.value = holdemInitialVariant.value === 'SEOTDA' ? 'seotda' : 'holdem';
   activeHoldem.value = true;
 }
-function closeHoldem() {
+async function closeHoldem() {
+  await settleChain;
   activeHoldem.value = false;
   disconnectHoldemSocket();
   sceneRef.value?.resumeWalk?.();

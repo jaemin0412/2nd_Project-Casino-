@@ -14,6 +14,7 @@ public class RankingSnapshotDto {
     private String vipTierCode;
     private String badgeColor;
     private Long scoreValue;
+    private Double winRate;
     private Timestamp calculatedAt;
 
     public Long getSnapshotId() { return snapshotId; }
@@ -48,6 +49,8 @@ public class RankingSnapshotDto {
 
     public Long getScoreValue() { return scoreValue; }
     public void setScoreValue(Long scoreValue) { this.scoreValue = scoreValue; }
+    public Double getWinRate() { return winRate; }
+    public void setWinRate(Double winRate) { this.winRate = winRate; }
 
     public Timestamp getCalculatedAt() { return calculatedAt; }
     public void setCalculatedAt(Timestamp calculatedAt) { this.calculatedAt = calculatedAt; }

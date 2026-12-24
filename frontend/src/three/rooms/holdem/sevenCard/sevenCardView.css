@@ -1,4 +1,4 @@
-.seven-view{position:fixed;inset:0;z-index:60;isolation:isolate;box-sizing:border-box;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:13px 18px;color:#f1eadb;font-family:'Noto Sans KR',sans-serif;font-variant-numeric:tabular-nums;background:linear-gradient(110deg,#101724b8,#151d2bc9),url(/images/seotda/wood.jpg) center/100% 90px;box-shadow:inset 0 0 130px #000;min-height:0}
+.seven-view{position:fixed;inset:var(--casino-hud-height, 0px) 0 0;z-index:60;isolation:isolate;box-sizing:border-box;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:13px 18px;color:#f1eadb;font-family:'Noto Sans KR',sans-serif;font-variant-numeric:tabular-nums;background:linear-gradient(110deg,#101724b8,#151d2bc9),url(/images/seotda/wood.jpg) center/100% 90px;box-shadow:inset 0 0 130px #000;min-height:0}
 .seven-view *{box-sizing:border-box}
 .seven-view button,.seven-view select{font-family:inherit;cursor:pointer;color:#efdfb7;background:#24334b;border:1px solid #a58c58;border-radius:6px;padding:8px 12px}
 .seven-view button:disabled,.seven-view select:disabled{opacity:.45;cursor:default}

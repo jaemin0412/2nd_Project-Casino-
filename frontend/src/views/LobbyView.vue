@@ -873,6 +873,7 @@ function restoreLobbyView() {
   color: #fde047;
 }
 .lobby-page {
+  --casino-hud-height: 60px;
   width: 100vw;
   height: 100vh;
   overflow: hidden;

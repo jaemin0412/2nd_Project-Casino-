@@ -1,28 +1,16 @@
 import * as THREE from 'three';
 
-let rankingCanvas = null;
-let rankingCtx = null;
-let rankingTexture = null;
-
-// 기본 표시용 더미 데이터 (백엔드 API 연동 전 미리보기용)
-const DEFAULT_RANKINGS = [
-  { rank: 1, nickname: 'CASH-NO_KING', tier: 'ROYAL', chips: 2450000, winRate: 68.4 },
-  { rank: 2, nickname: 'VIP_JAE', tier: 'DIAMOND', chips: 1820000, winRate: 64.1 },
-  { rank: 3, nickname: 'GOLDEN_ACE', tier: 'DIAMOND', chips: 1390000, winRate: 59.8 },
-  { rank: 4, nickname: 'LUNA_HIGH', tier: 'PLATINUM', chips: 985000, winRate: 55.2 },
-  { rank: 5, nickname: 'MIDNIGHT_7', tier: 'GOLD', chips: 740000, winRate: 51.9 },
-];
+const boards = new WeakMap();
 
 /**
  * 캔버스에 VIP 랭킹 TOP 5를 그리는 함수
- * @param {Array} list - [{ nickname, tier, chips, winRate }]
  */
-export function updateVipRankingBoard(list = DEFAULT_RANKINGS) {
-  if (!rankingCtx || !rankingCanvas || !rankingTexture) return;
+export function updateVipRankingBoard(group, list = [], updatedAt = null, status = 'live') {
+  const board = boards.get(group);
+  if (!board) return;
 
-  const ctx = rankingCtx;
-  const w = rankingCanvas.width;
-  const h = rankingCanvas.height;
+  const { ctx, canvas, texture } = board;
+  const { width: w, height: h } = canvas;
 
   // 1. 다크 배경 그라데이션
   const bg = ctx.createLinearGradient(0, 0, 0, h);
@@ -43,15 +31,10 @@ export function updateVipRankingBoard(list = DEFAULT_RANKINGS) {
   ctx.fillText('CASH-NO VIP LIVE RANKING', 48, 76);
 
   // LIVE 배지
-  ctx.fillStyle = '#ef4444';
-  ctx.beginPath();
-  ctx.arc(w - 135, 64, 7, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#fca5a5';
+  ctx.fillStyle = status === 'live' ? '#fca5a5' : '#f5d78e';
   ctx.font = 'bold 20px sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText('LIVE TOP 5', w - 48, 72);
+  ctx.fillText(status === 'live' ? 'LIVE TOP 5' : status === 'error' ? '갱신 지연' : '연결 대기', w - 48, 72);
 
   // 헤더 구분선
   ctx.strokeStyle = 'rgba(212, 175, 55, 0.5)';
@@ -73,7 +56,7 @@ export function updateVipRankingBoard(list = DEFAULT_RANKINGS) {
   ctx.fillText('CHIPS', w - 56, 134);
 
   // 4. 랭킹 리스트 (최대 5명)
-  const top5 = (list && list.length ? list : DEFAULT_RANKINGS).slice(0, 5);
+  const top5 = list.slice(0, 5);
   const startY = 160;
   const rowH = 62;
 
@@ -95,7 +78,7 @@ export function updateVipRankingBoard(list = DEFAULT_RANKINGS) {
     // 닉네임
     ctx.fillStyle = '#ffffff';
     ctx.font = idx === 0 ? 'bold 25px sans-serif' : '24px sans-serif';
-    ctx.fillText(String(item.nickname || 'GUEST').slice(0, 14), 165, y + 30);
+    ctx.fillText(String(item.nickname || 'GUEST').slice(0, 14), 165, y + 30, 285);
 
     // 티어
     ctx.fillStyle = '#f5d78e';
@@ -103,27 +86,43 @@ export function updateVipRankingBoard(list = DEFAULT_RANKINGS) {
     ctx.fillText(String(item.tier || 'VIP'), 475, y + 29);
 
     // 승률
-    const winRateText = item.winRate !== undefined ? `${Number(item.winRate).toFixed(1)}%` : '-';
+    const winRateText = item.winRate != null && Number.isFinite(Number(item.winRate))
+      ? `${Number(item.winRate).toFixed(1)}%`
+      : '-';
     ctx.fillStyle = '#86efac';
     ctx.font = '22px sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(winRateText, 735, y + 30);
 
     // 보유 칩
-    const chipsText = `${Number(item.chips || 0).toLocaleString()} C`;
+    const chipsText = item.chips != null && Number.isFinite(Number(item.chips))
+      ? `${Number(item.chips).toLocaleString('ko-KR')} C`
+      : '-';
     ctx.fillStyle = '#fde047';
     ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(chipsText, w - 56, y + 30);
+    ctx.fillText(chipsText, w - 56, y + 30, 212);
   });
 
-  // 5. 하단 갱신 시각 표시
-  const nowStr = new Date().toLocaleTimeString('ko-KR', { hour12: false });
-  ctx.fillStyle = '#6b7280';
-  ctx.font = '16px sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillText(`UPDATED ${nowStr}`, w - 48, h - 28);
+  if (!top5.length) {
+    ctx.fillStyle = '#d1d5db';
+    ctx.font = '24px "Malgun Gothic", sans-serif';
+    ctx.textAlign = 'center';
+    const emptyMessage = {
+      error: '랭킹을 불러오지 못했어요.',
+      idle: '랭킹 데이터를 기다리는 중이에요.',
+      live: '표시할 랭킹이 없어요.',
+    };
+    ctx.fillText(emptyMessage[status], w / 2, h / 2);
+  }
 
-  rankingTexture.needsUpdate = true;
+  if (updatedAt) {
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`UPDATED ${updatedAt.toLocaleTimeString('ko-KR', { hour12: false })}`, w - 48, h - 28);
+  }
+
+  texture.needsUpdate = true;
 }
 
 /**
@@ -134,17 +133,19 @@ export function buildVipRankingScreen(group) {
   screenGroup.name = 'vip-ranking-screen';
 
   // 캔버스 & 텍스처 초기화
-  rankingCanvas = document.createElement('canvas');
-  rankingCanvas.width = 1024;
-  rankingCanvas.height = 512;
-  rankingCtx = rankingCanvas.getContext('2d');
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
 
-  rankingTexture = new THREE.CanvasTexture(rankingCanvas);
-  rankingTexture.colorSpace = THREE.SRGBColorSpace;
-  rankingTexture.minFilter = THREE.LinearFilter;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
 
-  // 초기 화면 렌더링
-  updateVipRankingBoard(DEFAULT_RANKINGS);
+  if (ctx) {
+    boards.set(group, { canvas, ctx, texture });
+    updateVipRankingBoard(group, [], null, 'idle');
+  }
 
   const screenW = 5.4;
   const screenH = 2.7;
@@ -159,7 +160,7 @@ export function buildVipRankingScreen(group) {
   // 실제 디스플레이 패널 (자체 발광 효과로 어두운 실내에서도 선명하게 유지)
   const displayMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(screenW, screenH),
-    new THREE.MeshBasicMaterial({ map: rankingTexture })
+    new THREE.MeshBasicMaterial({ map: texture })
   );
   displayMesh.position.z = 0.08;
   screenGroup.add(displayMesh);

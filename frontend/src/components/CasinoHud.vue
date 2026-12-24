@@ -106,7 +106,7 @@ async function handleLogout() {
   top: 0;
   left: 0;
   right: 0;
-  height: 60px;
+  height: var(--casino-hud-height, 60px);
   padding: 0 24px;
   display: flex;
   align-items: center;

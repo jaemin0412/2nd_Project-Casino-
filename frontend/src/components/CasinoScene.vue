@@ -503,8 +503,8 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
   currentRoomId.value = nextRoom.id;
   remotePlayers?.setCurrentRoom(nextRoom.id);
 
-  if (nextRoom.id.toLowerCase().includes('vip')) {
-    startVipRankingSync();
+  if (nextRoom.id === 'vip-lounge-room') {
+    startVipRankingSync(currentRoomGroup);
   } else {
     stopVipRankingSync();
   }

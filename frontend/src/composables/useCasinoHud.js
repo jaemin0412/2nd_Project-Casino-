@@ -36,6 +36,7 @@ export function useCasinoHud(emit) {
   let deltaTimer = null;
   let noticeTimer = null;
   let vipRankTimer = null;
+  let vipRankSync = null;
 
   const isVipUser = computed(() => {
     if (Number(hudProfile.value.vipTierLevel || 0) >= 2) return true;
@@ -176,35 +177,48 @@ export function useCasinoHud(emit) {
     return row.rank ?? row.ranking ?? row.rankNo ?? row.rankOrder ?? idx + 1;
   };
 
-  // 백엔드 실시간 랭킹 API → 3D VIP 랭킹 보드 갱신
-  const refreshVipRanking = async () => {
-    try {
-      const res = await apiRequest('/api/ranks/live?limit=10', { method: 'GET' });
-      const raw = res?.data;
-      const list = Array.isArray(raw)
-        ? raw
-        : raw?.rankings ?? raw?.list ?? raw?.items ?? raw?.content ?? [];
-      if (!list.length) return;
-
-      const formatted = list.slice(0, 5).map((row, idx) => ({
-        rank: row.rank ?? row.ranking ?? row.rankNo ?? idx + 1,
-        nickname: row.nickname || row.userName || row.email || `VIP #${row.userId ?? idx + 1}`,
-        tier: row.vipTierName || row.vipTierCode || 'VIP',
-        chips: Number(row.chipBalance ?? row.totalProfit ?? row.score ?? 0),
-      }));
-      updateVipRankingBoard(formatted);
-    } catch (err) {
-      console.warn('[VIP 랭킹 보드 연동 오류]', err);
-    }
-  };
-
-  const startVipRankingSync = () => {
+  const startVipRankingSync = (roomGroup) => {
     stopVipRankingSync();
-    refreshVipRanking();
-    vipRankTimer = setInterval(refreshVipRanking, 30000);
+    const sync = { controller: new AbortController(), rows: [], updatedAt: null, busy: false };
+    vipRankSync = sync;
+    const { signal } = sync.controller;
+
+    async function refresh() {
+      if (signal.aborted || sync.busy) return;
+      sync.busy = true;
+      try {
+        const res = await apiRequest('/api/ranks/live?metricType=BALANCE&limit=5', { signal, cache: 'no-store' });
+        if (signal.aborted) return;
+        const raw = res?.data;
+        const list = Array.isArray(raw)
+          ? raw
+          : raw?.rankings ?? raw?.list ?? raw?.items ?? raw?.content;
+        if (!Array.isArray(list)) throw new Error('Invalid live ranking response');
+        sync.rows = list.slice(0, 5).map((row, idx) => ({
+          rank: row.rankNo ?? row.rank ?? row.ranking ?? idx + 1,
+          nickname: row.nickname || row.userName || `VIP #${idx + 1}`,
+          tier: row.vipTierName || row.vipTierCode || 'VIP',
+          chips: row.scoreValue ?? row.chipBalance ?? row.metricValue ?? row.score ?? null,
+          winRate: row.winRate ?? null,
+        }));
+        sync.updatedAt = new Date();
+        updateVipRankingBoard(roomGroup, sync.rows, sync.updatedAt);
+      } catch (err) {
+        if (signal.aborted) return;
+        updateVipRankingBoard(roomGroup, sync.rows, sync.updatedAt, 'error');
+        console.warn('[VIP 랭킹 보드 연동 오류]', err);
+      } finally {
+        sync.busy = false;
+      }
+    }
+
+    void refresh();
+    vipRankTimer = setInterval(refresh, 30000);
   };
 
   const stopVipRankingSync = () => {
+    vipRankSync?.controller.abort();
+    vipRankSync = null;
     clearInterval(vipRankTimer);
     vipRankTimer = null;
   };

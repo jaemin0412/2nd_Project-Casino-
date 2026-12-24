@@ -47,7 +47,10 @@
                u.vip_tier_level,
                vt.tier_code AS vip_tier_code,
                vt.badge_color,
-               u.chip_balance AS score_value
+               u.chip_balance AS score_value,
+               (SELECT ROUND(100.0 * SUM(s.win_count) / NULLIF(SUM(s.total_plays), 0), 1)
+                FROM user_game_stats s
+                WHERE s.user_id = u.user_id) AS win_rate
         FROM users u
         LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
         ORDER BY u.chip_balance DESC, u.user_id ASC

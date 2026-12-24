@@ -1,5 +1,5 @@
 <script setup>
-import {useGameSession} from '../composables/common/useGameSession.js';
+import { useGameSession } from '../composables/common/useGameSession.js';
 
 import { computed, ref, shallowRef, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent, watch } from 'vue';
 import BaccaratGameView from '../components/games/baccarat/BaccaratGameView.vue';
@@ -22,11 +22,9 @@ import RankingModal from '../components/RankingModal.vue';
 import { useRouter } from 'vue-router';
 import { io } from 'socket.io-client';
 
+const LOBBY_VIEW_STORAGE_KEY = 'cashno:lobby-view-restore';
+
 const router = useRouter();
-async function exitByElevator() {
-  await auth.logout();
-  await router.replace('/login');
-}
 const auth = useAuthStore();
 const sceneRef = ref(null);
 const tablePlayHudRef = ref(null);
@@ -36,29 +34,95 @@ const roomId = ref(null);
 const equippedSkin = ref(null);
 const pokerMode = ref('holdem');
 let previousHtmlLanguage;
+let lobbyViewInitialized = false;
+
+function clearPersistedLobbyView() {
+  try {
+    sessionStorage.removeItem(LOBBY_VIEW_STORAGE_KEY);
+  } catch {
+    // 저장소 접근 불가 시 무시
+  }
+}
+
+function persistLobbyView() {
+  if (!lobbyViewInitialized) return;
+  try {
+    const payload = {
+      roomId: roomId.value,
+      roomRestore: roomRestore.value,
+      savedAt: Date.now(),
+    };
+    sessionStorage.setItem(LOBBY_VIEW_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // 저장소 접근 불가 시 무시
+  }
+}
+
+function restoreLobbyView() {
+  try {
+    const raw = sessionStorage.getItem(LOBBY_VIEW_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    const savedRoomId = parsed?.roomId;
+    if (savedRoomId && savedRoomId !== 'entrance-room') {
+      roomId.value = savedRoomId;
+    }
+    if (parsed?.roomRestore && typeof parsed.roomRestore === 'object') {
+      const restoredRoomId =
+        parsed.roomRestore.roomId && parsed.roomRestore.roomId !== 'entrance-room'
+          ? parsed.roomRestore.roomId
+          : 'lobby-room';
+      roomRestore.value = {
+        ...parsed.roomRestore,
+        roomId: restoredRoomId,
+      };
+    } else if (savedRoomId && savedRoomId !== 'entrance-room') {
+      roomRestore.value = { roomId: savedRoomId };
+    }
+  } catch {
+    // 손상된 상태 무시
+  }
+}
+
+async function exitByElevator() {
+  clearPersistedLobbyView();
+  roomRestore.value = null;
+  roomId.value = null;
+  await auth.logout();
+  await router.replace('/login');
+}
 
 function openMenu(kind, trigger) {
   openGameMenu(kind, trigger, (event, code) => menuRef.value?.handleKey(event, code) ?? false);
 }
 
+restoreLobbyView();
+
 onMounted(() => {
+  lobbyViewInitialized = true;
   previousHtmlLanguage = document.documentElement.lang;
   document.documentElement.lang = HTML_LANGUAGE[preferences.value.language];
+  persistLobbyView();
 });
 watch(() => preferences.value.language, language => {
   document.documentElement.lang = HTML_LANGUAGE[language];
 });
 onBeforeUnmount(() => {
+  persistLobbyView();
   closeGameMenu({ restoreFocus: false });
   if (previousHtmlLanguage !== undefined) document.documentElement.lang = previousHtmlLanguage;
 });
 
 const slotMachineId = ref('slot-left-1');
 const roomRestore = ref(null);
+watch([roomId, roomRestore], () => {
+  persistLobbyView();
+}, { deep: true });
+
 const baccaratController = shallowRef(null);
 const baccaratHud = ref(null);
-const baccaratBet = ref({unit:500,amount:0,option:null});
-function onChipPlaced(bet){baccaratHud.value?.placeChip(bet);}
+const baccaratBet = ref({ unit: 500, amount: 0, option: null });
+function onChipPlaced(bet) { baccaratHud.value?.placeChip(bet); }
 let baccaratBoot, bootTimer;
 const baccarat = {
   capture() {
@@ -66,16 +130,16 @@ const baccarat = {
     sceneRef.value?.prepareForGameExit();
     baccaratController.value = null;
     baccaratBoot = {};
-    baccaratBoot.promise = new Promise((resolve,reject)=>{baccaratBoot.resolve=resolve;baccaratBoot.reject=reject;});
-    bootTimer=setTimeout(()=>baccaratBoot?.reject(new Error('바카라 로딩 시간이 초과되었습니다.')),90000);
+    baccaratBoot.promise = new Promise((resolve, reject) => { baccaratBoot.resolve = resolve; baccaratBoot.reject = reject; });
+    bootTimer = setTimeout(() => baccaratBoot?.reject(new Error('바카라 로딩 시간이 초과되었습니다.')), 90000);
   },
-  async enter(){await nextTick();return baccaratBoot.promise;},
-  get(){return baccaratController.value;},
-  leave(){clearTimeout(bootTimer);baccaratBoot?.reject(new Error('바카라 입장이 취소되었습니다.'));baccaratController.value?.cancel();baccaratController.value=null;},
+  async enter() { await nextTick(); return baccaratBoot.promise; },
+  get() { return baccaratController.value; },
+  leave() { clearTimeout(bootTimer); baccaratBoot?.reject(new Error('바카라 입장이 취소되었습니다.')); baccaratController.value?.cancel(); baccaratController.value = null; },
 };
-function onBaccaratReady(game){clearTimeout(bootTimer);baccaratController.value=game;baccaratBoot?.resolve(game);}
-function onBaccaratError(error){clearTimeout(bootTimer);baccaratBoot?.reject(error);}
-const {baccaratTable,handleBaccaratState,activeGame,activeRoom,recentRounds,playing,lastResult,refreshRoomState,handleSelectTable,handleStandUp,handlePlay}=useGameSession({
+function onBaccaratReady(game) { clearTimeout(bootTimer); baccaratController.value = game; baccaratBoot?.resolve(game); }
+function onBaccaratError(error) { clearTimeout(bootTimer); baccaratBoot?.reject(error); }
+const { baccaratTable, handleBaccaratState, activeGame, activeRoom, recentRounds, playing, lastResult, refreshRoomState, handleSelectTable, handleStandUp, handlePlay } = useGameSession({
   api, auth, sceneRef, notify, dispatchHudSync, sound, baccarat,
   getSlotMachineId: () => slotMachineId.value,
   presentSlotResult: (result) => sceneRef.value?.slotRound('presentSlot', result),
@@ -176,19 +240,31 @@ const BaccaratSpectator = defineAsyncComponent(() => import('../components/games
 const watchingBaccarat = ref(false);
 const BlackjackSpectator = defineAsyncComponent(() => import('../components/games/blackjack/BlackjackSpectator.vue'));
 const watchingBlackjack = ref(false);
-const BlackjackGameView=defineAsyncComponent(()=>import('../components/games/blackjack/BlackjackGameView.vue'));
-const activeBlackjack=ref(null),blackjackEntering=ref(false);
-async function enterBlackjack(){
-  if(blackjackEntering.value||activeBlackjack.value)return;blackjackEntering.value=true;
-  try{const captured=sceneRef.value?.captureView?.()||roomRestore.value;const match=/^bj-player-([1-6])$/.exec(captured?.seatId||'');const res=await api.post('/blackjack/join',{preferredSeat:match?Number(match[1]):3});roomRestore.value=captured;sceneRef.value?.prepareForGameExit();activeBlackjack.value=res.data.data;}
-  catch(e){notify(e.response?.data?.message||'블랙잭 입장에 실패했습니다.');sceneRef.value?.resumeWalk();}finally{blackjackEntering.value=false;}
+const BlackjackGameView = defineAsyncComponent(() => import('../components/games/blackjack/BlackjackGameView.vue'));
+const activeBlackjack = ref(null), blackjackEntering = ref(false);
+async function enterBlackjack() {
+  if (blackjackEntering.value || activeBlackjack.value) return;
+  blackjackEntering.value = true;
+  try {
+    const captured = sceneRef.value?.captureView?.() || roomRestore.value;
+    const match = /^bj-player-([1-6])$/.exec(captured?.seatId || '');
+    const res = await api.post('/blackjack/join', { preferredSeat: match ? Number(match[1]) : 3 });
+    roomRestore.value = captured;
+    sceneRef.value?.prepareForGameExit();
+    activeBlackjack.value = res.data.data;
+  } catch (e) {
+    notify(e.response?.data?.message || '블랙잭 입장에 실패했습니다.');
+    sceneRef.value?.resumeWalk();
+  } finally {
+    blackjackEntering.value = false;
+  }
 }
-function onBlackjackBalance(balance){if(auth.user&&Number.isFinite(balance)){auth.user.chipBalance=balance;dispatchHudSync(balance);}}
-function onBlackjackSettled(){auth.fetchMe().then(()=>dispatchHudSync(auth.user?.chipBalance)).catch(()=>{});}
-function closeBlackjack(){activeBlackjack.value=null;}
+function onBlackjackBalance(balance) { if (auth.user && Number.isFinite(balance)) { auth.user.chipBalance = balance; dispatchHudSync(balance); } }
+function onBlackjackSettled() { auth.fetchMe().then(() => dispatchHudSync(auth.user?.chipBalance)).catch(() => {}); }
+function closeBlackjack() { activeBlackjack.value = null; }
 const DiceGameView = defineAsyncComponent(() => import('../components/games/dice/DiceGameView.vue'));
 const activeDice = ref(false);
-function closeDice(){activeDice.value=false;auth.fetchMe().then(()=>dispatchHudSync(auth.user?.chipBalance)).catch(()=>{});}
+function closeDice() { activeDice.value = false; auth.fetchMe().then(() => dispatchHudSync(auth.user?.chipBalance)).catch(() => {}); }
 function enterDice() {
   if (activeDice.value || activeBlackjack.value || activeGame.value) return;
   roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
@@ -287,7 +363,7 @@ function closeTablet() {
 }
 
 function openCardGame(gameCode) {
-  if(gameCode==='BLACKJACK')return enterBlackjack();
+  if (gameCode === 'BLACKJACK') return enterBlackjack();
   if (gameCode === 'DICE') return enterDice();
   activeCardGame.value = gameCode;
   sceneRef.value?.pauseWalk();
@@ -309,7 +385,7 @@ function onGlobalKeyDown(e) {
 }
 
 onMounted(() => window.addEventListener('keydown', onGlobalKeyDown));
-onBeforeUnmount(() => { clearTimeout(bootTimer);baccarat.leave();window.removeEventListener('keydown', onGlobalKeyDown); });
+onBeforeUnmount(() => { clearTimeout(bootTimer); baccarat.leave(); window.removeEventListener('keydown', onGlobalKeyDown); });
 onBeforeUnmount(() => {
   dailyViewDisposed = true;
   clearTimeout(dailyResetTimer);
@@ -518,7 +594,7 @@ async function handleOpenZone(zoneId, zonePosition) {
     watchingBaccarat.value = true;
     return;
   }
-if (zoneId === 'blackjack-spectate') {
+  if (zoneId === 'blackjack-spectate') {
     roomRestore.value = sceneRef.value?.captureView?.() || roomRestore.value;
     sceneRef.value?.prepareForGameExit();
     watchingBlackjack.value = true;
@@ -543,38 +619,6 @@ if (zoneId === 'blackjack-spectate') {
   if (gameCode === 'SLOT') slotMachineId.value = zoneId;
   await handleSelectTable(gameCode, zonePosition);
 }
-
-const LOBBY_VIEW_STORAGE_KEY = 'cashno:lobby-view-restore';
-
-function persistLobbyView() {
-  try {
-    const payload = {
-      roomId: roomId.value,
-      roomRestore: roomRestore.value,
-      savedAt: Date.now(),
-    };
-    sessionStorage.setItem(LOBBY_VIEW_STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    // 저장소 접근 불가 시 무시
-  }
-}
-
-function restoreLobbyView() {
-  try {
-    const raw = sessionStorage.getItem(LOBBY_VIEW_STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (parsed?.roomId && !['lobby-room', 'entrance-room'].includes(parsed.roomId)) {
-      roomId.value = parsed.roomId;
-    }
-    if (parsed?.roomRestore && typeof parsed.roomRestore === 'object') {
-      roomRestore.value = parsed.roomRestore;
-    }
-  } catch {
-    // 손상된 상태 무시
-  }
-}
-
 </script>
 
 <template>
@@ -761,11 +805,10 @@ function restoreLobbyView() {
             </button>
           </div>
 
-          
-<p v-if="missionError" role="alert">미션을 불러오지 못했어요. 진행도 새로고침을 눌러 주세요.</p>
-<p v-else-if="loadingMissions && !missions.length" role="status">미션을 불러오는 중…</p>
-<p v-else-if="!missions.length">표시할 미션이 없어요.</p>
-<div v-else class="mission-list">
+          <p v-if="missionError" role="alert">미션을 불러오지 못했어요. 진행도 새로고침을 눌러 주세요.</p>
+          <p v-else-if="loadingMissions && !missions.length" role="status">미션을 불러오는 중…</p>
+          <p v-else-if="!missions.length">표시할 미션이 없어요.</p>
+          <div v-else class="mission-list">
             <div v-for="m in missions" :key="m.code" class="mission-card">
               <div class="mission-info">
                 <div class="mission-title">{{ m.title }}</div>
@@ -797,7 +840,7 @@ function restoreLobbyView() {
             </div>
           </div>
         </div>
-      </template> 
+      </template>
     </CasinoTablet>
 
     <div v-if="statusToast" class="status-toast">{{ statusToast }}</div>

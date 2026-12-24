@@ -13,7 +13,6 @@
       </button>
       <GameCameraOptions v-model:preview="preview" v-model:left-hand="swapHand" v-model:head-look="headEnabled" :active="cameraOn">
         <video ref="video" muted playsinline aria-hidden="true"></video>
-
       </GameCameraOptions>
       <template v-if="cameraOn">
         <span class="tracking" :class="{ live: handPresent }">{{ handPresent ? '● 오른손 인식 중' : '○ 오른손을 보여주세요' }}</span>
@@ -30,9 +29,7 @@
         <details>
           <summary>인식 설정</summary>
           <label>검지 감도 <input v-model.number="handSensitivity" aria-label="검지 감도" type="range" min=".7" max="1.4" step=".1" /></label>
-
           <label><input v-model="headReverse" type="checkbox" /> 고개 좌우 반전</label>
-
         </details>
       </template>
       <button v-if="state.game" :disabled="busy" @click="send('menu')">게임 선택</button>
@@ -48,7 +45,6 @@
       </section>
       <button @click="guide?.close()">닫기 (Esc)</button>
     </dialog>
-
 
     <Transition>
       <section v-if="showDice" class="upper glass reveal" :key="revealKey" aria-label="주사위 결과">
@@ -80,19 +76,19 @@
     <Transition>
       <section v-if="!state.game || showLower" :key="state.game ? state.phase : 'guide'" class="lower glass" :class="{ 'is-selector': !state.game }">
         <template v-if="!state.game">
-        <div class="game-options" aria-label="게임 선택">
-          <button v-for="game in games" :key="game.id"
-            :aria-pressed="selected === game.id" :data-focus="focused === game.id" @focus="focusOption(game.id)" @mouseenter="focusOption(game.id)" @click="focusOption(game.id)">
-            <span class="game-name">{{ game.title }} <small lang="en">{{ game.english }}</small></span>
-            <span class="game-dice-mark" aria-hidden="true">
-              <span v-for="(_, index) in game.count" :key="index" class="die-face">
-                <i v-for="pip in pips[index + 2]" :key="pip" :style="{ gridArea: pip }"></i>
+          <div class="game-options" aria-label="게임 선택">
+            <button v-for="game in games" :key="game.id"
+              :aria-pressed="selected === game.id" :data-focus="focused === game.id" @focus="focusOption(game.id)" @mouseenter="focusOption(game.id)" @click="focusOption(game.id)">
+              <span class="game-name">{{ game.title }} <small lang="en">{{ game.english }}</small></span>
+              <span class="game-dice-mark" aria-hidden="true">
+                <span v-for="(_, index) in game.count" :key="index" class="die-face">
+                  <i v-for="pip in pips[index + 2]" :key="pip" :style="{ gridArea: pip }"></i>
+                </span>
               </span>
-            </span>
-            <small v-if="game.id === 'CRAPS' && state.connected < 2" class="lock-note">혼자라면 딜러가 굴려요</small>
-            <small v-else>주사위 {{ game.count }}개</small>
-          </button>
-        </div>
+              <small v-if="game.id === 'CRAPS' && state.connected < 2" class="lock-note">혼자라면 딜러가 굴려요</small>
+              <small v-else>주사위 {{ game.count }}개</small>
+            </button>
+          </div>
           <div class="selection-detail">
             <div>
               <h1>{{ selectedGame.question }}</h1>
@@ -187,7 +183,7 @@ import '../common/chipVisual.css';
 import { games, pips } from '../../../games/dice/guide.js';
 import { createDiceStage } from '../../../three/games/dice/diceStage.js';
 
-const emit = defineEmits(['exit','balance']);
+const emit = defineEmits(['exit', 'balance']);
 const chips = [100, 500, 1000, 5000];
 const choiceArt = {
   SMALL: { dice: [1, 2, 3], hint: '합계 4–10 · 예시' },
@@ -227,7 +223,7 @@ function calibrate() {
 }
 
 const selectedGame = computed(() => games.find(game => game.id === (state.value.game || selected.value)) || games[0]);
-const showDice = computed(() => state.value.dice?.length > 0 && ['RESULT','SHOOT'].includes(state.value.phase));
+const showDice = computed(() => state.value.dice?.length > 0 && ['RESULT', 'SHOOT'].includes(state.value.phase));
 const showLower = computed(() => !['SHUFFLE', 'ROLL'].includes(state.value.phase) && (state.value.phase !== 'RESULT' || Boolean(state.value.amount)));
 const total = computed(() => state.value.dice?.reduce((sum, die) => sum + die, 0));
 const revealDelay = computed(() => state.value.game === 'CRAPS' ? 120 : 850);
@@ -254,9 +250,9 @@ const diceErrors = {
   DICE_INSUFFICIENT_CHIPS: '선택한 금액만큼 보유 칩이 없습니다.',
   DICE_SETTLEMENT_FAILED: '칩 정산을 완료하지 못했어요. 잠시 뒤 잔액을 다시 확인해 주세요.',
 };
-function diceError(error, action) {
-  const status = error.response?.status;
-  const message = error.response?.data?.message;
+function diceError(err, action) {
+  const status = err.response?.status;
+  const message = err.response?.data?.message;
   if (diceErrors[message]) return diceErrors[message];
   if (status === 401 || status === 403) return '다이스에 접속할 수 없어요. 로그인 상태를 확인해 주세요.';
   return {
@@ -355,25 +351,27 @@ async function openGameSelection() {
     const initial = response.data?.data;
     if (!initial?.accountWallet) {
       error.value = '계정 칩 서비스에 연결하는 중이에요.';
+      clearTimeout(pollTimer);
       pollTimer = setTimeout(openGameSelection, 1500);
       return;
     }
     consecutivePollErrors = 0;
     error.value = '';
     publish(initial);
-    poll();
+    void poll();
   } catch (e) {
-    if (dead || leaving.value) return;
+    if (dead || leaving.value || abort.signal.aborted) return;
     const status = e.response?.status;
     error.value = status === 500
-      ? '주사위 서버 내부 오류(500)가 발생했습니다. 서버 로그를 확인해 주세요.'
+      ? '주사위 서버 오류(500) · 서버 로그 확인 필요'
       : diceError(e, 'select');
+    clearTimeout(pollTimer);
     pollTimer = setTimeout(openGameSelection, 3000);
   }
 }
 
 async function poll() {
-  if (dead || leaving.value) return;
+  if (dead || leaving.value || abort.signal.aborted) return;
   let nextDelay = 550;
   try {
     const response = await api.get('/dice/state', { signal: abort.signal, timeout: 5000 });
@@ -385,16 +383,15 @@ async function poll() {
     error.value = '';
     publish(next);
   } catch (e) {
-    if (dead || leaving.value) return;
+    if (dead || leaving.value || abort.signal.aborted) return;
     consecutivePollErrors += 1;
     const status = e.response?.status;
     error.value = status === 500
-      ? `주사위 서버 오류(500)로 연결이 중단되었습니다. (재시도 ${consecutivePollErrors}회)`
+      ? `주사위 서버 오류(500) · 재시도 ${consecutivePollErrors}회`
       : '주사위 서버에 연결하지 못했습니다.';
-    // 500 반복 시 지수 백오프 (최대 10초)
     nextDelay = Math.min(10000, 1000 * (2 ** Math.min(consecutivePollErrors - 1, 3)));
   } finally {
-    if (!dead && !leaving.value) {
+    if (!dead && !leaving.value && !abort.signal.aborted) {
       clearTimeout(pollTimer);
       pollTimer = setTimeout(poll, nextDelay);
     }
@@ -443,7 +440,7 @@ async function exit() {
   abort.abort();
   try {
     const response = await api.post('/dice/actions', { action: 'leave' }, { timeout: 2500 });
-    const latest = response.data.data;
+    const latest = response.data?.data;
     if (latest?.accountWallet && Number.isFinite(latest.balance)) emit('balance', latest.balance);
   } catch {
     // The server expires disconnected participants even if the leave request fails.
@@ -472,8 +469,8 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   dead = true;
-  abort.abort();
   clearTimeout(pollTimer);
+  abort.abort();
   window.removeEventListener('keydown', key);
   camera?.stop();
   stage.value?.dispose();
@@ -613,7 +610,7 @@ footer { position: absolute; bottom: 0; width: 100%; text-align: center; padding
 .dice-bet-card small { color: #e6d7b4; font-size: .71rem; }
 .dice-card-art { display: flex; gap: 3px; }
 .dice-card-art .die-face { width: clamp(16px, 2.6vw, 26px); height: clamp(16px, 2.6vw, 26px); }
- .dice-stake-heading { display:flex; align-items:center; justify-content:center; gap:8px; color:#ded6bc; font-size:.86rem; }
+.dice-stake-heading { display:flex; align-items:center; justify-content:center; gap:8px; color:#ded6bc; font-size:.86rem; }
 .dice-stake-heading strong { color:#ffe2a0; border:1px solid #bc9c6066; background:#162b24; border-radius:20px; padding:3px 10px; font-variant-numeric:tabular-nums; }
 .dice-choice-note { color:#e0e6da; font-size:.82rem; }
 .chuck-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); width:min(100%,590px); margin-inline:auto; gap:clamp(5px,1vw,12px); }
@@ -638,7 +635,6 @@ footer { position: absolute; bottom: 0; width: 100%; text-align: center; padding
 .dice-wallet-receipt div { display: grid; justify-items: center; min-width: 0; }
 .dice-wallet-receipt dt { color: #d9cba8; font-size: .75rem; }
 .dice-wallet-receipt dd { margin: 0; color: #fff3d3; font-weight: 700; font-variant-numeric: tabular-nums; }
-
 .verdict.push{color:#f7e1b6;font:900 clamp(2.2rem,6vw,3.8rem)/1 Arial,sans-serif;letter-spacing:.06em;text-shadow:0 3px #73582d,0 0 15px #e6c38470;animation:fail-fall .66s both;animation-delay:var(--verdict-delay)}
 .receipt-debit{color:#a8d5fe!important}.receipt-credit,.settled-win .dice-result-net strong{color:#ff737d!important}
 @media(prefers-reduced-motion:reduce){.verdict.push{animation:none;opacity:1}}
@@ -652,7 +648,7 @@ footer { position: absolute; bottom: 0; width: 100%; text-align: center; padding
   justify-content: flex-end;
   margin-top: .85rem;
 }
- .lower button.dice-back {
+.lower button.dice-back {
   margin-inline-end: auto;
   min-height: 2.55rem;
   padding-inline: 16px;

@@ -1,3 +1,4 @@
+import { bindRendererSettings, createFrameGate } from '../../../settings/graphics.js';
 import { POKER_VIEW } from './pokerTuning.js';
 import {
   isDealerPresentation,
@@ -149,7 +150,8 @@ export class PokerScene {
     };
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(host);
-    this.resize();
+    this.stopGraphics = bindRendererSettings(this.renderer, this.renderer.getPixelRatio(), this.resize);
+    this.drawFrame = createFrameGate();
     this.last = performance.now();
     this.tick(this.last);
   }
@@ -465,6 +467,7 @@ export class PokerScene {
         ease = t * t * (3 - 2 * t);
       r.mesh.position.lerpVectors(new T.Vector3(0, 1.1, 0.95), r.target, ease);
     }
+    if (!this.drawFrame(performance.now())) return;
     this.renderer.render(this.scene, this.camera);
     this.renderer.autoClear = false;
     this.renderer.clearDepth();
@@ -472,6 +475,7 @@ export class PokerScene {
     this.renderer.autoClear = true;
   };
   dispose() {
+    this.stopGraphics?.();
     this.dead = true;
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();

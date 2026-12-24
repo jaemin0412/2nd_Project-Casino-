@@ -1,3 +1,4 @@
+import { setMediaVolume } from "../../../../settings/audioMixer.js";
 import * as THREE from 'three';
 import { sound } from '../../../../utils/sound.js';
 import { createOceanWildlife } from './oceanWildlife.js';
@@ -24,7 +25,7 @@ export function createOceanRuntime({ group }) {
     if (strength <= .08 || time - lastSound < 1.4) return;
     lastSound = time;
     if (!sound.isMuted()) {
-      impactAudio.volume = Math.min(.65, .15 + strength * .48);
+      setMediaVolume(impactAudio, Math.min(.65, .15 + strength * .48));
       impactAudio.currentTime = 0;
       impactAudio.play().catch(() => {});
     }

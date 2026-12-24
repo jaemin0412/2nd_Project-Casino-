@@ -1,3 +1,4 @@
+import { bindAudioGain } from "../../../settings/audioMixer.js";
 import * as THREE from 'three';
 import { seeded } from './CombatVisuals.js';
 
@@ -15,7 +16,7 @@ function synthesize(context,name){const [duration,start,end,level]=SOUND[name];c
 }
 
 export class CombatAudio {
-  constructor(camera){this.listener=new THREE.AudioListener();camera.add(this.listener);this.buffers=new Map();this.sources=new Set();this.disposed=false;}
+  constructor(camera){this.listener=new THREE.AudioListener();bindAudioGain(this.listener.gain, 'character');camera.add(this.listener);this.buffers=new Map();this.sources=new Set();this.disposed=false;}
   unlock(){const ctx=this.listener.context;if(ctx.state==='suspended')ctx.resume().catch(()=>{});}
   async preload(){const loader=new THREE.AudioLoader();const pairs=[['fire-launch','/audio/sfx/sasuke-fireball.mp3'],['gamma-roar','/audio/sfx/hulk-shout.mp3'],['gamma-impact','/audio/sfx/hulk-land.mp3'],['electric-charge','/audio/sfx/chidori-electricity.wav']];await Promise.all(pairs.map(async([name,url])=>{try{const b=await loader.loadAsync(url);if(!this.disposed)this.buffers.set(name,b);}catch{/* Synthesized fallback. */}}));}
   play(name,position,scene){if(this.disposed||!SOUND[name]||!position)return;this.unlock();let buffer=this.buffers.get(name);if(!buffer){buffer=synthesize(this.listener.context,name);this.buffers.set(name,buffer);}const audio=new THREE.PositionalAudio(this.listener);audio.setBuffer(buffer);audio.setRefDistance(2.8);audio.setMaxDistance(26);audio.setRolloffFactor(1.2);audio.setVolume(name==='fire-launch'?.8:name.includes('impact')||name==='thunder'?.82:.6);audio.position.copy(position);scene.add(audio);this.sources.add(audio);const offset=name==='gamma-roar'&&buffer.duration>3?.46:name==='gamma-impact'&&buffer.duration>3?.06:0;audio.offset=offset;if(name==='gamma-roar')audio.duration=Math.min(.95,buffer.duration-offset);if(name==='gamma-impact')audio.duration=Math.min(1.5,buffer.duration-offset);try{audio.play();const previous=audio.source?.onended;if(audio.source)audio.source.onended=()=>{previous?.call(audio.source);this.release(audio);};}catch{this.release(audio);}}

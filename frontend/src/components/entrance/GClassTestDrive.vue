@@ -20,6 +20,7 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { setMediaVolume } from '../../settings/audioMixer.js';
 import { createGClassCockpit } from '../../three/rooms/entrance/gClassCockpit.js';
 
 const emit = defineEmits(['close']);
@@ -62,6 +63,7 @@ function toggleMute() {
 
 onMounted(() => {
   previousFocus = document.activeElement;
+  setMediaVolume(video.value, 1);
   dialog.value.showModal();
   void play();
   try { cockpit = createGClassCockpit(view.value, video.value); }

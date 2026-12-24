@@ -1,3 +1,4 @@
+import { audioOutput } from "../../../settings/audioMixer.js";
 import { prepareHulkStep } from './HulkStepSound.js';
 
 const SOUND_CONFIG = {
@@ -28,7 +29,7 @@ export class HulkSound {
       this.stepLimiter = this.context.createDynamicsCompressor();
       this.stepLimiter.threshold.value=-10;this.stepLimiter.knee.value=6;this.stepLimiter.ratio.value=5;
       this.stepLimiter.attack.value=.005;this.stepLimiter.release.value=.16;
-      this.stepLimiter.connect(this.context.destination);
+      this.stepLimiter.connect(audioOutput(this.context, 'character'));
       await Promise.all(Object.keys(SOUND_CONFIG).map(async name => {
         const response = await fetch(`/audio/sfx/hulk-${name}.mp3`);
         if (!response.ok) throw new Error(`헐크 효과음 로드 실패: ${name}`);
@@ -56,7 +57,7 @@ export class HulkSound {
     if (duration <= 0) return;
     const now = this.context.currentTime;
     source.buffer = buffer;
-    source.connect(gain).connect(name === 'step' ? this.stepLimiter : this.context.destination);
+    source.connect(gain).connect(name === 'step' ? this.stepLimiter : audioOutput(this.context, 'character'));
     gain.gain.setValueAtTime(config.volume, now);
     gain.gain.setValueAtTime(config.volume, now + Math.max(0, duration - 0.025));
     gain.gain.linearRampToValueAtTime(0, now + duration);

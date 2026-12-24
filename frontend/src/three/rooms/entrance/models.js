@@ -16,6 +16,7 @@ export const entranceModels = [
   {
     ...entranceStaffModels.staff2,
     pos: [2.9, 0, 11.8],
+    optionalDecoration: true,
     rotY: -Math.PI / 5,
     targetHeight: 2.28,
     anim: { type: 'idle' },
@@ -25,12 +26,14 @@ export const entranceModels = [
   {
     ...entranceStaffModels.staff1,
     pos: [-3.6, 0, 5.5],
+    optionalDecoration: true,
     targetHeight: 2.18,
     anim: { type: 'patrol', waypoints: [[-3.6, 5.5], [-3.6, -8.5]], speed: 1.15 },
   },
   {
     ...entranceStaffModels.staff2,
     pos: [3.6, 0, -8.5],
+    optionalDecoration: true,
     targetHeight: 2.22,
     anim: { type: 'patrol', waypoints: [[3.6, -8.5], [3.6, 5.5]], speed: 1.15 },
   },
@@ -55,6 +58,7 @@ export const entranceModels = [
   {
     ...entranceStaffModels.staff1,
     pos: [-5.6, 0, -4.5],
+    optionalDecoration: true,
     rotY: Math.PI / 3,
     targetHeight: 2.18,
     anim: { type: 'idle' },
@@ -62,6 +66,7 @@ export const entranceModels = [
   {
     ...entranceStaffModels.staff2,
     pos: [5.6, 0, 3.5],
+    optionalDecoration: true,
     rotY: -Math.PI / 3,
     targetHeight: 2.24,
     anim: { type: 'idle' },
@@ -69,6 +74,7 @@ export const entranceModels = [
   {
     ...entranceStaffModels.staff1,
     pos: [-6.4, 0, -9.8],
+    optionalDecoration: true,
     rotY: Math.PI / 2.4,
     targetHeight: 2.2,
     anim: { type: 'idle' },
@@ -76,6 +82,7 @@ export const entranceModels = [
   {
     ...entranceStaffModels.staff2,
     pos: [6.4, 0, -9.8],
+    optionalDecoration: true,
     rotY: -Math.PI / 2.4,
     targetHeight: 2.22,
     anim: { type: 'idle' },

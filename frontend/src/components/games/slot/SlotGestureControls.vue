@@ -19,6 +19,7 @@
 </template>
 
 <script setup>
+import { activeMenu } from '../../../settings/inputProtection.js';
 import GameSidePanel from '../common/GameSidePanel.vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
@@ -84,7 +85,7 @@ function onHandFrame(frame) {
   }
   const area = getHitArea(target);
   const sample = readSlotHand(frame, props.lever);
-  const blocked = props.playing || document.hidden || !document.hasFocus() || !area;
+  const blocked = props.playing || document.hidden || !document.hasFocus() || !area || Boolean(activeMenu.value);
   if (!sample || blocked) {
     cursor.value = null;
     feedback.value = gesture.update(null, { blocked: true });

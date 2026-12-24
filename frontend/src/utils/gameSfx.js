@@ -1,17 +1,10 @@
-import { roomMusicVolume } from '../composables/useRoomMusic.js';
+import { audioOutput, setMediaVolume } from '../settings/audioMixer.js';
 
 const BASE = import.meta.env.BASE_URL || '/';
 const VOICE_BASE = 'models/voice';
 const cache = new Map();
 const lastPlayedAt = new Map();
 const failedUrls = new Set();
-
-function getMasterGain() {
-  const raw = roomMusicVolume?.value;
-  if (typeof raw !== 'number' || Number.isNaN(raw)) return 0.7;
-  const normalized = raw > 1 ? raw / 100 : raw;
-  return Math.max(0, Math.min(1, normalized));
-}
 
 function playSynthFallback(kind, volume = 0.25) {
   try {
@@ -38,7 +31,7 @@ function playSynthFallback(kind, volume = 0.25) {
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(audioOutput(ctx));
     osc.start();
     osc.stop(ctx.currentTime + 0.19);
     osc.onended = () => ctx.close().catch(() => {});
@@ -53,9 +46,6 @@ function buildUrl(fileName) {
 }
 
 function tryPlayCandidates(candidates, { volume = 1, cooldownMs = 60, rate = 1, synthKind = 'click' } = {}) {
-  const master = getMasterGain();
-  if (master <= 0.001) return;
-
   const cacheKey = candidates.join('|');
   const now = performance.now();
   const prev = lastPlayedAt.get(cacheKey) ?? 0;
@@ -64,7 +54,7 @@ function tryPlayCandidates(candidates, { volume = 1, cooldownMs = 60, rate = 1, 
 
   const playFromIndex = (idx) => {
     if (idx >= candidates.length) {
-      playSynthFallback(synthKind, master * volume);
+      playSynthFallback(synthKind, 0.25 * volume);
       return;
     }
 
@@ -83,7 +73,7 @@ function tryPlayCandidates(candidates, { volume = 1, cooldownMs = 60, rate = 1, 
     }
 
     const inst = baseAudio.cloneNode();
-    inst.volume = Math.max(0, Math.min(1, master * volume));
+    setMediaVolume(inst, 0.25 * volume);
     inst.playbackRate = rate;
 
     let handled = false;

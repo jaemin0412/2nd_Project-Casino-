@@ -44,6 +44,7 @@
 </template>
 
 <script setup>
+import { activeMenu } from '../../../settings/inputProtection.js';
 import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
 import { onMounted, onBeforeUnmount, ref, watch, computed, nextTick } from 'vue';
@@ -81,7 +82,7 @@ onMounted(async()=>{
   try {
     game=new BaccaratGame(host.value,{onProgress:p=>{if(!dead)progress.value=Math.round(p);},onStatus:s=>{if(!dead)status.value=s;},onBet:bet=>emit('place-chip',bet),onConfirm:()=>emit('confirm-bet'),onSelectChip:unit=>emit('select-chip',unit),onHeadState:s=>{if(!dead)headCalibrated.value=s.calibrated;},onCommandState:s=>{if(!dead)commandState.value=s;}});
     await game.start();if(dead)return;
-    loaded.value=true;game.setBetting(props.betting,props.playing);game.bet=confirmBet;
+    loaded.value=true;game.setBetting(props.betting,props.playing);game.setInputBlocked(showHelp.value || Boolean(activeMenu.value));game.bet=confirmBet;
     game.leave=()=>{clearTimeout(pollTimer);tableAbort.abort();return api.post('/baccarat/rooms/'+props.roomId+'/leave',{}).catch(()=>{});};
     emit('ready',game);pollTable();
     await nextTick();
@@ -91,7 +92,7 @@ onMounted(async()=>{
       preferGPU:()=>false,
       onState:s=>{if(dead)return;cameraState.value=s;if(s!=='on'){handPresent.value=false;facePresent.value=false;}},
       onError:message=>{if(dead)return;cameraError.value=message;game.setCameraEnabled(false);},
-      onResult:data=>{if(dead)return;if(data.points!==undefined){handPresent.value=!!data.points;handPoints.value=data.points||[];if(data.points)lastSeen=performance.now();}if(data.faceSampled)facePresent.value=!!data.face;if(data.inputFps!==undefined)fps.value=Math.round(data.inputFps||0);if(showHelp.value){if(tutorialCamera.value)helpDialog.value?.handFrame(data);}else game.handFrame(data);},
+      onResult:data=>{if(dead)return;if(data.points!==undefined){handPresent.value=!!data.points;handPoints.value=data.points||[];if(data.points)lastSeen=performance.now();}if(data.faceSampled)facePresent.value=!!data.face;if(data.inputFps!==undefined)fps.value=Math.round(data.inputFps||0);if(activeMenu.value)return;if(showHelp.value){if(tutorialCamera.value)helpDialog.value?.handFrame(data);}else game.handFrame(data);},
     });
     game.setHeadSettings({enabled:headEnabled.value,gain:headGain.value,reverse:headReverse.value});
     void toggleCamera();
@@ -99,9 +100,9 @@ onMounted(async()=>{
   } catch(e) {if(!dead){error.value=e.message;game?.dispose();emit('error',e);}}
 });
 watch(()=>[props.playing,props.betting],()=>{game?.setBetting(props.betting,props.playing);if(handCamera)handCamera.paused=props.playing&&!tutorialCamera.value;},{deep:true});
-watch(showHelp,v=>{
-  game?.setInputBlocked(v);
-  if(!v)setTutorialCamera(false);
+watch([showHelp, activeMenu], ([help, menu]) => {
+  game?.setInputBlocked(help || Boolean(menu));
+  if (!help) setTutorialCamera(false);
 });
 function setTutorialCamera(enabled){
   tutorialCamera.value=enabled;

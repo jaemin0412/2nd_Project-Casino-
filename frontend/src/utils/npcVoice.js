@@ -1,3 +1,5 @@
+import { setMediaVolume } from '../settings/audioMixer.js';
+
 const voiceFiles = {
   'entrance-room': 'doorman-welcome.mp3',
   'roulette-room': 'roulette-guide.mp3',
@@ -29,7 +31,7 @@ export function playNpcVoice(roomId, { retryOnInput = false } = {}) {
 
   stopNpcVoice();
   const voice = new Audio(url);
-  voice.volume = 0.8;
+  setMediaVolume(voice, 0.8);
   currentVoice = voice;
   voice.play().catch((error) => {
     if (currentVoice !== voice) return;

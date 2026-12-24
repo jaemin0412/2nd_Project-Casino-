@@ -15,6 +15,7 @@
 </template>
 
 <script setup>
+import { activeMenu } from '../../../settings/inputProtection.js';
 import { classifyRouletteFist } from '../../../games/roulette/betGesture.js';
 import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
@@ -81,7 +82,7 @@ function clearInput() {
 
 function onHandFrame(frame) {
   if (state.value !== 'on') return;
-  const blocked = props.playing || document.hidden || !document.hasFocus();
+  const blocked = props.playing || document.hidden || !document.hasFocus() || Boolean(activeMenu.value);
   const now = frame.timestamp ?? performance.now();
   const points = frame.confidence >= .26 ? frame.points : null;
   const pose = classifyRouletteFist(points, frame.aspect);

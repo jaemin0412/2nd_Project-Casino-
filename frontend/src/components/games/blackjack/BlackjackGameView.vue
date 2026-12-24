@@ -235,6 +235,7 @@
 </template>
 
 <script setup>
+import { activeMenu } from '../../../settings/inputProtection.js';
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue';
 import { BlackjackScene } from '../../../three/games/blackjack/scene.js';
 import { BlackjackMenuGesture } from '../../../three/games/blackjack/blackjackMenuGesture.js';
@@ -417,6 +418,12 @@ async function act(action) {
 }
 function onFrame(data) {
   if (dead) return;
+  if (activeMenu.value) {
+    menuGesture.block();
+    victorySince = null;
+    victoryHeld = true;
+    return;
+  }
   scene?.faceFrame(data);
   if (data.faceSampled) facePresent.value = !!data.face;
   if (data.inputFps != null) fps.value = Math.round(data.inputFps);

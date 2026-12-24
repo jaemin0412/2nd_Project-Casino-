@@ -1,3 +1,4 @@
+import { bindRendererSettings, createFrameGate } from '../../../settings/graphics.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -155,7 +156,8 @@ export class BlackjackScene {
     };
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(host);
-    this.resize();
+    this.stopGraphics = bindRendererSettings(this.renderer, Math.min(devicePixelRatio || 1, 1.25), this.resize);
+    this.drawFrame = createFrameGate();
     this.last = performance.now();
     this.tick(this.last);
   }
@@ -677,6 +679,7 @@ export class BlackjackScene {
     else this.monitor.root.visible = false;
     this.camera.updateMatrixWorld();
     this.brandPopup?.update(dt);
+    if (!this.drawFrame(performance.now())) return;
     this.renderer.render(this.scene, this.camera);
     this.renderer.autoClear = false;
     this.renderer.clearDepth();
@@ -702,6 +705,7 @@ export class BlackjackScene {
     });
   }
   dispose() {
+    this.stopGraphics?.();
     if (this.dead) return;
     this.dead = true;
     cancelAnimationFrame(this.raf);

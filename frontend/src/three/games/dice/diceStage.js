@@ -1,3 +1,4 @@
+import { bindRendererSettings, createFrameGate } from '../../../settings/graphics.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -120,13 +121,16 @@ export function createDiceStage(host) {
     }));
   }).catch(error => console.warn('주사위 딜러 모델 로딩 실패', error));
 
-  const resize = new ResizeObserver(() => {
+  function resizeStage() {
     const width = host.clientWidth || 1, height = host.clientHeight || 1;
     renderer.setSize(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-  });
+  }
+  const resize = new ResizeObserver(resizeStage);
   resize.observe(host);
+  const stopGraphics = bindRendererSettings(renderer, renderer.getPixelRatio(), resizeStage);
+  const drawFrame = createFrameGate();
 
   function tick(now) {
     raf = requestAnimationFrame(tick);
@@ -174,7 +178,7 @@ export function createDiceStage(host) {
     }
     dealer?.presence(true);
     dealer?.update(handling > 0.35 ? 'SHUFFLING' : 'WAITING', now / 1000, dt);
-    renderer.render(scene, camera);
+    if (drawFrame(now)) renderer.render(scene, camera);
   }
   raf = requestAnimationFrame(tick);
 
@@ -188,6 +192,7 @@ export function createDiceStage(host) {
       state = next || {};
     },
     dispose() {
+      stopGraphics();
       dead = true;
       cancelAnimationFrame(raf);
       resize.disconnect();

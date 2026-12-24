@@ -3,6 +3,7 @@
 </template>
 
 <script setup>
+import { bindRendererSettings } from '../../../settings/graphics.js';
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -93,7 +94,7 @@ onMounted(() => {
   observer.observe(host);
   observer.observe(display);
   const stopWatching = watch(() => props.active, render, { flush: 'post' });
-  render();
+  const stopGraphics = bindRendererSettings(renderer, renderer.getPixelRatio(), null, null, render);
   void set.ready.then(render, () => {});
   function onContextLost(event) {
     event.preventDefault();
@@ -103,6 +104,7 @@ onMounted(() => {
     released = true;
     observer.disconnect();
     stopWatching();
+    stopGraphics();
     renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
     set.detachAttendant();
     disposeCabinetMeshes(scene);

@@ -3,8 +3,10 @@ import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { roomMusicVolume } from '../composables/useRoomMusic.js';
+import { preferences } from '../settings/preferences.js';
+import { t } from '../settings/i18n.js';
 
-defineEmits(['open-tablet']);
+defineEmits(['open-tablet', 'open-menu']);
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -49,7 +51,7 @@ async function handleLogout() {
 
     <div class="hud-right">
       <div class="chip-box">
-        <span class="chip-label">CHIPS</span>
+        <span class="chip-label">{{ t('chips') }}</span>
         <strong class="chip-value">{{ (auth.user.chipBalance ?? 0).toLocaleString() }}</strong>
         <span
           v-if="chipDelta"
@@ -62,27 +64,43 @@ async function handleLogout() {
       <details class="music-control">
   <summary
   class="hud-btn music-trigger"
-  aria-label="배경음악 볼륨"
+  :aria-label="t('music')"
   @dblclick="roomMusicVolume = 0"
 >
-    <span aria-hidden="true">{{ roomMusicVolume === 0 ? '🔇' : '🔊' }}</span>
+    <span aria-hidden="true">{{ roomMusicVolume === 0 || preferences.musicMuted || preferences.masterMuted || preferences.master === 0 ? '🔇' : '🔊' }}</span>
   </summary>
 
   <label class="music-panel">
-    <span>배경음악</span>
+    <span>{{ t('music') }}</span>
     <input v-model.number="roomMusicVolume" type="range" min="0" max="100" step="1" />
     <output>{{ roomMusicVolume }}%</output>
   </label>
 </details>
+      <button type="button" class="hud-btn menu-shortcut" :aria-label="t('guide')" :title="t('guide')"
+        @click="$emit('open-menu', 'guide', $event.currentTarget)">⌨ <span>{{ t('guide') }}</span></button>
+      <button type="button" class="hud-btn menu-shortcut" :aria-label="t('settings')" :title="t('settings')"
+        @click="$emit('open-menu', 'settings', $event.currentTarget)">⚙ <span>{{ t('settings') }}</span></button>
       <button class="hud-btn gold" @click="$emit('open-tablet', 'SHOP')">
-        📱 VIP 태블릿 (TAB)
+        📱 {{ t('tablet') }} (TAB)
       </button>
-      <button class="hud-btn danger" @click="handleLogout">로그아웃</button>
+      <button class="hud-btn danger" @click="handleLogout">{{ t('logout') }}</button>
     </div>
   </header>
 </template>
 
 <style scoped>
+@media (max-width: 900px) {
+  .menu-shortcut span { display: none; }
+}
+@media (max-width: 620px) {
+  .hud-bar .hud-right { gap: 4px; }
+  .hud-bar { padding-inline: 5px !important; }
+  .hud-bar .hud-btn { padding-inline: 6px; }
+  .hud-bar .nickname, .hud-bar .vip-badge { display: none; }
+}
+@media (max-width: 400px) {
+  .hud-bar .chip-box { display: none; }
+}
 .hud-bar {
   position: fixed;
   top: 0;

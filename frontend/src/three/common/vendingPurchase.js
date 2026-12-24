@@ -1,3 +1,4 @@
+import { audioOutput } from "../../settings/audioMixer.js";
 import api from '../../api';
 
 // "Vending machine" by Emma7073, CC0 1.0.
@@ -7,7 +8,7 @@ const DROP_URL = import.meta.env.BASE_URL + 'audio/sfx/vending-drop.mp3';
 function playCanDrop(audio, buffer, duckMusic) {
   const source = audio.createBufferSource();
   source.buffer = buffer;
-  source.connect(audio.destination);
+  source.connect(audioOutput(audio));
   return new Promise((resolve, reject) => {
     const restoreMusic = duckMusic();
     source.onended = () => {

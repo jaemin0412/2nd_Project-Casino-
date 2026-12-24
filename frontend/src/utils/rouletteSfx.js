@@ -1,10 +1,11 @@
 import { sound } from './sound.js';
+import { setMediaVolume } from '../settings/audioMixer.js';
 
 function createClip(file, volume) {
   const url = new URL(import.meta.env.BASE_URL + 'audio/sfx/roulette/' + file, document.baseURI);
   const clip = new Audio(url.href);
   clip.preload = 'auto';
-  clip.volume = volume;
+  setMediaVolume(clip, volume);
   return clip;
 }
 

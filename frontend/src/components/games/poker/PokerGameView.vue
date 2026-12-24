@@ -112,6 +112,8 @@
   </main>
 </template>
 <script setup>
+import { activeMenu } from '../../../settings/inputProtection.js';
+import { audioOutput } from "../../../settings/audioMixer.js";
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { PokerScene } from '../../../three/games/poker/PokerScene.js';
 import { usePokerTable } from '../../../composables/games/poker/usePokerTable.js';
@@ -283,7 +285,7 @@ function playCardSound() {
   const filter = cardAudio.createBiquadFilter();
   filter.type = 'bandpass';
   filter.frequency.value = 1500;
-  sound.connect(filter).connect(cardAudio.destination);
+  sound.connect(filter).connect(audioOutput(cardAudio));
   sound.start();
 }
 function unlockCardAudio() {
@@ -330,6 +332,10 @@ async function command(option) {
 }
 function frame(data) {
   if (dead) return;
+  if (activeMenu.value) {
+    menuGesture.block();
+    return;
+  }
   scene?.faceFrame(data);
   if (data.inputFps != null) inputFps.value = Math.round(data.inputFps);
   if (data.faceSampled)

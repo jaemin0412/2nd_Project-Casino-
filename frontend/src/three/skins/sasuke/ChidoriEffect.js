@@ -1,3 +1,4 @@
+import { setMediaVolume } from "../../../settings/audioMixer.js";
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -11,8 +12,8 @@ export class ChidoriEffect {
     this.group.add(this.light);
     this.skill = sound ? new Audio('/audio/sfx/skill-sasuke.mp3') : null;
     this.electricity = sound ? new Audio('/audio/sfx/chidori-electricity.wav') : null;
-    if (this.skill) this.skill.volume = 0.72;
-    if (this.electricity) this.electricity.volume = 0.65;
+    if (this.skill) setMediaVolume(this.skill, 0.72, 'character');
+    if (this.electricity) setMediaVolume(this.electricity, 0.65, 'character');
     this.elapsed = Infinity;
     this.materials = [];
     this.disposed = false;

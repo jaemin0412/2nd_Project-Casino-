@@ -26,6 +26,7 @@
 </template>
 
 <script setup>
+import { activeMenu } from '../../../settings/inputProtection.js';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import RouletteHandCursor from './RouletteHandCursor.vue';
 import GameCameraOptions from '../common/GameCameraOptions.vue';
@@ -114,7 +115,7 @@ function clearPointer() {
 function onHandFrame({ points, confidence = 1, aspect = 4 / 3, timestamp }) {
   const now = timestamp ?? performance.now();
   const tip = points?.[8];
-  if (!props.enabled || !props.board || document.hidden) {
+  if (!props.enabled || !props.board || document.hidden || activeMenu.value) {
     clearPointer();
     return;
   }

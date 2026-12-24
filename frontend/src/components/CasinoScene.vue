@@ -11,7 +11,7 @@
       {{ currentZoneBanner }}
     </div>
     <div v-if="!isThirdPersonView" class="crosshair"></div>
-    <button v-if="isLoggedIn && !hidePlayerHud && !isOverlayOpen" class="inventory-shortcut" @click.stop="openSecretInventory"><kbd>I</kbd> 인벤토리</button>
+    <button v-if="isLoggedIn && !hidePlayerHud && !isOverlayOpen" class="inventory-shortcut" @click.stop="openSecretInventory"><kbd>I</kbd> {{ t('inventory') }}</button>
   </div>
 
   <RoomLoadingView
@@ -78,6 +78,11 @@
 
 <script setup>
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
+import { preferences } from '../settings/preferences.js';
+import { bindRendererSettings, createFrameGate } from '../settings/graphics.js';
+import { updateDecorationVisibility } from '../settings/decoration.js';
+import { activeMenu } from '../settings/inputProtection.js';
+import { t } from '../settings/i18n.js';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -115,7 +120,7 @@ import { createChatBubble } from '../three/common/chatBubble.js';
 import { createVendingPurchase } from '../three/common/vendingPurchase.js';
 
 const props = defineProps({ restoreView: Object, hidePlayerHud: Boolean });
-const emit = defineEmits(['open-game', 'hud-updated', 'photowall-open', 'photowall-close', 'elevator-logout']);
+const emit = defineEmits(['open-game', 'hud-updated', 'photowall-open', 'photowall-close', 'elevator-logout', 'room-changed', 'skin-changed']);
 
 const {
   isLoggedIn,
@@ -236,7 +241,7 @@ function closePokerGuide() {
 
 const isOverlayOpen = computed(
   () =>
-    showPokerGuide.value || showSkinWardrobe.value || showSecretInventory.value ||
+    Boolean(activeMenu.value) || showPokerGuide.value || showSkinWardrobe.value || showSecretInventory.value ||
     elevatorPromptOpen.value || elevatorDeparting.value ||
     isGameModalOpen.value ||
     isLoginModalOpen.value ||
@@ -252,6 +257,18 @@ const freeLookTarget = new THREE.Vector3();
 
 let scene, camera, renderer, controls, animationId;
 let postFx = null;
+let stopGraphics;
+const drawFrame = createFrameGate();
+watch(() => preferences.value.hideDecoration, hidden => {
+  updateDecorationVisibility(currentRoomGroup, currentRoom?.id, hidden);
+});
+watch(activeMenu, menu => {
+  if (!menu) return;
+  resetMoveState();
+  isFreeLookActive.value = false;
+  playerAvatar?.handleKeyUp('Space');
+  playerAvatar?.handleKeyUp('KeyC');
+}, { flush: 'sync' });
 let currentRoom = null;
 let currentRoomGroup = null;
 let currentRoomRuntime = null;
@@ -475,6 +492,8 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
   scene.add(prepared.group);
   currentRoomGroup = prepared.group;
   currentRoom = nextRoom;
+  updateDecorationVisibility(currentRoomGroup, currentRoom.id, preferences.value.hideDecoration);
+  emit('room-changed', currentRoom.id);
   musicRoomId.value = nextRoom.id;
   currentRoomRuntime = runtime;
   walkableMeshes = prepared.walkable;
@@ -1038,11 +1057,14 @@ onMounted(() => {
   pmremGenerator.dispose();
 
   postFx = createPostProcessing(renderer, scene, camera, width, height);
+  stopGraphics = bindRendererSettings(renderer, Math.min(window.devicePixelRatio || 1, 1.5),
+    handleResize, postFx.composer);
   containerRef.value.appendChild(renderer.domElement);
 
   controls = new PointerLockControls(camera, renderer.domElement);
   playerAvatar = new SkinAvatarController({ scene });
   watch(() => skinShop.equippedCode.value, code => {
+    emit('skin-changed', code);
     if(code==='HULK'||code==='SASUKE'||code==='IRONMAN')prepareCombatAudio();
     playerAvatar?.setSkin(code).catch(() => showHudNotice('스킨 모델을 불러오지 못했습니다.'));
   });
@@ -1477,7 +1499,7 @@ onMounted(() => {
       stairFadeOpacity.value = 0;
     }
 
-    if (showTestDrive.value) return;
+    if (showTestDrive.value || !drawFrame(performance.now())) return;
     if (postFx) {
       postFx.composer.render();
     } else {
@@ -1521,6 +1543,7 @@ onUnmounted(() => {
   remotePlayers = null;
   playerAvatar = null;
   controls?.dispose();
+  stopGraphics?.();
   postFx?.dispose();
   renderer?.dispose();
   if (clearCacheOnExit) {

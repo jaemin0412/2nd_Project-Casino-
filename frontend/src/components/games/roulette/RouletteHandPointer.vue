@@ -27,7 +27,7 @@
 
 <script setup>
 import { activeMenu } from '../../../settings/inputProtection.js';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import RouletteHandCursor from './RouletteHandCursor.vue';
 import GameCameraOptions from '../common/GameCameraOptions.vue';
 import GameSidePanel from '../common/GameSidePanel.vue';
@@ -232,7 +232,6 @@ function toggleCamera() {
 
 watch(() => props.revision, () => { downStart = null; gesture.invalidate(); }, { flush: 'sync' });
 watch(() => props.enabled, (enabled) => { if (!enabled) clearPointer(); });
-onMounted(toggleCamera);
 
 onBeforeUnmount(() => {
   clearPointer();

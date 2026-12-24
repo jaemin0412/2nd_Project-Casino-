@@ -3,6 +3,17 @@ import { preferences, resolutionTrial, resetPreferences, setPreferences } from '
 
 const currentMode = () => document.fullscreenElement ? 'fullscreen' : 'window';
 
+export async function requestEntryFullscreen() {
+  if (!preferences.value.fullscreenOnEntry || document.fullscreenElement ||
+      !document.documentElement.requestFullscreen) return false;
+  try {
+    await document.documentElement.requestFullscreen();
+    return Boolean(document.fullscreenElement);
+  } catch {
+    return false;
+  }
+}
+
 export function useDisplayPreview() {
   const mode = shallowRef('window');
   const pending = shallowRef(null);
@@ -91,7 +102,12 @@ export function useDisplayPreview() {
       void cancel('displayTimeout');
       return;
     }
-    setPreferences({ [trial.field]: trial.field === 'display' ? currentMode() : trial.next });
+    if (trial.field === 'display') {
+      const display = currentMode();
+      setPreferences({ display, fullscreenOnEntry: display === 'fullscreen' });
+    } else {
+      setPreferences({ resolution: trial.next });
+    }
     clearTrial();
     notice.value = '';
   }

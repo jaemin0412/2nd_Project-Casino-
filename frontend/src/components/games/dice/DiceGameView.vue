@@ -485,7 +485,6 @@ onMounted(() => {
   try { stage.value = createDiceStage(host.value); }
   catch { error.value = '3D 장면을 열지 못했습니다. 버튼으로 계속 진행할 수 있어요.'; }
   window.addEventListener('keydown', key);
-  toggleCamera();
   void openGameSelection();
 });
 onBeforeUnmount(() => {

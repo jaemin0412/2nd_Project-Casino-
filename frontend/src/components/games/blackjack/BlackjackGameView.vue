@@ -604,7 +604,6 @@ onMounted(async () => {
     });
     camera.paused = !['BETTING', 'PLAYER_TURNS'].includes(state.value?.phase);
     scene?.setHead({ enabled: headEnabled.value, gain: headGain.value, reverse: headReverse.value });
-    void toggleCamera();
   } catch (e) {
     if (!dead) bootError.value = e.message;
   }

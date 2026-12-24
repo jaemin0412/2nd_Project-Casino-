@@ -2,6 +2,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoomGuards } from './useRoomGuards.js';
+import { usePokerExit } from './usePokerExit.js';
 import SeotdaSeat from './seotda/SeotdaSeat.vue';
 import SeotdaSeatPicker from './seotda/SeotdaSeatPicker.vue';
 import SeotdaCard from './seotda/SeotdaCard.vue';
@@ -299,7 +300,7 @@ async function sitFirstAvailableSeat() {
 
 async function onStartOrNextHand() {
   clearTimeout(autoNextTimer);
-  if (isStartingHand.value || !props.socket?.connected) return;
+  if (leaving.value || isStartingHand.value || !props.socket?.connected) return;
   selectedDiscardId.value = null;
   isDiscarding.value = false;
   isStartingHand.value = true;
@@ -307,7 +308,7 @@ async function onStartOrNextHand() {
   try {
     if (!humanSeat.value) {
       const sitRes = await sitFirstAvailableSeat();
-      if (!sitRes?.ok || sitRes?.queuedForNextHand) return;
+      if (leaving.value || !sitRes?.ok || sitRes?.queuedForNextHand) return;
     }
 
     const res = await emitWithAck('table:start', {
@@ -458,19 +459,19 @@ async function onChangeBotCount() {
 }
 
 function onExit() {
-  presentation.dispose();
   clearTimeout(autoNextTimer);
-  if (props.socket) {
-    props.socket.off('table:state', handleTableState);
-    if (props.socket.connected) {
-      props.socket.emit('room:leave', {
-        roomId: scopedRoomId.value,
-        userId: getUserId(),
-      });
-    }
-  }
+  presentation.dispose();
   emit('exit');
 }
+
+const pokerExit = usePokerExit({
+  socket: () => props.socket,
+  roomId: scopedRoomId,
+  request: emitWithAck,
+  onExit,
+  onError: notifyRoomLock,
+});
+const { busy: exitBusy, queued: exitQueued, leaving } = pokerExit;
 
 function resolveMySettlement(settlements = [], mySeatIndex = -1) {
   const myUserId = String(getUserId() ?? '');
@@ -675,7 +676,7 @@ onBeforeUnmount(() => {
             v-model="pokerVariant"
             class="mode-dropdown"
             aria-label="게임 모드 선택"
-            :disabled="isHandInProgress || handLocked"
+            :disabled="isHandInProgress || handLocked || leaving"
           >
             <option value="HOLDEM">텍사스 홀덤</option>
             <option value="SEVEN_CARD">세븐 포커</option>
@@ -709,7 +710,8 @@ onBeforeUnmount(() => {
         </button>
         <button class="rules-btn" @click="showRules = true">게임 방법</button>
         <button class="guide-btn" @click="presentation.toggleAudio">{{ soundEnabled ? '음소거' : '음악 켜기' }}</button>
-        <button class="exit" @click="onExit">✕ 나가기</button>
+        <span v-if="exitQueued" role="status">현재 판 정산 후 나가요.</span>
+        <button class="exit" :disabled="exitBusy" @click="pokerExit.toggleExit">{{ exitQueued ? '예약 취소' : handLocked && humanSeat ? '나가기 예약' : '나가기' }}</button>
       </div>
     </header>
 

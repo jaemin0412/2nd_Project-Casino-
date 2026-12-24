@@ -11,6 +11,7 @@ import { backImage, chipTier, chipCount } from './sevenCard/sevenCardVisuals.js'
 import { useSevenCardPresentation } from './sevenCard/useSevenCardPresentation.js';
 import './sevenCard/sevenCardView.css';
 import { useRoomGuards } from './useRoomGuards.js';
+import { usePokerExit } from './usePokerExit.js';
 
 const props = defineProps({
   chipBalance: { type: Number, default: 0 },
@@ -252,12 +253,12 @@ async function sitFirstAvailableSeat() {
 
 async function onStartOrNextHand() {
   clearTimeout(autoNextTimer);
-  if (isStartingHand.value || !props.socket?.connected || dealing.value) return;
+  if (leaving.value || isStartingHand.value || !props.socket?.connected || dealing.value) return;
   isStartingHand.value = true;
   try {
     if (!humanSeat.value) {
       const sitRes = await sitFirstAvailableSeat();
-      if (!sitRes?.ok || sitRes?.queuedForNextHand) return;
+      if (leaving.value || !sitRes?.ok || sitRes?.queuedForNextHand) return;
     }
 
     const res = await emitWithAck('table:start', {
@@ -344,17 +345,17 @@ function onTableAction(type, mult = 2) {
 
 function onExit() {
   clearTimeout(autoNextTimer);
-  if (props.socket) {
-    props.socket.off('table:state', handleTableState);
-    if (props.socket.connected) {
-      props.socket.emit('room:leave', {
-        roomId: scopedRoomId.value,
-        userId: getUserId(),
-      });
-    }
-  }
   emit('exit');
 }
+
+const pokerExit = usePokerExit({
+  socket: () => props.socket,
+  roomId: scopedRoomId,
+  request: emitWithAck,
+  onExit,
+  onError: notifyRoomLock,
+});
+const { busy: exitBusy, queued: exitQueued, leaving } = pokerExit;
 
 function resolveMySettlement(settlements = [], mySeatIndex = -1) {
   const myUserId = String(getUserId() ?? '');
@@ -602,7 +603,7 @@ onBeforeUnmount(() => {
             v-model="pokerVariant"
             class="mode-dropdown"
             aria-label="포커 게임 모드 선택"
-            :disabled="isHandInProgress || handLocked"
+            :disabled="isHandInProgress || handLocked || leaving"
           >
             <option value="HOLDEM">텍사스 홀덤</option>
             <option value="SEVEN_CARD">세븐 포커</option>
@@ -635,7 +636,8 @@ onBeforeUnmount(() => {
         <span class="bal">보유 칩: <strong>{{ displayBalance.toLocaleString() }}</strong></span>
         <button class="guide-btn" @click="showHandGuide = true">족보 보기</button>
         <button class="rules-btn" @click="showRules = true">게임 룰</button>
-        <button class="exit" @click="onExit">✕ 나가기</button>
+        <span v-if="exitQueued" role="status">현재 판 정산 후 나가요.</span>
+        <button class="exit" :disabled="exitBusy" @click="pokerExit.toggleExit">{{ exitQueued ? '예약 취소' : handLocked && humanSeat ? '나가기 예약' : '나가기' }}</button>
       </div>
     </header>
 

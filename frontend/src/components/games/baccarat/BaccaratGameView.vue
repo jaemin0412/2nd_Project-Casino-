@@ -95,7 +95,6 @@ onMounted(async()=>{
       onResult:data=>{if(dead)return;if(data.points!==undefined){handPresent.value=!!data.points;handPoints.value=data.points||[];if(data.points)lastSeen=performance.now();}if(data.faceSampled)facePresent.value=!!data.face;if(data.inputFps!==undefined)fps.value=Math.round(data.inputFps||0);if(activeMenu.value)return;if(showHelp.value){if(tutorialCamera.value)helpDialog.value?.handFrame(data);}else game.handFrame(data);},
     });
     game.setHeadSettings({enabled:headEnabled.value,gain:headGain.value,reverse:headReverse.value});
-    void toggleCamera();
     presenceTimer=setInterval(()=>{if(performance.now()-lastSeen>300)handPresent.value=false;},150);
   } catch(e) {if(!dead){error.value=e.message;game?.dispose();emit('error',e);}}
 });

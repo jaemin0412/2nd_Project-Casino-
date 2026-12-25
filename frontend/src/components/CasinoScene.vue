@@ -415,7 +415,7 @@ const closeLoginModal = () => {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArrival = false } = {}) => {
+const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArrival = false, openOnArrival = false } = {}) => {
   const nextRoom = ROOMS[roomId] || ROOMS[DEFAULT_ROOM_ID];
   if (!nextRoom || !scene || !camera) return;
   if (nextRoom.secretKey) {
@@ -469,7 +469,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
       return;
     }
     if (nextRoom.id === 'lobby-room') addSkinWardrobe(prepared.group, prepared.colliders);
-    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival, secretInventory, skinShop, showNotice: showHudNotice }) || null;
+    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival, openOnArrival, secretInventory, skinShop, showNotice: showHudNotice }) || null;
   } catch (error) {
     if (prepared) disposeRoomGroup(prepared.group);
     if (mySeq === roomLoadSeq) {
@@ -1156,7 +1156,20 @@ onMounted(() => {
       ? params.get('room')
       : DEFAULT_ROOM_ID;
 
-  loadRoom(startRoomId, { useFade: false, introArrival: !props.restoreView }).then(() => {
+  const navigation = performance.getEntriesByType('navigation')[0];
+  const reloadArrival =
+    navigation?.type === 'reload' &&
+    !props.restoreView &&
+    startRoomId === 'entrance-room' &&
+    !window.__cashNoInitialSceneLoaded;
+
+  window.__cashNoInitialSceneLoaded = true;
+
+  loadRoom(startRoomId, {
+    useFade: false,
+    introArrival: !props.restoreView && !reloadArrival,
+    openOnArrival: reloadArrival,
+  }).then(() => {
     if (sceneDisposed || !props.restoreView || currentRoom?.id !== props.restoreView.roomId) return;
     camera.position.fromArray(props.restoreView.position);
     camera.quaternion.fromArray(props.restoreView.quaternion);

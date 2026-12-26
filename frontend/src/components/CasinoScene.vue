@@ -90,6 +90,7 @@ import { ROOMS, DEFAULT_ROOM_ID } from '../three/rooms';
 import { disposeRoomGroup } from '../three/common/roomHelpers';
 import { prepareRoomScene } from '../three/common/prepareRoomScene.js';
 import RoomLoadingView from '../views/RoomLoadingView.vue';
+import { shouldShowRoomAd } from '../config/roomAdPolicy.js';
 import GClassTestDrive from './entrance/GClassTestDrive.vue';
 import { ELEVATOR_SPAWN_Z, ELEVATOR_THRESHOLD } from '../three/rooms/entrance/rooftopElevator.js';
 import { clearRoomModelCache } from '../three/common/modelLoader';
@@ -447,7 +448,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
   const showRoomAds = import.meta.env.VITE_ROOM_TRANSITION_ADS !== 'false';
 
   const enteringMainLobby = fromRoomId === 'entrance-room' && nextRoom.id === 'lobby-room';
-  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id && !enteringMainLobby && !nextRoom.secretKey && !ROOMS[fromRoomId]?.secretKey
+  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id && !enteringMainLobby && !nextRoom.secretKey && !ROOMS[fromRoomId]?.secretKey && shouldShowRoomAd()
     ? { id: mySeq, roomId: nextRoom.id, ready: false }
     : null;
 

@@ -1,5 +1,8 @@
 <!-- src/three/rooms/holdem/HoldemActionDock.vue -->
 <script setup>
+import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
+import PokerTableChat from './social/PokerTableChat.vue';
+import PokerSeatReaction from './social/PokerSeatReaction.vue';
 import { computed, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
 import HoldemLiveRank from './holdem/HoldemLiveRank.vue';
@@ -7,7 +10,6 @@ import { isBestCard } from './holdem/holdemLiveRank.js';
 import { cardImage } from './sevenCard/sevenCardVisuals.js';
 
 const props = defineProps({
-  logs: { type: Array, default: () => [] },
   seat: { type: Object, default: null },
   handEval: { type: Object, default: null },
   winProbability: { type: Number, default: null },
@@ -56,23 +58,13 @@ const canRaise = computed(() => {
 
 <template>
   <footer class="dock">
-    <div class="logs">
-      <div class="logs-title">진행 로그</div>
-      <div class="logs-body">
-        <div
-          v-for="(line, i) in logs"
-          :key="i"
-          class="log-line"
-          :class="{ latest: i === 0 }"
-        >
-          {{ line }}
-        </div>
-      </div>
-    </div>
+    <PokerTableChat class="holdem-table-chat" />
 
     <div class="mine" :class="{ turn: isTurn, 'folded-view': Boolean(seat?.folded) }">
       <div class="mine-head">
         <span>{{ seat?.folded ? '내 핸드 (폴드)' : '내 핸드' }}</span>
+        <PokerSeatReaction :seat="seat" control />
+        <PokerVoiceStatus :seat="seat" />
         <span
           v-if="typeof winProbability === 'number' && !seat?.folded"
           class="win-prob"
@@ -160,23 +152,9 @@ const canRaise = computed(() => {
   background: rgba(15, 20, 30, 0.94);
   border: 1px solid rgba(251, 191, 36, 0.35);
 }
-.logs {
-  background: rgba(10, 14, 22, 0.78);
-  border-radius: 10px;
-  padding: 8px 10px;
-  max-height: 122px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.logs-title { font-size: 11px; font-weight: 800; color: #fde047; }
-.logs-body { overflow-y: auto; font-size: 11px; color: #94a3b8; display: flex; flex-direction: column; gap: 3px; }
-.log-line.latest {
-  color: #fde047;
-  font-weight: 800;
-  background: rgba(251, 191, 36, 0.1);
-  padding: 2px 6px;
-  border-radius: 5px;
+@media (max-width: 700px) {
+  .dock { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 8px; }
+  .holdem-table-chat { grid-column: 1 / -1; }
 }
 
 .mine {

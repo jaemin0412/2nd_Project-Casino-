@@ -1,6 +1,7 @@
 const { createPokerSettlementReceipt } = require('./settlementReceipt');
 // realtime-server/src/sockets/roomSocket.js
 const { SEVEN_CARD_STREETS, dealOpeningCards, dealNextStreet } = require('./sevenCardDeal');
+const { reconcileVoiceRoom } = require('./voiceSocket');
 const MAX_SEATS = 5;
 const SB = 500;
 const BB = 1000;
@@ -558,6 +559,7 @@ function serializeTableStateForSocket(room, viewerSocketId) {
 }
 
 function emitRoomState(io, room) {
+  reconcileVoiceRoom(room.roomId);
   const roomName = `room:${room.roomId}`;
   const socketsInRoom = io.sockets.adapter.rooms.get(roomName);
   if (!socketsInRoom) return;
@@ -1255,6 +1257,11 @@ module.exports = (io, socket) => {
       const room = getOrCreateRoom(key, gameType, aiCount);
       socket.join(`room:${key}`);
       trackSocketRoom(socket.id, key);
+      if (key === 'holdem-room-1:' + room.gameType) {
+        const previousRoom = socket.data.pokerVoiceRoom;
+        socket.data.pokerVoiceRoom = key;
+        if (previousRoom && previousRoom !== key) reconcileVoiceRoom(previousRoom);
+      }
 
       const userId = user?.userId ?? user?.id;
       if (userId != null) {
@@ -1283,6 +1290,7 @@ module.exports = (io, socket) => {
     const key = String(roomId);
     socket.leave(`room:${key}`);
     untrackSocketRoom(socket.id, key);
+    reconcileVoiceRoom(key);
     withRoomLock(key, () => {
       const room = rooms.get(key);
       if (room) {
@@ -1567,6 +1575,7 @@ module.exports = (io, socket) => {
       }
       socket.leave(`room:${key}`);
       untrackSocketRoom(socket.id, key);
+      reconcileVoiceRoom(key);
       const { changed, emitted } = releaseUserSeatsInRoom(io, room, socket.id);
       if (changed && !emitted) emitRoomState(io, room);
       reply({ ok: true, queued: false, exited: true });
@@ -1702,4 +1711,15 @@ module.exports = (io, socket) => {
     }
     socketRooms.delete(socket.id);
   });
+};
+
+// 클라이언트가 선택한 방 번호 대신 서버가 관리하는 소켓과 실제 좌석으로 참가를 검증합니다.
+module.exports.findVoiceSeat = (socket, userId) => {
+  const roomId = socket.data.pokerVoiceRoom;
+  const room = rooms.get(roomId);
+  if (!socket.connected || !room || roomId !== 'holdem-room-1:' + room.gameType
+      || !socketRooms.get(socket.id)?.has(roomId) || !socket.rooms.has('room:' + roomId)) return null;
+  const seat = room.seats.find(item => item.type === 'human' && item.socketId === socket.id
+    && !item.disconnected && !item.queuedForNextHand && (userId === undefined || item.userId === userId));
+  return seat ? { roomId, seatIndex: seat.seatIndex, userId: seat.userId, nickname: seat.nickname } : null;
 };

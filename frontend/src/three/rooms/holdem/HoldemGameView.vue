@@ -1,6 +1,8 @@
 <!-- src/three/rooms/holdem/HoldemGameView.vue -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { usePokerVoice } from './voice/usePokerVoice.js';
+import { usePokerSocial } from './social/usePokerSocial.js';
 import { isRedSuit } from './deckAndEval.js';
 import { useHoldemEngine } from './useHoldemEngine.js';
 import { useRoomGuards } from './useRoomGuards.js';
@@ -104,7 +106,6 @@ const {
   isSettling,
   resultBanner,
   winnerShowcase,
-  logs,
   thrownChips,
   totalPot,
   humanSeat,
@@ -517,6 +518,7 @@ function handleTableState(state) {
     return {
       id: isMe ? 'human' : `seat-${s.seatIndex}`,
       seatIndex: s.seatIndex,
+      playerId: String(s.userId ?? ''),
       name: s.nickname || (s.isEmpty ? '빈 좌석' : 'PLAYER'),
       isHuman: isMe,
       isBot: s.type === 'bot',
@@ -544,7 +546,6 @@ function handleTableState(state) {
     firstActorIdx.value = Number(state.game.firstActorIdx ?? -1);
     handNumber.value = incomingHandNo;
     communityCards.value = Array.isArray(state.game.communityCards) ? state.game.communityCards : [];
-    logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
 
     const mySeat = seats.value.find((s) => s.isHuman);
@@ -614,6 +615,21 @@ watch(
     }
   },
 );
+
+usePokerSocial({
+  socket: () => props.socket,
+  roomId: () => scopedRoomId.value,
+  seat: () => humanSeat.value,
+  enabled: () => pokerVariant.value === 'HOLDEM',
+});
+
+usePokerVoice({
+  socket: () => props.socket,
+  roomId: () => scopedRoomId.value,
+  seat: () => humanSeat.value,
+  enabled: () => pokerVariant.value === 'HOLDEM',
+  blocked: () => showRules.value || showHandGuide.value,
+});
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown);
@@ -841,7 +857,6 @@ onBeforeUnmount(() => {
     </main>
 
     <HoldemActionDock
-      :logs="logs"
       :seat="humanSeat"
       :hand-eval="liveHandRank"
       :win-probability="winProbability"

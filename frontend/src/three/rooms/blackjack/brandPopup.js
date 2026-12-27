@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gameRoomGuides } from '../../common/gameRoomGuides.js';
 import { addRoomGuideDisplay } from '../../common/roomGuideDisplay.js';
 import { buildBlackjackPortals } from './portals.js';
 import { startProductMannequins } from './mannequinPoses.js';
@@ -178,16 +179,9 @@ export function buildBlackjackPopupInterior(group, { includeGuide = true } = {})
   box([3.2, 0.018, 10.2], [0, 0.012, 5.8], cherry);
   // Low furnishings keep the route from the entrance to the table open.
   if (includeGuide) addRoomGuideDisplay(group, {
-    x: 1.9, z: 10.95, color: 0x422317, title: '블랙잭 안내',
+    ...gameRoomGuides['blackjack-room'],
+    x: 1.9, z: 10.95, color: 0x422317,
     compact: true, staffLight: 13, staffYaw: -Math.PI / 2, speakingRange: 1.25,
-    gestures: [
-      ['👆 ↔', '검지로 메뉴 이동', '검지를 좌우로 움직여 칩이나 행동을 고르세요.'],
-      ['✋ → ✊', '손바닥을 보인 뒤 주먹', '선택한 칩이나 행동을 확정하세요.'],
-      ['🤏', '두 번째 카드 들춰보기', '카드를 집은 뒤 엄지와 검지 간격으로 천천히 펼칩니다. V로 한 번에 공개할 수 있습니다.'],
-      ['✌', '베팅 확정', '칩을 놓은 다음 V 손짓으로 확정하세요.'],
-      ['👆 ↓', '직전 칩 취소', '베팅 중 검지를 아래로 내려 직전에 놓은 칩을 취소하세요.'],
-    ],
-    lines: ['중앙 테이블에서 참가를 선택하세요.', '21에 가까울수록 유리하고 넘으면 버스트입니다.', '내 카드를 확인한 뒤 히트 또는 스탠드를 선택하세요.', '정면 aGUCCIm 전시를 둘러보세요.'],
   });
   const backWall = box([24, 6.4, 0.45], [0, 3.2, -12 + DISPLAY_SHIFT_Z],
     new THREE.MeshStandardMaterial({ color: 0x50212b, roughness: 0.8 }));

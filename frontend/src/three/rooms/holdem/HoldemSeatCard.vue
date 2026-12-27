@@ -1,4 +1,6 @@
 <script setup>
+import PokerSeatReaction from './social/PokerSeatReaction.vue';
+import PokerVoiceBadge from './voice/PokerVoiceBadge.vue';
 import { isRedSuit } from './deckAndEval.js';
 
 const props = defineProps({
@@ -43,6 +45,8 @@ function isCardFaceUp(card, idx) {
     <div class="profile">
       <div class="avatar-box">
         <span class="avatar-glyph">{{ seat.avatar }}</span>
+        <PokerVoiceBadge :seat="seat" />
+        <PokerSeatReaction :seat="seat" />
         <span class="role-pill">{{ seat.isHuman ? 'YOU' : (seat.isBot === false ? 'USER' : 'BOT') }}</span>
       </div>
       <div class="badges-row">

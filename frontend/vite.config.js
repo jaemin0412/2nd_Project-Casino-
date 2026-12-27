@@ -28,6 +28,9 @@ export default defineConfig(() => {
             })
           },
         },
+        '/casino/voice': {
+          target: socketTarget,
+        },
         '/socket.io': {
           target: socketTarget,
           ws: true,

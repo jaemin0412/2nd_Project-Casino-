@@ -148,7 +148,9 @@ const holdemSocket = shallowRef(null);
 
 function ensureHoldemSocket() {
   if (holdemSocket.value) return holdemSocket.value;
-  const realtimeUrl = `http://${window.location.hostname}:3001`;
+  const realtimeUrl = window.location.protocol === 'https:'
+    ? window.location.origin
+    : `http://${window.location.hostname}:3001`;
   holdemSocket.value = io(realtimeUrl, { transports: ['websocket', 'polling'] });
   return holdemSocket.value;
 }

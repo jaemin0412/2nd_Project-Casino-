@@ -113,13 +113,13 @@
     <span>
       {{ nearbyZone.name }}
       {{
-        nearbyZone.type === 'seat'
+        nearbyZone.actionLabel || (nearbyZone.type === 'seat'
           ? '앉기'
           : nearbyZone.type === 'portal'
             ? '이동'
             : ['vending', 'billiards', 'test-drive', 'elevator-exit', 'product-sale', 'secret-skin'].includes(nearbyZone.type)
               ? ''
-              : '입장'
+              : '입장')
       }}
     </span>
     <button v-if="nearbyZone.id === 'baccarat'" type="button" class="open-btn"
@@ -132,7 +132,7 @@
     </button>
     <button v-if="nearbyZone.type !== 'secret-skin' || nearbyZone.status === 'available'" type="button" class="open-btn" @click.stop="$emit('interact', nearbyZone)">
       {{
-        nearbyZone.type === 'seat'
+        nearbyZone.actionLabel || (nearbyZone.type === 'seat'
           ? '앉기'
           : nearbyZone.type === 'portal'
             ? '이동'
@@ -146,7 +146,7 @@
                   ? '획득'
                 : nearbyZone.type === 'vending' || nearbyZone.type === 'billiards'
               ? '사용'
-              : '열기'
+              : '열기')
       }}
     </button>
   </div>

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadRoomModels } from '../../common/modelLoader';
+import { gameRoomGuides } from '../../common/gameRoomGuides.js';
 import { addRoomGuideDisplay, withRoomGuide } from '../../common/roomGuideDisplay.js';
 
 const MODEL_BASE_PATH = '/models/holdem';
@@ -318,20 +319,15 @@ function createHoldemBaseRuntime({ group, colliders } = {}) {
     if (!group.userData.holdemGuideBuilt) {
       group.userData.holdemGuideBuilt = true;
       addRoomGuideDisplay(group, {
+        ...gameRoomGuides['holdem-room'],
         x: -2.55,
         z: 6.4,
         color: 0x491724,
-        title: '홀덤 · 섯다 안내',
         compact: true,
         staffLight: 2.0,
         staffOffsetX: -1.15,
         staffYaw: Math.PI / 2,
         speakingRange: 1.25,
-        lines: [
-          '왼쪽 테이블에서 텍사스 홀덤에 참가할 수 있습니다.',
-          '오른쪽 커튼 안쪽에서 섯다판에 바로 입장할 수 있습니다.',
-          '정면 Card Room 문(E)을 통해 메인 로비로 돌아갈 수 있습니다.',
-        ],
       });
     }
   }

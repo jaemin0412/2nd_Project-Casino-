@@ -94,6 +94,7 @@ import { interactionAimDistance } from '../three/common/interactionAim.js';
 import { addSlotGuidePages } from '../three/rooms/slot/guidePages.js';
 import { prepareRoomScene } from '../three/common/prepareRoomScene.js';
 import RoomLoadingView from '../views/RoomLoadingView.vue';
+import { shouldShowRoomAd } from '../config/roomAdPolicy.js';
 import GClassTestDrive from './entrance/GClassTestDrive.vue';
 import { ELEVATOR_SPAWN_Z, ELEVATOR_THRESHOLD } from '../three/rooms/entrance/rooftopElevator.js';
 import { clearRoomModelCache } from '../three/common/modelLoader';
@@ -443,7 +444,7 @@ const closeLoginModal = () => {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArrival = false } = {}) => {
+const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArrival = false, openOnArrival = false } = {}) => {
   const nextRoom = ROOMS[roomId] || ROOMS[DEFAULT_ROOM_ID];
   if (!nextRoom || !scene || !camera) return;
   if (nextRoom.secretKey) {
@@ -475,7 +476,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
   const showRoomAds = import.meta.env.VITE_ROOM_TRANSITION_ADS !== 'false';
 
   const enteringMainLobby = fromRoomId === 'entrance-room' && nextRoom.id === 'lobby-room';
-  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id && !enteringMainLobby && !nextRoom.secretKey && !ROOMS[fromRoomId]?.secretKey
+  roomTransitionAd.value = showRoomAds && useFade && fromRoomId && fromRoomId !== nextRoom.id && !enteringMainLobby && !nextRoom.secretKey && !ROOMS[fromRoomId]?.secretKey && shouldShowRoomAd()
     ? { id: mySeq, roomId: nextRoom.id, ready: false }
     : null;
 
@@ -497,7 +498,7 @@ const loadRoom = async (roomId, { fromRoomId = null, useFade = true, introArriva
       return;
     }
     if (nextRoom.id === 'lobby-room') addSkinWardrobe(prepared.group, prepared.colliders);
-    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival, secretInventory, skinShop, showNotice: showHudNotice }) || null;
+    runtime = nextRoom.createRuntime?.({ group: prepared.group, camera, colliders: prepared.colliders, introArrival, openOnArrival, secretInventory, skinShop, showNotice: showHudNotice }) || null;
   } catch (error) {
     if (prepared) disposeRoomGroup(prepared.group);
     if (mySeq === roomLoadSeq) {
@@ -1188,7 +1189,20 @@ onMounted(() => {
       ? params.get('room')
       : DEFAULT_ROOM_ID;
 
-  loadRoom(startRoomId, { useFade: false, introArrival: !props.restoreView }).then(() => {
+  const navigation = performance.getEntriesByType('navigation')[0];
+  const reloadArrival =
+    navigation?.type === 'reload' &&
+    !props.restoreView &&
+    startRoomId === 'entrance-room' &&
+    !window.__cashNoInitialSceneLoaded;
+
+  window.__cashNoInitialSceneLoaded = true;
+
+  loadRoom(startRoomId, {
+    useFade: false,
+    introArrival: !props.restoreView && !reloadArrival,
+    openOnArrival: reloadArrival,
+  }).then(() => {
     if (sceneDisposed || !props.restoreView || currentRoom?.id !== props.restoreView.roomId) return;
     camera.position.fromArray(props.restoreView.position);
     camera.quaternion.fromArray(props.restoreView.quaternion);

@@ -1,17 +1,23 @@
 <template>
   <Teleport to="body">
     <div class="room-loading-ad">
-      <div v-if="clip" class="media" :style="{ width: adWidthVw + 'vw' }">
+      <div v-if="clip" class="media" :style="{ width: '75vw' }">
         <video
           :key="sequence"
           :data-sequence="sequence"
           :src="source"
           muted autoplay playsinline preload="auto"
           @playing="onPlaying"
+          @timeupdate="onTimeUpdate"
           @ended="onEnded"
           @error="onError"
         />
-        <button type="button" @click="skip">{{ ready ? '건너뛰고 입장' : 'Skip' }}</button>
+        <button
+          type="button"
+          class="ad-skip"
+          :disabled="!ready"
+          @click="skip"
+        >SKIP &raquo;</button>
       </div>
       <p v-else role="status">{{ label }} · {{ progress }}%</p>
     </div>
@@ -21,7 +27,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import api from '../api';
-import { adWidthVw, roomTransitionAds } from '../config/roomTransitionAds.js';
+import { roomTransitionAds } from '../config/roomTransitionAds.js';
 
 const props = defineProps({
   roomId: { type: String, required: true },
@@ -37,6 +43,7 @@ const failed = new Set();
 let previous;
 let playbackId;
 let started = false;
+let impressionRecorded = false;
 let completed = false;
 let clipTimer;
 let overallTimer;
@@ -74,7 +81,7 @@ function select() {
 function failClip() {
   if (!clip.value) return;
   failed.add(clip.value.id);
-  select();
+  skip();
 }
 
 function isCurrent(event) {
@@ -86,23 +93,56 @@ function onError(event) {
 }
 
 function onEnded(event) {
-  if (isCurrent(event)) select();
+  if (!isCurrent(event)) return;
+
+  onTimeUpdate(event);
+  skip();
 }
 
 function onPlaying(event) {
   if (!isCurrent(event) || started) return;
+
   started = true;
+
   clearTimeout(clipTimer);
-  clipTimer = setTimeout(failClip, clip.value.durationMs + 3000);
-  if (playbackId) {
-    api.post('/room-transition-ads/impressions', {
-      playbackId, adCode: clip.value.id, roomId: props.roomId,
-    }, { timeout: 3000 }).catch(() => {});
+
+  clipTimer = setTimeout(
+    failClip,
+    clip.value.durationMs + 3000
+  );
+}
+
+function onTimeUpdate(event) {
+  if (!isCurrent(event) || impressionRecorded) return;
+
+  const video = event.currentTarget;
+
+  const duration =
+    Number.isFinite(video.duration) && video.duration > 0
+      ? video.duration
+      : clip.value.durationMs / 1000;
+
+  let watchedSeconds = 0;
+
+  for (let i = 0; i < video.played.length; i++) {
+    watchedSeconds +=
+      video.played.end(i) - video.played.start(i);
   }
+
+  if (watchedSeconds < duration * 0.5) return;
+  if (!playbackId) return;
+
+  impressionRecorded = true;
+
+  api.post('/room-transition-ads/impressions', {
+    playbackId,
+    adCode: clip.value.id,
+    roomId: props.roomId,
+  }, { timeout: 3000 }).catch(() => {});
 }
 
 watch(() => props.ready, (ready) => {
-  if (ready && (!clip.value || !started)) complete();
+  if (ready && !clip.value) complete();
 });
 onMounted(() => {
   select();
@@ -126,17 +166,31 @@ onBeforeUnmount(() => {
   background: #000;
   color: #fff;
 }
-.media { position: relative; max-width: min(92vw, 142vh); }
+.media { position: relative; max-width: min(75vw, 142vh); }
 video { display: block; width: 100%; max-height: 80vh; object-fit: contain; }
-button {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: .55rem 1rem;
-  border: 0;
+.ad-skip {
+  position: fixed;
+  top: 24px;
+  right: 28px;
+  z-index: 2;
+  padding: 10px 22px;
+  border: 1px solid rgba(255,255,255,.3);
   border-radius: 999px;
   background: #fff;
   color: #191919;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1px;
   cursor: pointer;
+  transition: transform .2s, opacity .2s;
+}
+
+.ad-skip:not(:disabled):hover {
+  transform: scale(1.06);
+}
+
+.ad-skip:disabled {
+  opacity: .3;
+  cursor: default;
 }
 </style>

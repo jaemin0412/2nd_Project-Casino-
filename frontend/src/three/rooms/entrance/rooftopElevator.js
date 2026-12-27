@@ -120,14 +120,14 @@ export function addRooftopElevator(room) {
   room.userData.arrivalElevator = { panels, paint };
 }
 
-export function createArrivalElevator(room, introArrival) {
+export function createArrivalElevator(room, introArrival, openOnArrival = false) {
   const { panels, paint } = room.userData.arrivalElevator;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const duration = reduceMotion ? .2 : OPEN_SECONDS;
   let elapsed = introArrival ? 0 : OPEN_AT + duration;
   let shownFloor, departureTime;
-  let arrivalPassage = Boolean(introArrival);
-  let openness = 0;
+  let arrivalPassage = Boolean(introArrival || openOnArrival);
+  let openness = openOnArrival ? 1 : 0;
   function update(delta, playerPosition) {
     elapsed = Math.min(elapsed + delta, OPEN_AT + duration);
     const floor = FLOORS.find(item => elapsed < item.until)?.name ?? 'ROOFTOP';

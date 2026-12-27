@@ -5,6 +5,7 @@ import { entranceInteractables } from './interactions.js';
 import { buildEntranceInterior } from './interior.js';
 import { createArrivalElevator, ELEVATOR_DEPTH_EXTENSION } from './rooftopElevator.js';
 import { createFireBowlRuntime } from './fireBowlRuntime.js';
+import { createGClassDigitalSign } from './gClassDigitalSign.js';
 
 export const entranceRoom = {
   id: 'entrance-room',
@@ -31,11 +32,13 @@ export const entranceRoom = {
   buildInterior: buildEntranceInterior,
   createRuntime(options) {
     const fire = createFireBowlRuntime(options);
-    const elevator = createArrivalElevator(options.group, options.introArrival);
+    const gClassSign = createGClassDigitalSign(options.group);
+    const elevator = createArrivalElevator(options.group, options.introArrival, options.openOnArrival);
     return {
       get inputBlocked() { return elevator.inputBlocked; },
       update(delta, context) {
         fire?.update(delta);
+        gClassSign.update(delta, context.playerPosition);
         const followIndicator = options.introArrival && elevator.inputBlocked;
         elevator.update(delta, context.playerPosition);
         if (followIndicator) {
@@ -47,7 +50,7 @@ export const entranceRoom = {
       },
       constrainWalk(position, previousZ) { elevator.constrainWalk(position, previousZ); },
       setElevatorDepartureTime(time) { elevator.setDepartureTime(time); },
-      dispose() { fire?.dispose(); },
+      dispose() { fire?.dispose(); gClassSign.dispose(); },
     };
   },
 };

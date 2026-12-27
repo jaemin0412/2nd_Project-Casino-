@@ -27,7 +27,10 @@ INSERT IGNORE INTO room_transition_ads (ad_code, file_name, duration_ms) VALUES
 ('07_korune_v2','07_korune_v2.mp4',8500),
 ('08_mira_form_v2','08_mira_form_v2.mp4',6000),
 ('09_tideline_v2','09_tideline_v2.mp4',10000),
-('10_pulsera_v2','10_pulsera_v2.mp4',7500);
+('10_pulsera_v2','10_pulsera_v2.mp4',7500),
+('11_crash_burger','11_crash_burger.mp4',8000),
+('12_manduguk','12_manduguk.mp4',8000),
+('13_mimi','13_mimi.mp4',8000);
 
 -- Lifetime exposure per video. Includes ads with no playback yet.
 SELECT a.ad_code, a.file_name, a.duration_ms, COUNT(i.playback_id) AS impressions

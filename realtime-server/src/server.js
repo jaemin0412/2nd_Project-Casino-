@@ -8,6 +8,9 @@ const fs = require('fs');
 
 const registerLobbySocket = require('./sockets/lobbySocket');
 const registerRoomSocket = require('./sockets/roomSocket');
+const { registerVoiceSocket } = require('./sockets/voiceSocket');
+const registerPokerSocial = require('./sockets/pokerSocial');
+const { registerVoiceSession } = require('./api/voiceSession');
 const registerGameSocket = require('./sockets/gameSocket');
 const registerHandMotionSocket = require('./sockets/handMotionSocket');
 
@@ -64,6 +67,8 @@ const io = new Server(server, {
   },
 });
 
+registerVoiceSession(app, io, registerRoomSocket.findVoiceSeat, allowedOrigins);
+
 io.on('connection', (socket) => {
   console.log(`[Socket Connected] ${socket.id}`);
 
@@ -72,6 +77,8 @@ io.on('connection', (socket) => {
   // ./sockets/roomSocket.js 에서 서버 권한으로 처리됩니다.
   registerLobbySocket(io, socket);
   registerRoomSocket(io, socket);
+  registerVoiceSocket(socket, registerRoomSocket.findVoiceSeat);
+  registerPokerSocial(io, socket, registerRoomSocket.findVoiceSeat);
   registerGameSocket(io, socket);
   registerHandMotionSocket(io, socket);
 

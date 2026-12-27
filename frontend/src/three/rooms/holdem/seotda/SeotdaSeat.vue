@@ -1,4 +1,6 @@
 <script setup>
+import PokerSeatReaction from '../social/PokerSeatReaction.vue';
+import PokerVoiceBadge from '../voice/PokerVoiceBadge.vue';
 import SeotdaCard from './SeotdaCard.vue';
 defineProps({
   seat: { type: Object, required: true },
@@ -17,7 +19,7 @@ const emit = defineEmits(['sit']);
   <article class="seotda-seat" :class="{ 'seat-empty':seat.isEmpty, 'seat-active':active, 'seat-folded':seat.folded && !seat.isEmpty, 'seat-selectable':selectable && (seat.isEmpty || seat.isBot) }" :data-seat-index="seat.seatIndex"
     @click="selectable && (seat.isEmpty || seat.isBot) && emit('sit',seat)">
     <div class="seat-header">
-      <span class="seat-avatar" aria-hidden="true">{{ seat.avatar }}</span>
+      <span class="seat-avatar" style="position:relative"><span aria-hidden="true">{{ seat.avatar }}</span><PokerVoiceBadge :seat="seat" /><PokerSeatReaction :seat="seat" /></span>
       <div class="seat-person">
         <strong>{{ seat.name }}</strong>
         <small>{{ seat.isEmpty ? '빈 자리' : seat.stack.toLocaleString() + ' 칩' }}</small>

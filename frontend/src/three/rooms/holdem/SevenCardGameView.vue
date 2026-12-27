@@ -1,6 +1,11 @@
 <!-- src/three/rooms/holdem/SevenCardGameView.vue -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { usePokerVoice } from './voice/usePokerVoice.js';
+import { usePokerSocial } from './social/usePokerSocial.js';
+import PokerTableChat from './social/PokerTableChat.vue';
+import PokerSeatReaction from './social/PokerSeatReaction.vue';
+import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
 import SevenCardHand from './sevenCard/SevenCardHand.vue';
 import SevenCardLiveHand from './sevenCard/SevenCardLiveHand.vue';
 import SevenCardSeat from './sevenCard/SevenCardSeat.vue';
@@ -58,7 +63,6 @@ const currentBet = ref(0);
 const activeTurnIdx = ref(-1);
 const firstActorIdx = ref(-1);
 const handNumber = ref(0);
-const logs = ref([]);
 const view = ref(null);
 const {pending,flights,popups,dealing,sync} = useSevenCardPresentation(view);
 const resultBanner = ref(null);
@@ -404,6 +408,7 @@ function handleTableState(state) {
     return {
       id: isMe ? 'human' : `seat-${s.seatIndex}`,
       seatIndex: s.seatIndex,
+      playerId: String(s.userId ?? ''),
       name: s.nickname || (s.isEmpty ? '빈 좌석' : 'PLAYER'),
       isHuman: isMe,
       isBot: s.type === 'bot',
@@ -429,7 +434,6 @@ function handleTableState(state) {
     activeTurnIdx.value = Number(state.game.activeTurnIdx ?? -1);
     firstActorIdx.value = Number(state.game.firstActorIdx ?? -1);
     handNumber.value = incomingHandNo;
-    logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
 
     if (!isHandInProgress.value) {
@@ -562,6 +566,21 @@ watch(
   },
 );
 
+usePokerSocial({
+  socket: () => props.socket,
+  roomId: () => scopedRoomId.value,
+  seat: () => humanSeat.value,
+  enabled: () => pokerVariant.value === 'SEVEN_CARD',
+});
+
+usePokerVoice({
+  socket: () => props.socket,
+  roomId: () => scopedRoomId.value,
+  seat: () => humanSeat.value,
+  enabled: () => pokerVariant.value === 'SEVEN_CARD',
+  blocked: () => showRules.value,
+});
+
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown);
   if (props.socket) {
@@ -665,9 +684,9 @@ onBeforeUnmount(() => {
       </section>
     </main>
     <footer class="dock">
-      <div class="logs"><div class="logs-title">TABLE LOG</div><div class="logs-body"><div v-for="(line,i) in logs" :key="i" :class="{latest:i===0}">{{line}}</div></div></div>
+      <PokerTableChat class="seven-table-chat" />
       <div class="mine" :class="{turn:isHumanTurn}" :data-seven-seat="humanSeat?.seatIndex">
-        <div class="mine-head"><span>{{humanSeat?.folded?'내 핸드 · FOLD':humanSeat?'MY HAND':'빈 좌석에 착석'}}</span></div>
+        <div class="mine-head"><span>{{humanSeat?.folded?'내 핸드 · FOLD':humanSeat?'MY HAND':'빈 좌석에 착석'}}</span><PokerSeatReaction :seat="humanSeat" control /><PokerVoiceStatus :seat="humanSeat" /></div>
         <SevenCardLiveHand v-if="humanSeat" :key="handNumber+':'+humanSeat.seatIndex" :cards="humanSeat.cards" :seat-index="humanSeat.seatIndex" :pending="pending" :folded="humanSeat.folded" />
         <div v-else class="seat-picker"><button v-for="seat in dedupedSeats.filter(s=>s.isEmpty||s.isBot)" :key="seat.seatIndex" :disabled="isSitting" @click="onSitSeat(seat)">{{seat.seatIndex+1}}번 {{seat.isBot?'AI':'좌석'}}</button><span v-if="!dedupedSeats.length">좌석 확인 중...</span></div>
         <div class="mine-sub">{{humanSeat?'스택 '+humanSeat.stack.toLocaleString()+' · 내 베팅 '+humanSeat.potContribution.toLocaleString():'원하는 좌석을 선택하세요'}}</div>

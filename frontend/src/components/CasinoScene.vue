@@ -88,6 +88,10 @@ import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockCont
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ROOMS, DEFAULT_ROOM_ID } from '../three/rooms';
 import { disposeRoomGroup } from '../three/common/roomHelpers';
+import { createRoomGuideDialog } from '../three/common/roomGuideDisplay.js';
+import { gameRoomGuides } from '../three/common/gameRoomGuides.js';
+import { interactionAimDistance } from '../three/common/interactionAim.js';
+import { addSlotGuidePages } from '../three/rooms/slot/guidePages.js';
 import { prepareRoomScene } from '../three/common/prepareRoomScene.js';
 import RoomLoadingView from '../views/RoomLoadingView.vue';
 import GClassTestDrive from './entrance/GClassTestDrive.vue';
@@ -239,9 +243,33 @@ function closePokerGuide() {
   resetMoveState();
 }
 
+const lobbyGameGuideOpen = ref(false);
+let lobbyGameGuide;
+
+function closeLobbyGameGuide() {
+  lobbyGameGuide?.dispose();
+  lobbyGameGuide = undefined;
+  lobbyGameGuideOpen.value = false;
+}
+
+function openLobbyGameGuide(roomId) {
+  const guide = gameRoomGuides[roomId];
+  if (!guide || isOverlayOpen.value) return;
+  lobbyGameGuide = createRoomGuideDialog(guide, {
+    addGuidePages: roomId === 'slot-room' ? addSlotGuidePages : undefined,
+    onClose: closeLobbyGameGuide,
+  });
+  if (!lobbyGameGuide.open()) {
+    closeLobbyGameGuide();
+    return;
+  }
+  lobbyGameGuideOpen.value = true;
+  resetMoveState();
+}
+
 const isOverlayOpen = computed(
   () =>
-    Boolean(activeMenu.value) || showPokerGuide.value || showSkinWardrobe.value || showSecretInventory.value ||
+    Boolean(activeMenu.value) || lobbyGameGuideOpen.value || showPokerGuide.value || showSkinWardrobe.value || showSecretInventory.value ||
     elevatorPromptOpen.value || elevatorDeparting.value ||
     isGameModalOpen.value ||
     isLoginModalOpen.value ||
@@ -751,6 +779,10 @@ const buyVendingDrink = createVendingPurchase({
 
 const handleInteract = (zone) => {
   if (!zone || isTransitioning.value) return;
+  if (zone.type === 'lobby-game-guide') {
+    if (currentRoom?.id === 'lobby-room') openLobbyGameGuide(zone.roomId);
+    return;
+  }
   if (zone.type === 'secret-skin') {
     const room = currentRoom;
     const active = currentRoomRuntime?.resolveSecretInteraction?.();
@@ -1447,23 +1479,43 @@ onMounted(() => {
 
     let closest = null;
     let minDist = Infinity;
+    let aimedZone = null;
+    let minAimDistance = Infinity;
+    let assistedZone = null;
+    let minAssistDistance = Infinity;
     if (!seatedZone.value && currentRoom && !isTransitioning.value && !currentRoomRuntime?.inputBlocked) {
       const refX = isThirdPerson ? playerEyePos.x : camera.position.x;
       const refY = isThirdPerson ? playerEyePos.y : camera.position.y;
       const refZ = isThirdPerson ? playerEyePos.z : camera.position.z;
 
       const allZones = [...(currentRoom.interactables || []), ...(currentRoom.seats || []), ...(currentRoom.id === 'lobby-room' ? [wardrobeZone] : [])];
+      camera.getWorldDirection(camDir);
       for (const zone of allZones) {
         const dx = refX - zone.pos[0];
         const dy = refY - EYE_HEIGHT - (zone.pos[1] || 0);
         const dz = refZ - zone.pos[2];
         if (Math.abs(dy) > 1.8) continue;
         const dist = Math.hypot(dx, dy, dz);
-        if (dist <= zone.radius && dist < minDist) {
+        if (dist > zone.radius) continue;
+        if (zone.aim) {
+          const aimDistance = interactionAimDistance(camera.position, camDir, zone.aim);
+          if (aimDistance < minAimDistance) {
+            minAimDistance = aimDistance;
+            aimedZone = zone;
+          }
+          if (zone.assistAim) {
+            const assistDistance = interactionAimDistance(camera.position, camDir, zone.assistAim);
+            if (assistDistance < minAssistDistance) {
+              minAssistDistance = assistDistance;
+              assistedZone = zone;
+            }
+          }
+        } else if (dist < minDist) {
           minDist = dist;
           closest = zone;
         }
       }
+      closest = aimedZone || assistedZone || closest;
     }
     if (!seatedZone.value && currentRoom && !isTransitioning.value && !isOverlayOpen.value) {
       const productZone = currentRoom.resolveProductInteraction?.(camera, playerEyePos);
@@ -1512,6 +1564,7 @@ onMounted(() => {
 onUnmounted(() => {
   stopNpcVoice();
   sceneDisposed = true;
+  closeLobbyGameGuide();
   isTransitioning.value = false;
   roomLoadSeq++;
   currentRoomRuntime?.dispose();

@@ -1,6 +1,11 @@
 <!-- src/three/rooms/holdem/SeotdaGameView.vue -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { usePokerVoice } from './voice/usePokerVoice.js';
+import { usePokerSocial } from './social/usePokerSocial.js';
+import PokerTableChat from './social/PokerTableChat.vue';
+import PokerSeatReaction from './social/PokerSeatReaction.vue';
+import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
 import { useRoomGuards } from './useRoomGuards.js';
 import { usePokerExit } from './usePokerExit.js';
 import SeotdaSeat from './seotda/SeotdaSeat.vue';
@@ -56,7 +61,6 @@ const handNumber = ref(0);
 const currentBet = ref(0);
 const lastRaiseAmount = ref(BB);
 const serverTotalPot = ref(null);
-const logs = ref([]);
 const stageRoot = ref(null);
 const resultBanner = ref(null);
 const winnerShowcase = ref(null);
@@ -203,7 +207,6 @@ const ownRank = computed(() => {
   }
   return result.name;
 });
-const publicLogs = computed(() => logs.value.map(line => line.includes('패 1장 버림') ? line.replace(/\s*· 남은 2장.*$/, '') : line));
 const phaseText = computed(() => ({ IDLE:'준비', WAITING:'대기', BETTING_1:'첫 베팅', DISCARD_ONE:'패 버리기', BETTING_FINAL:'최종 베팅', SHOWDOWN:'패 공개', FINISHED:'결과' })[phase.value] || phase.value);
 const winnerIsKwang = computed(() => Boolean(winnerShowcase.value?.handLabel?.includes('광땡')));
 const currentTurnName = computed(() => {
@@ -517,6 +520,7 @@ function handleTableState(state) {
     return {
       id: isMe ? 'human' : `seat-${s.seatIndex}`,
       seatIndex: s.seatIndex,
+      playerId: String(s.userId ?? ''),
       name: s.nickname || (s.isEmpty ? '빈 좌석' : 'PLAYER'),
       isHuman: isMe,
       isBot: s.type === 'bot',
@@ -543,7 +547,6 @@ function handleTableState(state) {
     activeTurnIdx.value = Number(state.game.activeTurnIdx ?? -1);
     firstActorIdx.value = Number(state.game.firstActorIdx ?? -1);
     handNumber.value = incomingHandNo;
-    logs.value = Array.isArray(state.game.logs) ? state.game.logs : [];
     winnerShowcase.value = state.game.winnerShowcase || null;
     if (phase.value !== 'DISCARD_ONE') {
       isDiscarding.value = false;
@@ -636,6 +639,21 @@ watch(
     }
   },
 );
+
+usePokerSocial({
+  socket: () => props.socket,
+  roomId: () => scopedRoomId.value,
+  seat: () => humanSeat.value,
+  enabled: () => pokerVariant.value === 'SEOTDA',
+});
+
+usePokerVoice({
+  socket: () => props.socket,
+  roomId: () => scopedRoomId.value,
+  seat: () => humanSeat.value,
+  enabled: () => pokerVariant.value === 'SEOTDA',
+  blocked: () => showRules.value,
+});
 
 onMounted(() => {
   if (props.socket) {
@@ -764,11 +782,13 @@ onBeforeUnmount(() => {
     </div>
 
     <footer class="seotda-dock">
-      <section class="seotda-logs"><strong>진행 기록</strong><div class="logs-body"><div v-for="(line,i) in publicLogs" :key="i">{{ line }}</div></div></section>
+      <PokerTableChat class="seotda-table-chat" />
       <section class="seotda-mine" :class="{'mine-turn': isHumanTurn,'mine-fold': humanSeat?.folded}" :data-seat-index="humanSeat?.seatIndex">
-        <SeotdaSeatPicker v-if="showSeatPicker" :seats="dedupedSeats" :busy="!canSelectSeat" :waiting="Boolean(viewerWaiting)" :moving="Boolean(humanSeat)" @sit="onSitSeat"/>
+        <SeotdaSeatPicker v-if="showSeatPicker" :seats="dedupedSeats" :busy="!canSelectSeat" :waiting="Boolean(viewerWaiting)" :moving="Boolean(humanSeat)" @sit="onSitSeat">
+          <PokerSeatReaction :seat="humanSeat" control />
+        </SeotdaSeatPicker>
         <template v-else>
-        <div class="mine-title"><strong>{{ humanSeat?.name || '내 패' }}</strong><span v-if="ownRank">{{ ownRank }}</span><small v-if="isDiscardStage">버릴 패 1장 선택</small></div>
+        <div class="mine-title"><strong>{{ humanSeat?.name || '내 패' }}</strong><span v-if="ownRank">{{ ownRank }}</span><small v-if="isDiscardStage">버릴 패 1장 선택</small><PokerSeatReaction :seat="humanSeat" control /><PokerVoiceStatus :seat="humanSeat" /></div>
         <div class="seat-cards mine-cards">
           <button v-for="(c,i) in humanSeat?.cards || []" :key="c.id || i" type="button" class="mine-card-button"
             :class="{selected: selectedDiscardId === String(c.id ?? c.label)}" :disabled="!isDiscardStage || isDiscarding || dealing"

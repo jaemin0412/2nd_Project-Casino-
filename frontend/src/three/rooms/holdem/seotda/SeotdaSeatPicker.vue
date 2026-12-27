@@ -13,6 +13,7 @@ const emit = defineEmits(['sit']);
       <strong>{{ moving ? '자리 이동' : '빈 좌석에 착석' }}</strong>
       <span v-if="waiting">다음 판 대기 중</span>
       <span v-else-if="!seats.length">좌석 확인 중…</span>
+      <slot />
     </div>
     <div class="picker-grid">
       <button v-for="seat in seats" :key="seat.seatIndex" type="button"

@@ -572,7 +572,7 @@ if (zoneId === 'blackjack-spectate') {
       <span><strong>ESC</strong> {{ t('release') }}</span>
     </div>
 
-    <div v-if="!activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack && !watchingBaccarat" class="quick-warp">
+    <div v-if="roomId && roomId !== 'entrance-room' && !activeGame && !activeCardGame && !activeBlackjack && !activeDice && !activeHoldem && !watchingBlackjack && !watchingBaccarat" class="quick-warp">
       <span class="warp-title">{{ t('quickJump') }}</span>
       <button @click="handleSelectTable('BACCARAT')">🃏 {{ t('baccarat') }}</button>
       <button @click="handleSelectTable('ROULETTE')">🎡 {{ t('roulette') }}</button>

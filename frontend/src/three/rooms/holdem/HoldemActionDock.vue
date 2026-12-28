@@ -61,9 +61,9 @@ const canRaise = computed(() => {
     <PokerTableChat class="holdem-table-chat" />
 
     <div class="mine" :class="{ turn: isTurn, 'folded-view': Boolean(seat?.folded) }">
+        <div class="own-emote-anchor"><PokerSeatReaction :seat="seat" own /></div>
       <div class="mine-head">
         <span>{{ seat?.folded ? '내 핸드 (폴드)' : '내 핸드' }}</span>
-        <PokerSeatReaction :seat="seat" control />
         <PokerVoiceStatus :seat="seat" />
         <span
           v-if="typeof winProbability === 'number' && !seat?.folded"

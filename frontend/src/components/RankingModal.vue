@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue';
 import api from '../api';
+import { formatTabletNumber } from './tablet/formatTabletNumber.js';
 import { useAuthStore } from '../stores/auth';
 
 const emit = defineEmits(['close', 'toast']);
@@ -56,8 +57,7 @@ watch(tab, (next) => {
 });
 
 function formatMetricValue(row) {
-  const val = row.metricValue ?? row.score ?? row.chipBalance ?? 0;
-  return Number(val).toLocaleString();
+  return formatTabletNumber(row.scoreValueText ?? row.scoreValue ?? row.metricValue ?? row.score ?? row.chipBalance);
 }
 
 function getRankIcon(idx) {

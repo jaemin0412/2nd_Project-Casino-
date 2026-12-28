@@ -4,10 +4,7 @@
       <h3>다이스 연습 테이블</h3>
       <p>식보는 세 주사위의 합이나 같은 눈을, 척어럭은 고른 숫자가 나오는지 맞혀요. 크랩스는 주사위를 던지는 슈터의 성공이나 실패를 맞히는 게임이에요.</p>
       <p>연습용 칩으로 한 판을 진행합니다. 실제 계정 잔액에는 반영되지 않습니다.</p>
-      <div class="modes">
-        <button type="button" @click="start('mouse')">마우스로 연습</button>
-        <button type="button" @click="start('camera')">카메라로 연습</button>
-      </div>
+      <TutorialInputChoice @select="start" />
     </template>
     <template v-else>
       <p>{{ mode === 'camera' ? '카메라 연습' : '마우스 연습' }} · {{ step + 1 }} / 4</p>
@@ -52,6 +49,7 @@
 </template>
 
 <script setup>
+import TutorialInputChoice from '../common/TutorialInputChoice.vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { createDiceStage } from '../../../three/games/dice/diceStage.js';
 import { games, pips } from '../../../games/dice/guide.js';

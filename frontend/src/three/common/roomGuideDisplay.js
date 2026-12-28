@@ -2,6 +2,7 @@ import './roomGuideTheme.css';
 import './roomGuideFrame.css';
 import * as THREE from 'three';
 import { loadRoomModels } from './modelLoader.js';
+import { getPracticeDemo } from './practiceDemo.js';
 import { playNpcVoice } from '../../utils/npcVoice.js';
 
 export function addCompactGuideDesk(group, { x, z, color, staffYaw }) {
@@ -135,12 +136,13 @@ export function createRoomGuideDialog(
   let disposeTutorial;
   const body = document.createElement('div');
   body.className = 'room-guide-body';
-  if (addGuidePages) {
+  if (addGuidePages && !mountTutorial) {
     dialog.append(close);
     resetGuidePage = addGuidePages(dialog, close);
   } else if (mountTutorial) {
     const content = document.createElement('div');
     content.append(...dialog.childNodes);
+    if (addGuidePages) resetGuidePage = addGuidePages(content);
     const tutorial = document.createElement('div');
     const actions = document.createElement('div');
     actions.className = 'room-guide-actions';
@@ -201,8 +203,15 @@ export function createRoomGuideDialog(
   };
 }
 
+const guideOptions = new WeakMap();
+
+export function getRoomGuideOptions(room) {
+  const options = guideOptions.get(room?.createRuntime) ?? {};
+  return { ...options, mountTutorial: options.mountTutorial ?? getPracticeDemo(room?.id) };
+}
+
 export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, addGuidePages, mountTutorial } = {}) {
-  return (options) => {
+  const createGuidedRuntime = (options) => {
     const { group, camera } = options;
     const runtime = createRuntime(options);
     const guide = group.userData.roomGuidePosition;
@@ -234,7 +243,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, ad
     prompt.textContent = '안내 직원에게 말 걸기 · E';
     prompt.hidden = true;
     prompt.style.cssText = 'position:fixed;bottom:20%;left:50%;translate:-50% 0;z-index:60;padding:.65rem 1rem;background:#201815;color:#f2d69e;border:1px solid #c9a96b;border-radius:8px;cursor:pointer';
-    const dialog = createRoomGuideDialog(guide, { addGuidePages, mountTutorial });
+    const dialog = createRoomGuideDialog(guide, { addGuidePages, mountTutorial: mountTutorial ?? getPracticeDemo(group.name) });
     document.body.append(prompt);
 
     function inRange() {
@@ -276,5 +285,7 @@ export function withRoomGuide(createRuntime, { existingStaff = false, onOpen, ad
         runtime?.dispose();
       },
     };
-  };
+   };
+  guideOptions.set(createGuidedRuntime, { addGuidePages, mountTutorial });
+  return createGuidedRuntime;
 }

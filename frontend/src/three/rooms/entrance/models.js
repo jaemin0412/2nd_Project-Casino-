@@ -22,14 +22,7 @@ export const entranceModels = [
     anim: { type: 'idle' },
   },
 
-  // 2. 레드카펫 양옆 순찰 컨시어지 2명 (중앙 동선 침범 없이 사이드 라인 왕복)
-  {
-    ...entranceStaffModels.staff1,
-    pos: [-3.6, 0, 5.5],
-    optionalDecoration: true,
-    targetHeight: 2.18,
-    anim: { type: 'patrol', waypoints: [[-3.6, 5.5], [-3.6, -8.5]], speed: 1.15 },
-  },
+  // 레드카펫 우측 순찰 직원
   {
     ...entranceStaffModels.staff2,
     pos: [3.6, 0, -8.5],

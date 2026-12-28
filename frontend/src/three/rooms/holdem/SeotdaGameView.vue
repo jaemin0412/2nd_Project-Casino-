@@ -5,6 +5,7 @@ import { usePokerVoice } from './voice/usePokerVoice.js';
 import PokerExitButton from './social/PokerExitButton.vue';
 import { usePokerSocial } from './social/usePokerSocial.js';
 import PokerTableChat from './social/PokerTableChat.vue';
+import PokerSeatReaction from './social/PokerSeatReaction.vue';
 import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
 import { useRoomGuards } from './useRoomGuards.js';
 import { usePokerExit } from './usePokerExit.js';
@@ -783,6 +784,7 @@ onBeforeUnmount(() => {
     <footer class="seotda-dock">
       <PokerTableChat class="seotda-table-chat" first-pack="hwatu" />
       <section class="seotda-mine" :class="{'mine-turn': isHumanTurn,'mine-fold': humanSeat?.folded}" :data-seat-index="humanSeat?.seatIndex">
+        <div class="own-emote-anchor"><PokerSeatReaction :seat="humanSeat" own /></div>
         <SeotdaSeatPicker v-if="showSeatPicker" :seats="dedupedSeats" :busy="!canSelectSeat" :waiting="Boolean(viewerWaiting)" :moving="Boolean(humanSeat)" @sit="onSitSeat" />
         <template v-else>
         <div class="mine-title"><strong>{{ humanSeat?.name || '내 패' }}</strong><span v-if="ownRank">{{ ownRank }}</span><small v-if="isDiscardStage">버릴 패 1장 선택</small><PokerVoiceStatus :seat="humanSeat" /></div>

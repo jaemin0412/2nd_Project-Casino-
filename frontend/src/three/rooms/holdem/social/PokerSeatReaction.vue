@@ -4,16 +4,21 @@ import { pokerSocialKey } from './usePokerSocial.js';
 import { findEmote } from './pokerEmotes.js';
 import PokerEmoteArt from './PokerEmoteArt.vue';
 
-const props = defineProps({ seat: Object });
+const props = defineProps({ seat: Object, own: Boolean });
 const { reactions } = inject(pokerSocialKey);
-const reaction = computed(() => reactions.value.get(String(props.seat?.playerId ?? '')));
+const reaction = computed(() => {
+  if (!props.own && props.seat?.isHuman) return undefined;
+  return reactions.value.get(String(props.seat?.playerId ?? ''));
+});
 const emote = computed(() => findEmote(reaction.value?.emoji));
 </script>
 
 <template>
-  <span v-if="reaction" :key="reaction.id" class="reaction-bubble" role="img" :aria-label="emote?.label ?? '감정표현'">
+  <span v-if="reaction" :key="reaction.id" class="reaction-bubble" :class="{ 'reaction-own': own }" :role="own ? 'status' : 'img'"
+      :aria-label="own ? undefined : emote?.label ?? '감정표현'">
     <PokerEmoteArt v-if="emote" :emote="emote" />
     <span v-else>{{ reaction.emoji }}</span>
+    <small v-if="own">보냄 · {{ emote?.label ?? '감정표현' }}</small>
   </span>
 </template>
 
@@ -29,6 +34,8 @@ const emote = computed(() => findEmote(reaction.value?.emoji));
   content: ''; position: absolute; bottom: -5px; left: 14px; background: inherit;
   border: solid #c3974d; border-width: 0 1px 1px 0; width: 8px; height: 8px; transform: rotate(45deg);
 }
+.reaction-own { width: 96px; height: 105px; grid-template-rows: minmax(0, 1fr) auto; }
+.reaction-own small { font: 700 11px/1.1 system-ui, sans-serif; white-space: nowrap; padding-bottom: 3px; }
 @keyframes poker-reaction-in {
   0% {opacity: 0; transform: translateY(7px) scale(.8);}
   13% {opacity: 1; transform: scale(1.06);}
@@ -36,4 +43,10 @@ const emote = computed(() => findEmote(reaction.value?.emoji));
   100% {opacity: 0; transform: translateY(-9px) scale(.95);}
 }
 @media(prefers-reduced-motion: reduce) { .reaction-bubble { animation: none; } }
+</style>
+
+<style>
+.own-emote-anchor { position: relative; width: 0; height: 0; margin-inline: auto; z-index: 15; }
+.own-emote-anchor .reaction-own { left: -48px; }
+.own-emote-anchor .reaction-own::after { left: 42px; }
 </style>

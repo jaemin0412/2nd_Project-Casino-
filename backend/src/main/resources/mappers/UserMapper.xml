@@ -23,6 +23,7 @@
         <result property="vipTierName" column="vip_tier_name"/>
         <result property="badgeColor" column="badge_color"/>
         <result property="status" column="status"/>
+        <result property="createdAt" column="created_at"/>
     </resultMap>
 
     <insert id="insertUser" parameterType="com.project.casino.dto.UserDto"
@@ -56,7 +57,7 @@
                u.nickname, u.role,
                u.chip_balance, u.total_wagered, u.total_profit, u.vip_tier_level,
                vt.tier_code AS vip_tier_code, vt.tier_name AS vip_tier_name, vt.badge_color,
-               u.status
+               u.status, u.created_at
         FROM users u
         LEFT JOIN vip_tiers vt ON u.vip_tier_level = vt.tier_level
         WHERE u.user_id = #{userId}

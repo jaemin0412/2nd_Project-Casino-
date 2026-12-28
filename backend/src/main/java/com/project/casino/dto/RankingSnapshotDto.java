@@ -54,4 +54,6 @@ public class RankingSnapshotDto {
 
     public Timestamp getCalculatedAt() { return calculatedAt; }
     public void setCalculatedAt(Timestamp calculatedAt) { this.calculatedAt = calculatedAt; }
+
+    public String getScoreValueText() { return scoreValue == null ? null : scoreValue.toString(); }
 }

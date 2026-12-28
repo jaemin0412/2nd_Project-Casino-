@@ -1,0 +1,35 @@
+.tablet-backdrop {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
+  background: #02050ac9; backdrop-filter: blur(5px);
+}
+.tablet-frame { display: flex; flex-direction: column; overflow: hidden; color: #e6eaf1; box-shadow: 0 24px 60px #0009; }
+.tablet-statusbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-inline: 20px; border-bottom: 1px solid #594a34; background: #131b25; }
+.status-left, .status-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.status-left strong, .chip-pill b { color: #efd39b; }
+.os-ver, .user-pill, .chip-pill, .tier-pill { font-size: 12px; }
+.os-ver { color: #aeb9ca; }
+.tier-pill { color: #ead4ab; background: #332a1e; border-radius: 5px; padding: 4px 7px; }
+.tablet-frame button { cursor: pointer; }
+.tablet-frame button:disabled { cursor: default; }
+.tablet-frame button:focus-visible, .tablet-frame select:focus-visible { outline: 2px solid #efd39b; outline-offset: 1px; }
+.close-btn { border: 1px solid #615137; border-radius: 6px; color: #efd39b; background: #1c2430; width: 33px; height: 33px; }
+.tablet-body { flex: 1; display: flex; }
+.tablet-sidebar { flex: 0 0 182px; display: flex; flex-direction: column; gap: 4px; padding: 10px; background: #101721; border-right: 1px solid #303a49; }
+.nav-app, .bonus-app { color: #d0d8e6; background: transparent; border: 1px solid transparent; border-radius: 7px; padding: 9px 10px; text-align: left; font: inherit; }
+.nav-app.active { color: #f5d99e; background: #2d261c; border-color: #9a8055; }
+.nav-app:hover { background: #282e3a; }
+.bonus-app { margin-top: auto; color: #ead5a9; border-color: #615137; }
+.bonus-app:disabled { opacity: .55; }
+.tablet-content { flex: 1; padding: 23px; }
+.tablet-pop-enter-active, .tablet-pop-leave-active { transition: opacity .22s ease; }
+.tablet-pop-enter-active .tablet-frame, .tablet-pop-leave-active .tablet-frame { transition: transform .22s ease; }
+.tablet-pop-enter-from, .tablet-pop-leave-to { opacity: 0; }
+.tablet-pop-enter-from .tablet-frame, .tablet-pop-leave-to .tablet-frame { transform: translateY(10px) scale(.98); }
+@media (max-width: 660px) {
+  .tablet-sidebar { padding: 6px; border-right: 0; border-bottom: 1px solid #303a49; }
+  .bonus-app { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tablet-pop-enter-active, .tablet-pop-leave-active,
+  .tablet-pop-enter-active .tablet-frame, .tablet-pop-leave-active .tablet-frame { transition: none; }
+}

@@ -27,7 +27,8 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
   } catch { /* Storage is optional. */ }
   let restrictionTimer;
   let voiceTimer;
-  let speech;
+  let emoteAudio;
+  const clips = import.meta.glob('./audio/*.wav', { eager: true, query: '?url', import: 'default' });
   let nextReactionId = 0;
 
   function setEmoteVolume(value) {
@@ -39,28 +40,25 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
   function stopEmoteVoice() {
     clearTimeout(voiceTimer);
     voiceTimer = undefined;
-    if (speech) window.speechSynthesis.cancel();
-    speech = undefined;
+    emoteAudio?.pause();
+    emoteAudio = undefined;
   }
 
   function scheduleEmoteVoice(emoji) {
-    const line = findEmote(emoji)?.voice;
-    const synth = window.speechSynthesis;
-    if (!line || !synth || !emoteVolume.value || voiceTimer || speech) return;
-    const voice = synth.getVoices().find(item => item.lang.toLowerCase().startsWith('ko'));
-    if (!voice) return;
+    const emote = findEmote(emoji);
+    const url = emote && clips['./audio/' + emote.motion + '.wav'];
+    if (!url || !emoteVolume.value || voiceTimer || emoteAudio) return;
     voiceTimer = setTimeout(() => {
       voiceTimer = undefined;
-      if (!emoteVolume.value || synth.speaking) return;
-      const utterance = new SpeechSynthesisUtterance(line);
-      utterance.voice = voice;
-      utterance.lang = 'ko-KR';
-      utterance.volume = emoteVolume.value * .55;
-      utterance.rate = 1.12;
-      utterance.onend = utterance.onerror = () => { if (speech === utterance) speech = undefined; };
-      speech = utterance;
-      synth.speak(utterance);
-    }, 350);
+      if (!emoteVolume.value) return;
+      const clip = new Audio(url);
+      emoteAudio = clip;
+      clip.volume = emoteVolume.value * .7;
+      const clear = () => { if (emoteAudio === clip) emoteAudio = undefined; };
+      clip.addEventListener('ended', clear, { once: true });
+      clip.addEventListener('error', clear, { once: true });
+      clip.play().catch(clear);
+    }, 250);
   }
 
   function blockEmotes(retryAfterMs) {

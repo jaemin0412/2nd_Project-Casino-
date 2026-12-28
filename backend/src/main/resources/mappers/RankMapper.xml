@@ -85,6 +85,72 @@
         LIMIT #{limit}
     </select>
 
+    <select id="hasExternalResults" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name = 'external_game_results'
+        )
+    </select>
+
+    <sql id="activityDayStart">
+        TIMESTAMPADD(MINUTE, TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), CURRENT_TIMESTAMP()) - 540,
+                     CAST(DATE(TIMESTAMPADD(HOUR, 9, UTC_TIMESTAMP())) AS DATETIME))
+    </sql>
+
+    <sql id="myGameResults">
+        SELECT CONCAT('ROUND:', gr.round_id) AS result_id, gr.game_code AS game_code,
+               NULL AS variant, gr.settled_at AS played_at,
+               SUM(CAST(b.payout_amount AS DECIMAL(38,0)) - b.bet_amount) AS net_profit
+        FROM bets b
+        JOIN game_rounds gr ON gr.round_id = b.round_id
+        WHERE b.user_id = #{userId} AND b.status IN ('WON', 'LOST', 'PUSH')
+          AND gr.status = 'SETTLED' AND gr.settled_at IS NOT NULL
+        <if test="daily">
+            AND gr.settled_at &gt;= <include refid="activityDayStart"/>
+            AND gr.settled_at &lt; DATE_ADD(<include refid="activityDayStart"/>, INTERVAL 1 DAY)
+        </if>
+        GROUP BY gr.round_id, gr.game_code, gr.settled_at
+        <if test="external">
+            UNION ALL
+            SELECT CONCAT('EXTERNAL:', event_id), game_code, variant, created_at,
+                   CAST(payout AS DECIMAL(38,0)) - wagered
+            FROM external_game_results
+            WHERE user_id = #{userId}
+            <if test="daily">
+                AND created_at &gt;= <include refid="activityDayStart"/>
+                AND created_at &lt; DATE_ADD(<include refid="activityDayStart"/>, INTERVAL 1 DAY)
+            </if>
+        </if>
+    </sql>
+
+    <select id="sumDailyGameProfit" resultType="string">
+        <bind name="daily" value="true"/>
+        SELECT CAST(COALESCE(SUM(net_profit), 0) AS CHAR)
+        FROM (<include refid="myGameResults"/>) completed
+    </select>
+
+    <select id="findRecentGameResults" resultType="map">
+        <bind name="daily" value="false"/>
+        SELECT result_id AS resultId, game_code AS gameCode, variant,
+               played_at AS playedAt, CAST(net_profit AS CHAR) AS netProfitText
+        FROM (<include refid="myGameResults"/>) completed
+        ORDER BY played_at DESC, result_id DESC
+        LIMIT 5
+    </select>
+
+    <select id="findWinRateRanking" resultType="com.project.casino.dto.RankingSnapshotDto">
+        SELECT s.user_id, u.nickname, u.vip_tier_level, vt.tier_code AS vip_tier_code, vt.badge_color,
+               ROUND(100.0 * s.win_count / NULLIF(s.total_plays, 0), 1) AS win_rate
+        FROM user_game_stats s
+        JOIN users u ON u.user_id = s.user_id
+        LEFT JOIN vip_tiers vt ON vt.tier_level = u.vip_tier_level
+        WHERE s.game_code = #{gameCode}
+          AND s.total_plays &gt;= #{minimumPlays}
+        ORDER BY CAST(s.win_count AS DECIMAL(30, 14)) / NULLIF(s.total_plays, 0) DESC,
+                 s.total_plays DESC, s.user_id ASC
+        LIMIT #{limit}
+    </select>
+
     <select id="findRankingSnapshots" resultType="com.project.casino.dto.RankingSnapshotDto">
         SELECT rs.snapshot_id, rs.period_type, rs.metric_type, rs.period_key,
                rs.rank_no, rs.user_id,

@@ -5,6 +5,7 @@ import { usePokerVoice } from './voice/usePokerVoice.js';
 import PokerExitButton from './social/PokerExitButton.vue';
 import { usePokerSocial } from './social/usePokerSocial.js';
 import PokerTableChat from './social/PokerTableChat.vue';
+import PokerSeatReaction from './social/PokerSeatReaction.vue';
 import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
 import SevenCardHand from './sevenCard/SevenCardHand.vue';
 import SevenCardLiveHand from './sevenCard/SevenCardLiveHand.vue';
@@ -685,6 +686,7 @@ onBeforeUnmount(() => {
     <footer class="dock">
       <PokerTableChat class="seven-table-chat" />
       <div class="mine" :class="{turn:isHumanTurn}" :data-seven-seat="humanSeat?.seatIndex">
+        <div class="own-emote-anchor"><PokerSeatReaction :seat="humanSeat" own /></div>
         <div class="mine-head"><span>{{humanSeat?.folded?'내 핸드 · FOLD':humanSeat?'MY HAND':'빈 좌석에 착석'}}</span><PokerVoiceStatus :seat="humanSeat" /></div>
         <SevenCardLiveHand v-if="humanSeat" :key="handNumber+':'+humanSeat.seatIndex" :cards="humanSeat.cards" :seat-index="humanSeat.seatIndex" :pending="pending" :folded="humanSeat.folded" />
         <div v-else class="seat-picker"><button v-for="seat in dedupedSeats.filter(s=>s.isEmpty||s.isBot)" :key="seat.seatIndex" :disabled="isSitting" @click="onSitSeat(seat)">{{seat.seatIndex+1}}번 {{seat.isBot?'AI':'좌석'}}</button><span v-if="!dedupedSeats.length">좌석 확인 중...</span></div>

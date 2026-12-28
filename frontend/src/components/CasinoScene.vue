@@ -703,6 +703,7 @@ function adjustRouletteLook(dx, dy) {
 }
 
 defineExpose({
+  tabletCollection: { skins: skinShop, keys: secretInventory },
   resumeWalk,
   pauseWalk,
   refreshHud,

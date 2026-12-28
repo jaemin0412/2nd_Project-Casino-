@@ -35,4 +35,8 @@ public class UserGameStatsDto {
 
     public Timestamp getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Timestamp updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getTotalWageredText() { return totalWagered == null ? null : totalWagered.toString(); }
+    public String getTotalPayoutText() { return totalPayout == null ? null : totalPayout.toString(); }
+    public String getMaxSingleWinText() { return maxSingleWin == null ? null : maxSingleWin.toString(); }
 }

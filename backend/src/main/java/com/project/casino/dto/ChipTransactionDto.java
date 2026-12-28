@@ -43,4 +43,8 @@ public class ChipTransactionDto {
 
     public Timestamp getCreatedAt() { return createdAt; }
     public void setCreatedAt(Timestamp createdAt) { this.createdAt = createdAt; }
+
+    public String getAmountText() { return amount == null ? null : amount.toString(); }
+    public String getBalanceAfterText() { return balanceAfter == null ? null : balanceAfter.toString(); }
+    public String getBalanceBeforeText() { return balanceBefore == null ? null : balanceBefore.toString(); }
 }

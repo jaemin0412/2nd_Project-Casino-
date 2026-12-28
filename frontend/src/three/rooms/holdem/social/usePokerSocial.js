@@ -123,7 +123,10 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
 
   function onReaction(reaction) {
     if (!seated.value || reaction?.roomId !== roomId()) return;
-    const { userId, emoji } = reaction;
+    if (reaction.userId == null || reaction.userId === '') return;
+    const userId = String(reaction.userId);
+    const pack = /(?:^|:)SEOTDA$/i.test(roomId()) ? 'hwatu' : 'trump';
+    const emoji = findEmote(reaction.emoji, pack)?.id ?? reaction.emoji;
     scheduleEmoteVoice(emoji);
     clearTimeout(timers.get(userId));
     reactions.value = new Map(reactions.value).set(userId, { emoji, id: ++nextReactionId });

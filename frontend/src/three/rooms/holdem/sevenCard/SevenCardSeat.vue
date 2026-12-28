@@ -1,4 +1,5 @@
 <script setup>
+import PokerBetBadge from '../social/PokerBetBadge.vue';
 import PokerSeatReaction from '../social/PokerSeatReaction.vue';
 import PokerVoiceBadge from '../voice/PokerVoiceBadge.vue';
 import SevenCardHand from './SevenCardHand.vue';
@@ -10,7 +11,7 @@ defineEmits(['sit']);
     <div class="seat-head"><span class="seat-emblem" style="position:relative"><span aria-hidden="true">{{seat.avatar}}</span><PokerVoiceBadge :seat="seat" /><PokerSeatReaction :seat="seat" /></span><div><strong>{{seat.name}}</strong><small>{{seat.isEmpty?'AVAILABLE':seat.stack.toLocaleString()+' CHIPS'}}</small></div><span v-if="seat.seatIndex===first" class="seat-badge">선</span></div>
     <button v-if="seat.isEmpty" class="seat-sit" :disabled="disabled" @click="$emit('sit',seat)">+ 빈 좌석 착석</button>
     <SevenCardHand v-else :cards="seat.cards" :seat-index="seat.seatIndex" :showdown="showdown" :pending="pending" />
-    <div class="seat-foot"><span>{{seat.disconnected?'재접속 대기':seat.queuedForNextHand?'다음 핸드 대기':seat.folded?'FOLD':seat.lastAction}}</span><b v-if="seat.potContribution"> {{seat.potContribution.toLocaleString()}} 칩</b><button v-if="seat.isBot" :disabled="disabled" @click="$emit('sit',seat)">착석</button></div>
+    <div class="seat-foot"><span>{{seat.disconnected?'재접속 대기':seat.queuedForNextHand?'다음 핸드 대기':seat.folded?'FOLD':seat.lastAction}}</span><PokerBetBadge v-if="seat.potContribution" theme="seven" :amount="Number(seat.potContribution)" /><button v-if="seat.isBot" :disabled="disabled" @click="$emit('sit',seat)">착석</button></div>
     <div v-for="pop in popups" :key="pop.id" class="seven-pop" :class="pop.kind.toLowerCase()">{{pop.kind}}<small v-if="pop.amount">+{{pop.amount.toLocaleString()}}</small></div>
   </article>
 </template>

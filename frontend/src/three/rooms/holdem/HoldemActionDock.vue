@@ -1,5 +1,6 @@
 <!-- src/three/rooms/holdem/HoldemActionDock.vue -->
 <script setup>
+import PokerBetBadge from './social/PokerBetBadge.vue';
 import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
 import PokerTableChat from './social/PokerTableChat.vue';
 import PokerSeatReaction from './social/PokerSeatReaction.vue';
@@ -91,8 +92,9 @@ const canRaise = computed(() => {
         <HoldemLiveRank v-if="!seat?.folded" :evaluation="handEval" />
       </div>
       <div class="mine-sub">
-        스택 {{ Number(seat?.stack || 0).toLocaleString() }} · 내 투입
-        {{ Number(seat?.potContribution || 0).toLocaleString() }} · {{ seat?.lastAction || '대기 중' }}
+        스택 {{ Number(seat?.stack || 0).toLocaleString() }} ·
+        <PokerBetBadge label="내 베팅" :amount="Number(seat?.potContribution || 0)" />
+        · {{ seat?.lastAction || '대기 중' }}
       </div>
     </div>
 
@@ -264,5 +266,22 @@ const canRaise = computed(() => {
   border-color: rgba(252, 165, 165, 0.55);
   color: #fca5a5;
 }
+
+.action-panel .b {
+  min-width: 0; min-height: 44px; padding: 6px 5px; overflow-wrap: anywhere;
+  border-radius: 8px; border: 1px solid var(--edge,#66778c);
+  background: linear-gradient(160deg,var(--tile,#25394c),#111a26); color: var(--label,#e6eef7);
+  box-shadow: inset 0 1px #c3d8ed28, 0 2px 5px #05070c91;
+  transition: filter .15s, transform .15s;
+}
+.action-panel .fold { --tile:#453039; --edge:#88616e; --label:#f4c9d1; }
+.action-panel .check { --tile:#25334b; }
+.action-panel .call { --tile:#214859; --edge:#659ab1; --label:#c8edf8; }
+.action-panel .raise { --tile:#57452a; --edge:#b38f51; --label:#f9deaa; }
+.action-panel .allin { background:linear-gradient(150deg,#f3dbac,#c89d5d);border-color:#f4d1a1;color:#241a0f; }
+.action-panel .b:not(:disabled):hover {filter:brightness(1.16);transform:translateY(-1px);}
+.action-panel .b:not(:disabled):active {transform:translateY(1px);}
+.action-panel .b:disabled {opacity:.5;cursor:default;box-shadow:none;}
+.action-panel .b:focus-visible {outline:2px solid #b5ddf8;outline-offset:2px;}
 </style>
 

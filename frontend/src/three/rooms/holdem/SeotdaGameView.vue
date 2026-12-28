@@ -1,5 +1,6 @@
 <!-- src/three/rooms/holdem/SeotdaGameView.vue -->
 <script setup>
+import PokerBetBadge from './social/PokerBetBadge.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePokerVoice } from './voice/usePokerVoice.js';
 import PokerExitButton from './social/PokerExitButton.vue';
@@ -724,11 +725,11 @@ onBeforeUnmount(() => {
           <span>자동 다음 핸드</span>
         </label>
         <span class="bal">보유 칩: <strong>{{ displayBalance.toLocaleString() }}</strong></span>
-        <button class="guide-btn" @click="showJokboSidebar = !showJokboSidebar">
+        <button class="guide-btn jokbo-toggle" :aria-pressed="showJokboSidebar" @click="showJokboSidebar = !showJokboSidebar">
           {{ showJokboSidebar ? '족보 숨기기' : '족보 보기' }}
         </button>
         <button class="rules-btn" @click="showRules = true">게임 방법</button>
-        <button class="guide-btn" @click="presentation.toggleAudio">{{ soundEnabled ? '음소거' : '음악 켜기' }}</button>
+        <button class="guide-btn sound-toggle" :aria-pressed="!soundEnabled" @click="presentation.toggleAudio">{{ soundEnabled ? '음소거' : '음악 켜기' }}</button>
         <PokerExitButton :queued="exitQueued" :busy="exitBusy" :in-hand="Boolean(handLocked && humanSeat)" @toggle="pokerExit.toggleExit" />
       </div>
     </header>
@@ -802,7 +803,10 @@ onBeforeUnmount(() => {
           <span>{{ Math.ceil(remainingMs/1000) }}초</span>
           <button class="discard-confirm" :disabled="!selectedDiscardId || isDiscarding || dealing || remainingMs <= 0" @click="onConfirmDiscardOne()">{{ isDiscarding ? '확정 중…' : '선택한 패 버리기' }}</button>
         </div>
-        <div v-else class="mine-sub">보유 {{ Number(humanSeat?.stack || 0).toLocaleString() }} · 베팅 {{ Number(humanSeat?.potContribution || 0).toLocaleString() }}</div>
+        <div v-else class="mine-sub">
+          보유 {{ Number(humanSeat?.stack || 0).toLocaleString() }} ·
+          <PokerBetBadge theme="seotda" label="내 베팅" :amount="Number(humanSeat?.potContribution || 0)" />
+        </div>
         </template>
       </section>
       <div class="bet-grid">

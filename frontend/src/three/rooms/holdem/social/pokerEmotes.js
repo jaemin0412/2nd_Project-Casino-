@@ -28,4 +28,10 @@ export const emotesByPack = Object.fromEntries(Object.keys(packs).map(pack => [
 ]));
 
 const allEmotes = new Map(Object.values(emotesByPack).flat().map(emote => [emote.id, emote]));
-export const findEmote = id => allEmotes.get(id);
+export const legacyReactions = { respect: '👏', laugh: '😂', shock: '😮', cool: '😎', sad: '😭', win: '👍' };
+const legacyMoods = new Map(Object.entries(legacyReactions).map(([mood, emoji]) => [emoji, mood]));
+
+export function findEmote(id, pack = 'trump') {
+  const mood = legacyMoods.get(id);
+  return allEmotes.get(mood ? pack + '_' + mood : id);
+}

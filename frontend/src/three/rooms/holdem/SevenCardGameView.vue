@@ -1,5 +1,6 @@
 <!-- src/three/rooms/holdem/SevenCardGameView.vue -->
 <script setup>
+import PokerBetBadge from './social/PokerBetBadge.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePokerVoice } from './voice/usePokerVoice.js';
 import PokerExitButton from './social/PokerExitButton.vue';
@@ -690,7 +691,11 @@ onBeforeUnmount(() => {
         <div class="mine-head"><span>{{humanSeat?.folded?'내 핸드 · FOLD':humanSeat?'MY HAND':'빈 좌석에 착석'}}</span><PokerVoiceStatus :seat="humanSeat" /></div>
         <SevenCardLiveHand v-if="humanSeat" :key="handNumber+':'+humanSeat.seatIndex" :cards="humanSeat.cards" :seat-index="humanSeat.seatIndex" :pending="pending" :folded="humanSeat.folded" />
         <div v-else class="seat-picker"><button v-for="seat in dedupedSeats.filter(s=>s.isEmpty||s.isBot)" :key="seat.seatIndex" :disabled="isSitting" @click="onSitSeat(seat)">{{seat.seatIndex+1}}번 {{seat.isBot?'AI':'좌석'}}</button><span v-if="!dedupedSeats.length">좌석 확인 중...</span></div>
-        <div class="mine-sub">{{humanSeat?'스택 '+humanSeat.stack.toLocaleString()+' · 내 베팅 '+humanSeat.potContribution.toLocaleString():'원하는 좌석을 선택하세요'}}</div>
+        <div v-if="humanSeat" class="mine-sub">
+          스택 {{ humanSeat.stack.toLocaleString() }} ·
+          <PokerBetBadge theme="seven" label="내 베팅" :amount="Number(humanSeat.potContribution || 0)" />
+        </div>
+        <div v-else class="mine-sub">원하는 좌석을 선택하세요</div>
         <div v-for="pop in popups.filter(p=>p.seatIndex===humanSeat?.seatIndex)" :key="pop.id" class="seven-pop" :class="pop.kind.toLowerCase()">{{pop.kind}}<small v-if="pop.amount">+{{pop.amount.toLocaleString()}}</small></div>
       </div>
       <SevenCardActions :enabled="isHumanTurn&&!isSubmitting&&!dealing" :can-raise="canRaise&&!dealing" :call="callAmount" :raise2="Math.max(0,raise2Target-(humanSeat?.roundBet||0))" :raise3="Math.max(0,raise3Target-(humanSeat?.roundBet||0))" :stack="humanSeat?.stack||0" @action="onTableAction" />

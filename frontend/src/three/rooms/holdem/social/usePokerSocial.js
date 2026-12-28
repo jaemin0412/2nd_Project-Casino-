@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue';
 
+import { setMediaVolume } from '../../../../settings/audioMixer.js';
 import { findEmote } from './pokerEmotes.js';
 
 export const pokerSocialKey = Symbol('pokerSocial');
@@ -34,6 +35,7 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
   function setEmoteVolume(value) {
     emoteVolume.value = value;
     if (!value) stopEmoteVoice();
+    else if (emoteAudio) setMediaVolume(emoteAudio, value * .8);
     try { localStorage.setItem('cashno.poker.emoteVolume', String(value)); } catch { /* Storage is optional. */ }
   }
 
@@ -53,7 +55,7 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
       if (!emoteVolume.value) return;
       const clip = new Audio(url);
       emoteAudio = clip;
-      clip.volume = emoteVolume.value * .7;
+      setMediaVolume(clip, emoteVolume.value * .8);
       const clear = () => { if (emoteAudio === clip) emoteAudio = undefined; };
       clip.addEventListener('ended', clear, { once: true });
       clip.addEventListener('error', clear, { once: true });

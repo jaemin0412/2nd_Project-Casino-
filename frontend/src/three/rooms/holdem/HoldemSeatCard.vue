@@ -1,4 +1,5 @@
 <script setup>
+import PokerBetBadge from './social/PokerBetBadge.vue';
 import PokerSeatReaction from './social/PokerSeatReaction.vue';
 import PokerVoiceBadge from './voice/PokerVoiceBadge.vue';
 import { isRedSuit } from './deckAndEval.js';
@@ -84,10 +85,7 @@ function isCardFaceUp(card, idx) {
         <span class="hand-tag">
           {{ seat.folded ? '폴드' : (seat.handLabel || seat.lastAction || '대기') }}
         </span>
-        <div class="bet-line">
-          <span class="bet-caption">베팅</span>
-          <span class="bet-amt">{{ Number(seat.roundBet || 0).toLocaleString() }}</span>
-        </div>
+        <PokerBetBadge :amount="Number(seat.roundBet || 0)" />
       </div>
     </div>
   </div>

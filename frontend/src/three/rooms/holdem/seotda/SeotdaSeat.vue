@@ -1,4 +1,5 @@
 <script setup>
+import PokerBetBadge from '../social/PokerBetBadge.vue';
 import PokerSeatReaction from '../social/PokerSeatReaction.vue';
 import PokerVoiceBadge from '../voice/PokerVoiceBadge.vue';
 import SeotdaCard from './SeotdaCard.vue';
@@ -39,7 +40,7 @@ const emit = defineEmits(['sit']);
     <div class="seat-foot">
       <span v-if="seat.folded && !seat.isEmpty" class="fold-mark">다이</span>
       <span v-else-if="phase === 'SHOWDOWN' && seat.handLabel">{{ seat.handLabel }}</span>
-      <span v-else>베팅 {{ seat.potContribution.toLocaleString() }} 칩</span>
+      <PokerBetBadge v-else-if="!seat.isEmpty" theme="seotda" :amount="Number(seat.potContribution || 0)" />
     </div>
   </article>
 </template>

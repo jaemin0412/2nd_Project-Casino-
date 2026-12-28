@@ -9,6 +9,7 @@ export default defineConfig(() => {
     plugins: [vue()],
     server: {
       port: 5173,
+      allowedHosts: ['cash-no.duckdns.org'],
       proxy: {
         '/casino/api': {
           target: apiTarget,

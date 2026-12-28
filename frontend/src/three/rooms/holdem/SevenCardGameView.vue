@@ -2,9 +2,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePokerVoice } from './voice/usePokerVoice.js';
+import PokerExitButton from './social/PokerExitButton.vue';
 import { usePokerSocial } from './social/usePokerSocial.js';
 import PokerTableChat from './social/PokerTableChat.vue';
-import PokerSeatReaction from './social/PokerSeatReaction.vue';
 import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
 import SevenCardHand from './sevenCard/SevenCardHand.vue';
 import SevenCardLiveHand from './sevenCard/SevenCardLiveHand.vue';
@@ -655,8 +655,7 @@ onBeforeUnmount(() => {
         <span class="bal">보유 칩: <strong>{{ displayBalance.toLocaleString() }}</strong></span>
         <button class="guide-btn" @click="showHandGuide = true">족보 보기</button>
         <button class="rules-btn" @click="showRules = true">게임 룰</button>
-        <span v-if="exitQueued" role="status">현재 판 정산 후 나가요.</span>
-        <button class="exit" :disabled="exitBusy" @click="pokerExit.toggleExit">{{ exitQueued ? '예약 취소' : handLocked && humanSeat ? '나가기 예약' : '나가기' }}</button>
+        <PokerExitButton :queued="exitQueued" :busy="exitBusy" :in-hand="Boolean(handLocked && humanSeat)" @toggle="pokerExit.toggleExit" />
       </div>
     </header>
 
@@ -686,7 +685,7 @@ onBeforeUnmount(() => {
     <footer class="dock">
       <PokerTableChat class="seven-table-chat" />
       <div class="mine" :class="{turn:isHumanTurn}" :data-seven-seat="humanSeat?.seatIndex">
-        <div class="mine-head"><span>{{humanSeat?.folded?'내 핸드 · FOLD':humanSeat?'MY HAND':'빈 좌석에 착석'}}</span><PokerSeatReaction :seat="humanSeat" control /><PokerVoiceStatus :seat="humanSeat" /></div>
+        <div class="mine-head"><span>{{humanSeat?.folded?'내 핸드 · FOLD':humanSeat?'MY HAND':'빈 좌석에 착석'}}</span><PokerVoiceStatus :seat="humanSeat" /></div>
         <SevenCardLiveHand v-if="humanSeat" :key="handNumber+':'+humanSeat.seatIndex" :cards="humanSeat.cards" :seat-index="humanSeat.seatIndex" :pending="pending" :folded="humanSeat.folded" />
         <div v-else class="seat-picker"><button v-for="seat in dedupedSeats.filter(s=>s.isEmpty||s.isBot)" :key="seat.seatIndex" :disabled="isSitting" @click="onSitSeat(seat)">{{seat.seatIndex+1}}번 {{seat.isBot?'AI':'좌석'}}</button><span v-if="!dedupedSeats.length">좌석 확인 중...</span></div>
         <div class="mine-sub">{{humanSeat?'스택 '+humanSeat.stack.toLocaleString()+' · 내 베팅 '+humanSeat.potContribution.toLocaleString():'원하는 좌석을 선택하세요'}}</div>

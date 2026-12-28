@@ -1,8 +1,10 @@
 import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue';
 
+import { findEmote } from './pokerEmotes.js';
+
 export const pokerSocialKey = Symbol('pokerSocial');
 const MAX_MESSAGES = 40;
-const REACTION_DURATION = 2600;
+const REACTION_DURATION = 2000;
 const errors = {
   NOT_SEATED: '테이블에 착석한 뒤 전송할 수 있어요.',
   TOO_FAST: '잠깐 기다린 뒤 다시 보내세요.',
@@ -17,6 +19,60 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
   const choices = shallowRef([]);
   const reactions = shallowRef(new Map());
   const timers = new Map();
+  const emoteBlockedSeconds = ref(0);
+  const emoteVolume = ref(.4);
+  try {
+    const saved = localStorage.getItem('cashno.poker.emoteVolume');
+    if (saved !== null && Number.isFinite(Number(saved))) emoteVolume.value = Math.max(0, Math.min(1, Number(saved)));
+  } catch { /* Storage is optional. */ }
+  let restrictionTimer;
+  let voiceTimer;
+  let speech;
+  let nextReactionId = 0;
+
+  function setEmoteVolume(value) {
+    emoteVolume.value = value;
+    if (!value) stopEmoteVoice();
+    try { localStorage.setItem('cashno.poker.emoteVolume', String(value)); } catch { /* Storage is optional. */ }
+  }
+
+  function stopEmoteVoice() {
+    clearTimeout(voiceTimer);
+    voiceTimer = undefined;
+    if (speech) window.speechSynthesis.cancel();
+    speech = undefined;
+  }
+
+  function scheduleEmoteVoice(emoji) {
+    const line = findEmote(emoji)?.voice;
+    const synth = window.speechSynthesis;
+    if (!line || !synth || !emoteVolume.value || voiceTimer || speech) return;
+    const voice = synth.getVoices().find(item => item.lang.toLowerCase().startsWith('ko'));
+    if (!voice) return;
+    voiceTimer = setTimeout(() => {
+      voiceTimer = undefined;
+      if (!emoteVolume.value || synth.speaking) return;
+      const utterance = new SpeechSynthesisUtterance(line);
+      utterance.voice = voice;
+      utterance.lang = 'ko-KR';
+      utterance.volume = emoteVolume.value * .55;
+      utterance.rate = 1.12;
+      utterance.onend = utterance.onerror = () => { if (speech === utterance) speech = undefined; };
+      speech = utterance;
+      synth.speak(utterance);
+    }, 350);
+  }
+
+  function blockEmotes(retryAfterMs) {
+    clearInterval(restrictionTimer);
+    const until = Date.now() + Math.min(10000, retryAfterMs);
+    function tick() {
+      emoteBlockedSeconds.value = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      if (!emoteBlockedSeconds.value) clearInterval(restrictionTimer);
+    }
+    restrictionTimer = setInterval(tick, 200);
+    tick();
+  }
   const seated = computed(() => {
     const current = seat();
     return Boolean(enabled() && current && !current.disconnected && !current.queuedForNextHand);
@@ -28,6 +84,7 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
 
   function reset() {
     version++;
+    stopEmoteVoice();
     ready.value = false;
     syncing = false;
     messages.value = [];
@@ -67,8 +124,9 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
   function onReaction(reaction) {
     if (!seated.value || reaction?.roomId !== roomId()) return;
     const { userId, emoji } = reaction;
+    scheduleEmoteVoice(emoji);
     clearTimeout(timers.get(userId));
-    reactions.value = new Map(reactions.value).set(userId, emoji);
+    reactions.value = new Map(reactions.value).set(userId, { emoji, id: ++nextReactionId });
     timers.set(userId, setTimeout(() => {
       const next = new Map(reactions.value);
       next.delete(userId);
@@ -116,15 +174,20 @@ export function usePokerSocial({ socket, roomId, seat, enabled }) {
     try {
       const reply = await activeSocket.timeout(3500).emitWithAck(event, { roomId: roomId(), ...content });
       if (reply?.ok) return '';
+      if (event === 'poker:social:react' && reply?.reason === 'REACTION_BLOCKED') {
+        blockEmotes(reply.retryAfterMs || 10000);
+        return '이모티콘을 잠시 사용할 수 없어요.';
+      }
       return errors[reply?.reason] ?? '전송하지 못했어요. 다시 시도해 주세요.';
     } catch {
       return '전송 결과를 확인하지 못했어요.';
     }
   }
 
-  onBeforeUnmount(detach);
+  onBeforeUnmount(() => { clearInterval(restrictionTimer); detach(); });
   provide(pokerSocialKey, {
     seated, connected, ready, canSend, messages, choices, reactions, roomId, sync,
+    emoteBlockedSeconds, emoteVolume, setEmoteVolume,
     sendChat: message => send('poker:social:chat', { message }),
     sendReaction: emoji => send('poker:social:react', { emoji }),
   });

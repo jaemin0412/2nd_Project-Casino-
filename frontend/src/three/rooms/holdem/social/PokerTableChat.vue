@@ -1,8 +1,12 @@
 <script setup>
 import { inject, nextTick, ref, watch } from 'vue';
+import PokerChatMic from './PokerChatMic.vue';
+import PokerEmotePicker from './PokerEmotePicker.vue';
 import { pokerSocialKey } from './usePokerSocial.js';
 
-const { seated, connected, ready, canSend, messages, roomId, sync, sendChat } = inject(pokerSocialKey);
+defineProps({ firstPack: String });
+
+const { emoteBlockedSeconds, seated, connected, ready, canSend, messages, roomId, sync, sendChat } = inject(pokerSocialKey);
 const draft = ref('');
 const status = ref('');
 const sending = ref(false);
@@ -36,8 +40,6 @@ async function submit() {
   status.value = error;
   if (!error) {
     if (draft.value.trim() === message) draft.value = '';
-    await nextTick();
-    if (list.value) list.value.scrollTop = list.value.scrollHeight;
   }
   sending.value = false;
 }
@@ -57,6 +59,7 @@ async function submit() {
         {{ !seated ? '착석 후 채팅할 수 있어요.' : !ready ? '채팅 연결 대기 중' : '첫 메시지를 보내 보세요.' }}
       </p>
     </div>
+    <p v-if="emoteBlockedSeconds" class="poker-chat-error" role="status">[시스템] 도배방지를 위해 10초간 이모티콘이 금지됩니다.</p>
     <p v-if="status" class="poker-chat-error" role="status">{{ status }}</p>
     <form class="poker-chat-form" @submit.prevent="submit" @keydown.stop>
       <input
@@ -64,6 +67,8 @@ async function submit() {
         autocomplete="off" :disabled="!canSend" @keydown.enter="handleEnter"
         @compositionstart="composing = true" @compositionend="composing = false"
       />
+      <PokerEmotePicker :first-pack="firstPack" />
+      <PokerChatMic />
       <button type="submit" :disabled="!canSend || !draft.trim() || sending">전송</button>
     </form>
   </section>
@@ -76,14 +81,23 @@ async function submit() {
   color: #f5e2bf; background: #100f13c9; font: 12px/1.35 system-ui, sans-serif;
 }
 .poker-chat-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: #e8c77d; }
-.poker-chat-messages { flex: 1 1 42px; min-height: 32px; max-height: 86px; overflow: auto; overflow-wrap: anywhere; }
+.poker-chat-messages { flex: 1 1 70px; min-height: 44px; max-height: 132px; overflow: auto; overflow-wrap: anywhere; }
 .poker-chat-messages p, .poker-chat-error { margin: 0 0 3px; }
 .poker-chat-messages strong { color: #e8c77d; margin-right: .25em; }
 .poker-chat-empty { color: #c0b3a0; }
 .poker-chat-error { color: #ffbc98; }
 .poker-chat-form { display: flex; gap: 4px; }
-.poker-chat input, .poker-chat button { padding: 4px 6px; border: 1px solid #997e51; border-radius: 4px; font: inherit; }
+.poker-chat input, .poker-chat :deep(button) { padding: 4px 6px; border: 1px solid #997e51; border-radius: 4px; font: inherit; }
 .poker-chat input { flex: 1; min-width: 0; color: #fff0d5; background: #16151c; }
 .poker-chat button { color: #221609; background: #dfbc72; white-space: nowrap; cursor: pointer; }
 .poker-chat :disabled { opacity: .5; cursor: default; }
+.poker-chat-form { align-items: stretch; }
+.poker-chat-form :deep(.poker-chat-icon) {
+  display: grid; place-items: center; min-width: 30px; min-height: 28px;
+  background: #2d2117; color: #e5c77d; padding: 3px 5px;
+}
+.poker-chat-form :deep(.poker-chat-icon svg) { width: 17px; height: 17px; }
+.poker-chat-form :deep(.poker-chat-mic:not(.active)) { color: #b9b9bb; }
+.poker-chat-form :deep(.poker-chat-mic.active) { color: #9af1b0; }
+.poker-chat-error { color: #ff9f98; }
 </style>

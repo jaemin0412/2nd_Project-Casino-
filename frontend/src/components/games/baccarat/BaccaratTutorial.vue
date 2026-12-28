@@ -3,12 +3,8 @@
     <template v-if="!mode">
       <h3>바카라 연습 테이블</h3>
       <p>딜러가 플레이어와 뱅커에 카드를 나눠요. 둘 중 9점에 가까운 쪽이 이기고, 점수가 같으면 타이예요. 첫 카드를 보고 어느 결과에 칩을 걸지 골라보세요.</p>
-      <h3>어떻게 연습할까요?</h3>
       <p>연습용 칩으로 한 판을 진행합니다. 실제 베팅이나 잔액에는 반영되지 않습니다.</p>
-      <div class="choices mode-choices">
-        <button type="button" @click="start('mouse')">마우스로 연습</button>
-        <button type="button" @click="start('camera')">카메라로 연습</button>
-      </div>
+      <TutorialInputChoice @select="start" />
     </template>
     <template v-else>
       <p>{{ mode === 'camera' ? '카메라 연습' : '마우스 연습' }} · {{ step + 1 }} / 4</p>
@@ -63,6 +59,7 @@
 </template>
 
 <script setup>
+import TutorialInputChoice from '../common/TutorialInputChoice.vue';
 import { computed, ref } from 'vue';
 import '../common/chipVisual.css';
 import { IndexCommands } from '../../../three/games/baccarat/indexCommands.js';

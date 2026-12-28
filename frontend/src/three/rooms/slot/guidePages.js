@@ -86,7 +86,8 @@ export function addSlotGuidePages(dialog, close) {
   next.textContent = '다음';
   const count = document.createElement('span');
   count.setAttribute('aria-live', 'polite');
-  footer.append(previous, count, next, close);
+  footer.append(previous, count, next);
+  if (close) footer.append(close);
   dialog.append(...sections, footer);
 
   let page = 0;

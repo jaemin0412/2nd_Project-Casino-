@@ -88,10 +88,9 @@ import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockCont
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ROOMS, DEFAULT_ROOM_ID } from '../three/rooms';
 import { disposeRoomGroup } from '../three/common/roomHelpers';
-import { createRoomGuideDialog } from '../three/common/roomGuideDisplay.js';
+import { createRoomGuideDialog, getRoomGuideOptions } from '../three/common/roomGuideDisplay.js';
 import { gameRoomGuides } from '../three/common/gameRoomGuides.js';
 import { interactionAimDistance } from '../three/common/interactionAim.js';
-import { addSlotGuidePages } from '../three/rooms/slot/guidePages.js';
 import { prepareRoomScene } from '../three/common/prepareRoomScene.js';
 import RoomLoadingView from '../views/RoomLoadingView.vue';
 import { shouldShowRoomAd } from '../config/roomAdPolicy.js';
@@ -257,7 +256,7 @@ function openLobbyGameGuide(roomId) {
   const guide = gameRoomGuides[roomId];
   if (!guide || isOverlayOpen.value) return;
   lobbyGameGuide = createRoomGuideDialog(guide, {
-    addGuidePages: roomId === 'slot-room' ? addSlotGuidePages : undefined,
+    ...getRoomGuideOptions(ROOMS[roomId]),
     onClose: closeLobbyGameGuide,
   });
   if (!lobbyGameGuide.open()) {
@@ -266,6 +265,7 @@ function openLobbyGameGuide(roomId) {
   }
   lobbyGameGuideOpen.value = true;
   resetMoveState();
+  playNpcVoice(roomId);
 }
 
 const isOverlayOpen = computed(

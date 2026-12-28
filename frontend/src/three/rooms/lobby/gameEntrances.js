@@ -54,11 +54,13 @@ export const lobbyGamePortals = lobbyGameEntrances.map(door => ({
 }));
 
 export const lobbyGameGuideZones = guides.map(({ door, deskPos }) => ({
-  id: `guide-${door.id}`, name: door.name, type: 'lobby-game-guide', actionLabel: '게임 안내',
+  id: `guide-${door.id}`, name: door.name, type: 'lobby-game-guide', actionLabel: '튜토리얼',
   roomId: door.id, pos: deskPos, radius: 3.5,
   aim: { pos: deskPos, yaw: door.rotY, halfWidth: 0.48, height: 1.78 },
   assistAim: { pos: deskPos, yaw: door.rotY, halfWidth: 0.95, height: 2.22 },
 }));
+
+export const lobbyTutorialDisplays = guides.map(({door, pos}) => ({pos, rotY: door.rotY}));
 
 export const lobbyGameGuideDesks = guides.map(({ door, deskPos: [x, , z] }) => ({
   x, z, staffYaw: door.rotY, color: 0x10291f,

@@ -57,6 +57,20 @@ public class RankController {
         return ResponseEntity.ok(ApiResponse.ok(rankService.getLiveRanking(metricType, limit)));
     }
 
+    @GetMapping("/me/activity")
+    public ResponseEntity<ApiResponse<Object>> getMyActivity(HttpSession session) {
+        Long userId = AuthHelper.getLoginUserId(session);
+        return ResponseEntity.ok(ApiResponse.ok(rankService.getMyGameActivity(userId)));
+    }
+
+    @GetMapping("/win-rate")
+    public ResponseEntity<ApiResponse<Object>> getWinRateRanking(
+            @RequestParam("gameCode") String gameCode,
+            @RequestParam(value = "minimumPlays", required = false) Integer minimumPlays,
+            @RequestParam(value = "limit", required = false) Integer limit) {
+        return ResponseEntity.ok(ApiResponse.ok(rankService.getWinRateRanking(gameCode, minimumPlays, limit)));
+    }
+
     @GetMapping("/snapshots")
     public ResponseEntity<ApiResponse<Object>> getSnapshots(
             @RequestParam(value = "periodType", required = false) String periodType,

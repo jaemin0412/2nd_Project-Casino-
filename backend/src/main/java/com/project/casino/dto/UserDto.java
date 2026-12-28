@@ -40,6 +40,10 @@ public class UserDto {
     private String vipTierName;
     private String badgeColor;
     private String status;
+    private java.sql.Timestamp createdAt;
+
+    public java.sql.Timestamp getCreatedAt() { return createdAt; }
+    public void setCreatedAt(java.sql.Timestamp createdAt) { this.createdAt = createdAt; }
 
     public Long getUserId() { return userId; }
     public void setUserId(Long userId) { this.userId = userId; }
@@ -94,4 +98,8 @@ public class UserDto {
 
     public LocalDateTime getAdultVerifiedAt() { return adultVerifiedAt; }
     public void setAdultVerifiedAt(LocalDateTime adultVerifiedAt) { this.adultVerifiedAt = adultVerifiedAt; }
+
+    public String getChipBalanceText() { return chipBalance == null ? null : chipBalance.toString(); }
+    public String getTotalWageredText() { return totalWagered == null ? null : totalWagered.toString(); }
+    public String getTotalProfitText() { return totalProfit == null ? null : totalProfit.toString(); }
 }

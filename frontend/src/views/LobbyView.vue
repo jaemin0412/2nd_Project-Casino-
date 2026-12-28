@@ -18,7 +18,8 @@ import GameStageOverlay from '../components/GameStageOverlay.vue';
 import TablePlayHud from '../components/TablePlayHud.vue';
 import CardTableOverlay from '../components/CardTableOverlay.vue';
 import CasinoTablet from '../components/CasinoTablet.vue';
-import RankingModal from '../components/RankingModal.vue';
+import TabletAccount from '../components/tablet/TabletAccount.vue';
+import TabletCollection from '../components/tablet/TabletCollection.vue';
 import { useRouter } from 'vue-router';
 import { io } from 'socket.io-client';
 
@@ -214,7 +215,25 @@ const statusToast = ref('');
 
 // 통합 태블릿 상태 ('RANKING' | 'EXCHANGE')
 const tabletVisible = ref(false);
-const tabletTab = ref('RANKING');
+const tabletTab = ref('HOME');
+const tabletProfile = shallowRef(null);
+const tabletChips = computed(() => {
+  const balance = auth.user?.chipBalance;
+  const profile = tabletProfile.value;
+  if (typeof balance === 'number' && !Number.isSafeInteger(balance)) {
+    return profile?.userId === auth.user?.userId && profile?.chipBalance === balance
+      ? profile?.chipBalanceText : undefined;
+  }
+  return balance;
+});
+function changeTabletTab(tab) {
+  tabletTab.value = tab;
+  if (tab === 'MISSIONS') void loadMissions();
+}
+function openTabletSettings(event) {
+  closeTablet();
+  openMenu('settings', event.currentTarget);
+}
 const exchangeAmount = ref(10000);
 const claimingDailyBonus = ref(false);
 const checkingDailyBonus = ref(false);
@@ -274,8 +293,9 @@ function syncAuthFromHud(hud) {
   if (hud.badgeColor) auth.user.badgeColor = hud.badgeColor;
 }
 
-function openTablet(tab = 'RANKING') {
-  tabletTab.value = tab === 'SHOP' ? 'RANKING' : tab;
+function openTablet(tab = 'HOME') {
+  tabletProfile.value = null;
+  tabletTab.value = tab;
   tabletVisible.value = true;
   sceneRef.value?.pauseWalk();
   refreshTabletDaily();
@@ -307,7 +327,7 @@ function onGlobalKeyDown(e) {
   if (e.code === 'Tab') {
     e.preventDefault();
     if (tabletVisible.value) closeTablet();
-    else openTablet(tabletTab.value);
+    else openTablet();
   }
 }
 
@@ -655,18 +675,30 @@ if (zoneId === 'blackjack-spectate') {
     <CasinoTablet
       :visible="tabletVisible"
       :activeTab="tabletTab"
-      :chips="auth.user?.chipBalance ?? 0"
+      :chips="tabletChips"
+      :vip-tier-name="auth.user?.vipTierName || auth.user?.vipTierCode"
       :nickname="auth.user?.nickname || ''"
       @close="closeTablet"
-      @change-tab="(tab) => { tabletTab = tab; if (tab === 'MISSIONS') loadMissions(); }"
+      @change-tab="changeTabletTab"
       :bonus-claimed="chipPolicy.dailyBonusClaimed === true"
       :bonus-busy="checkingDailyBonus || claimingDailyBonus"
       @claim-bonus="handleDailyBonus"
     >
-      <template #ranking>
-        <div class="tablet-embed">
-          <RankingModal @close="closeTablet" @toast="notify" />
-        </div>
+      <template v-for="page in ['HOME', 'PROFILE', 'RANKING', 'STATS', 'TRANSACTIONS']" :key="page" #[page.toLowerCase()]>
+        <TabletAccount :mode="page" :user="auth.user" @navigate="changeTabletTab" @profile-loaded="tabletProfile = $event" />
+      </template>
+      <template #shop>
+        <TabletCollection mode="SHOP" :collection="sceneRef?.tabletCollection" />
+      </template>
+      <template #inventory>
+        <TabletCollection mode="INVENTORY" :collection="sceneRef?.tabletCollection" />
+      </template>
+      <template #settings>
+        <section class="os-page">
+          <h2>환경설정</h2>
+          <p>그래픽, 사운드, 언어를 조절할 수 있어요.</p>
+          <button @click="openTabletSettings">환경설정 열기</button>
+        </section>
       </template>
 
       <template #exchange>

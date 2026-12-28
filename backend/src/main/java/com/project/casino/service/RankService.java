@@ -101,6 +101,24 @@ public class RankService {
         return rankings;
     }
 
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> getMyGameActivity(Long userId) {
+        boolean external = rankMapper.hasExternalResults();
+        return java.util.Map.of(
+                "dailyGameProfitText", rankMapper.sumDailyGameProfit(userId, external),
+                "recentResults", rankMapper.findRecentGameResults(userId, external),
+                "externalResultsAvailable", external);
+    }
+
+    public List<RankingSnapshotDto> getWinRateRanking(String gameCode, Integer minimumPlays, Integer limit) {
+        String code = gameCode == null ? "" : gameCode.trim().toUpperCase(java.util.Locale.ROOT);
+        if (code.isEmpty() || gameMapper.findGameByCode(code) == null) {
+            throw new IllegalArgumentException("조회할 게임을 선택해 주세요.");
+        }
+        int minimum = minimumPlays == null ? 20 : Math.max(1, Math.min(100, minimumPlays));
+        return rankMapper.findWinRateRanking(code, minimum, normalizeLimit(limit));
+    }
+
     public List<RankingSnapshotDto> getSnapshots(String periodType, String metricType, String periodKey, Integer limit) {
         String normalizedPeriod = normalizePeriod(periodType);
         String normalizedMetric = normalizeMetric(metricType);

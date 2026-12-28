@@ -2,7 +2,8 @@ import { addPortalDoor } from '../../common/roomHelpers';
 import { addStyledGameDoor } from '../../common/gameDoorStyle.js';
 import { styleMainLobbyDoor } from '../../common/mainLobbyDoorStyle.js';
 import { addCompactGuideDesk } from '../../common/roomGuideDisplay.js';
-import { lobbyGameEntrances, lobbyGameGuideDesks } from './gameEntrances.js';
+import { addLobbyTutorialDisplay } from './tutorialDisplay.js';
+import { lobbyGameEntrances, lobbyGameGuideDesks, lobbyTutorialDisplays } from './gameEntrances.js';
 
 export function buildLobbyPortals(group) {
   for (const door of lobbyGameEntrances) {
@@ -11,6 +12,7 @@ export function buildLobbyPortals(group) {
   for (const desk of lobbyGameGuideDesks) {
     addCompactGuideDesk(group, desk).userData.forceCollider = true;
   }
+  for (const display of lobbyTutorialDisplays) addLobbyTutorialDisplay(group, display);
   const entrance = addPortalDoor(group, {
     pos: [0, 0, 12.82],
     rotY: Math.PI,

@@ -6,7 +6,7 @@ import PokerEmoteArt from './PokerEmoteArt.vue';
 
 const props = defineProps({ seat: Object });
 const { reactions } = inject(pokerSocialKey);
-const reaction = computed(() => reactions.value.get(props.seat?.playerId));
+const reaction = computed(() => reactions.value.get(String(props.seat?.playerId ?? '')));
 const emote = computed(() => findEmote(reaction.value?.emoji));
 </script>
 

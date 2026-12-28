@@ -1,7 +1,7 @@
 <script setup>
 import { computed, inject, nextTick, onScopeDispose, ref, watch } from 'vue';
 import { pokerSocialKey } from './usePokerSocial.js';
-import { emotesByPack, packs } from './pokerEmotes.js';
+import { emotesByPack, legacyReactions, packs } from './pokerEmotes.js';
 import PokerEmoteArt from './PokerEmoteArt.vue';
 
 const props = defineProps({ firstPack: { type: String, default: 'trump' } });
@@ -14,11 +14,12 @@ const open = ref(false);
 const pending = ref(false);
 const error = ref('');
 const position = ref({});
-const legacy = { respect: '👏', laugh: '😂', shock: '😮', cool: '😎', sad: '😭', win: '👍' };
+const available = computed(() => new Set(choices.value.map(choice => choice.emoji)));
+const hasCustomEmotes = computed(() => choices.value.some(choice => !Object.values(legacyReactions).includes(choice.emoji)));
 const currentChoices = computed(() => {
-  const available = new Set(choices.value.map(choice => choice.emoji));
+  const supported = available.value;
   return emotesByPack[pack.value].map(emote => ({
-    ...emote, wireId: available.has(emote.id) ? emote.id : available.has(legacy[emote.motion]) ? legacy[emote.motion] : undefined,
+    ...emote, wireId: supported.has(emote.id) ? emote.id : supported.has(legacyReactions[emote.motion]) ? legacyReactions[emote.motion] : undefined,
   }));
 });
 
@@ -109,6 +110,7 @@ function toggle() {
           <nav aria-label="캐릭터 팩">
             <button v-for="name in tabs" :key="name" type="button" :aria-pressed="pack === name" @click="pack = name; error = ''">{{ packs[name] }}</button>
           </nav>
+          <p v-if="!hasCustomEmotes" class="poker-emote-note">현재 서버에서는 기본 감정표현 6개를 사용할 수 있어요.</p>
           <div class="poker-emote-grid">
             <button v-for="emote in currentChoices" :key="emote.id" type="button" class="poker-emote-choice"
               :disabled="pending || !emote.wireId" @click="select(emote)">
@@ -148,6 +150,8 @@ button:focus-visible { outline: 2px solid #f8dc91; outline-offset: 1px; }
 .poker-emote-choice :deep(.poker-emote-art) { aspect-ratio: 1; height: auto; }
 .poker-emote-volume { align-items: center; }
 .poker-emote-volume input { min-width: 0; flex: 1; accent-color: #e6c477; }
+.poker-emote-note { color: #d3bf9a; margin: 6px 0; }
+.poker-emote-choice:disabled { opacity: .45; cursor: default; }
 .poker-emote-error { color: #ff9f98; margin: 6px 0 0; }
 .poker-emote-picker-enter-active, .poker-emote-picker-leave-active { transition: opacity .18s ease, transform .18s ease; }
 .poker-emote-picker-enter-from, .poker-emote-picker-leave-to { opacity: 0; transform: translateY(5px) scale(.94); }

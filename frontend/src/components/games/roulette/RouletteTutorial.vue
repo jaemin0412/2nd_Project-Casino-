@@ -4,10 +4,7 @@
       <h3>룰렛 연습 테이블</h3>
       <p>룰렛은 구슬이 멈출 칸을 맞히는 게임이에요. 숫자 하나나 빨강·검정처럼 여러 칸을 묶은 구역에 칩을 놓을 수 있어요. 0은 빨강·검정과 홀짝에 포함되지 않아요.</p>
       <p>연습 칩으로만 진행합니다. 실제 잔액은 바뀌지 않아요.</p>
-      <div class="practice-modes">
-        <button type="button" @click="start('mouse')">마우스로 연습</button>
-        <button type="button" @click="start('camera')">카메라로 연습</button>
-      </div>
+      <TutorialInputChoice @select="start" />
     </template>
     <template v-else>
       <p v-if="!result">
@@ -34,6 +31,7 @@
 </template>
 
 <script setup>
+import TutorialInputChoice from '../common/TutorialInputChoice.vue';
 import { onBeforeUnmount, ref } from 'vue';
 import { CHIP_DENOMS } from '../../../games/common/chips.js';
 import { WHEEL_NUMBERS, roulettePocketColor } from '../../../games/roulette/wheelNumbers.js';

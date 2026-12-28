@@ -3,10 +3,7 @@
     <template v-if="!mode">
       <h3>블랙잭 카드 들춰보기</h3>
       <p>두 번째 카드와 히트로 받은 카드를 직접 열어보세요.</p>
-      <div class="controls">
-        <button type="button" @click="start('mouse')">마우스로 연습</button>
-        <button type="button" @click="start('camera')">카메라로 연습</button>
-      </div>
+      <TutorialInputChoice @select="start" />
     </template>
     <template v-else>
       <h3>{{ headings[step] }}</h3>
@@ -53,6 +50,7 @@
 </template>
 
 <script setup>
+import TutorialInputChoice from '../common/TutorialInputChoice.vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { HandCamera } from '../../../three/common/tracking/handCamera.js';
 import { CardGesture } from '../../../three/games/blackjack/cardGesture.js';

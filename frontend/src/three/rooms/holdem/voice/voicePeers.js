@@ -29,8 +29,12 @@ export function createVoicePeers({ iceServers, localId, send, getTrack, onTrack,
         await pc.setRemoteDescription(message.description);
         for (const candidate of peer.candidates.splice(0)) await pc.addIceCandidate(candidate);
         if (type === 'offer') {
-          peer.sender = pc.getTransceivers().find(t => t.receiver.track.kind === 'audio')?.sender;
-          await peer.sender?.replaceTrack(getTrack());
+          const audio = pc.getTransceivers().find(t => t.receiver.track.kind === 'audio');
+          if (!audio) throw new Error('Missing audio transceiver');
+          // 응답도 양방향으로 협상해야 나중에 마이크를 켜도 상대에게 송출됩니다.
+          audio.direction = 'sendrecv';
+          peer.sender = audio.sender;
+          await peer.sender.replaceTrack(getTrack());
           await pc.setLocalDescription(await pc.createAnswer());
           if (peers.get(id) === peer) send(id, { description: pc.localDescription.toJSON() });
         }

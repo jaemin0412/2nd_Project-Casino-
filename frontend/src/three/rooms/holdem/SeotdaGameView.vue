@@ -2,9 +2,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePokerVoice } from './voice/usePokerVoice.js';
+import PokerExitButton from './social/PokerExitButton.vue';
 import { usePokerSocial } from './social/usePokerSocial.js';
 import PokerTableChat from './social/PokerTableChat.vue';
-import PokerSeatReaction from './social/PokerSeatReaction.vue';
 import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
 import { useRoomGuards } from './useRoomGuards.js';
 import { usePokerExit } from './usePokerExit.js';
@@ -728,8 +728,7 @@ onBeforeUnmount(() => {
         </button>
         <button class="rules-btn" @click="showRules = true">게임 방법</button>
         <button class="guide-btn" @click="presentation.toggleAudio">{{ soundEnabled ? '음소거' : '음악 켜기' }}</button>
-        <span v-if="exitQueued" role="status">현재 판 정산 후 나가요.</span>
-        <button class="exit" :disabled="exitBusy" @click="pokerExit.toggleExit">{{ exitQueued ? '예약 취소' : handLocked && humanSeat ? '나가기 예약' : '나가기' }}</button>
+        <PokerExitButton :queued="exitQueued" :busy="exitBusy" :in-hand="Boolean(handLocked && humanSeat)" @toggle="pokerExit.toggleExit" />
       </div>
     </header>
 
@@ -782,13 +781,11 @@ onBeforeUnmount(() => {
     </div>
 
     <footer class="seotda-dock">
-      <PokerTableChat class="seotda-table-chat" />
+      <PokerTableChat class="seotda-table-chat" first-pack="hwatu" />
       <section class="seotda-mine" :class="{'mine-turn': isHumanTurn,'mine-fold': humanSeat?.folded}" :data-seat-index="humanSeat?.seatIndex">
-        <SeotdaSeatPicker v-if="showSeatPicker" :seats="dedupedSeats" :busy="!canSelectSeat" :waiting="Boolean(viewerWaiting)" :moving="Boolean(humanSeat)" @sit="onSitSeat">
-          <PokerSeatReaction :seat="humanSeat" control />
-        </SeotdaSeatPicker>
+        <SeotdaSeatPicker v-if="showSeatPicker" :seats="dedupedSeats" :busy="!canSelectSeat" :waiting="Boolean(viewerWaiting)" :moving="Boolean(humanSeat)" @sit="onSitSeat" />
         <template v-else>
-        <div class="mine-title"><strong>{{ humanSeat?.name || '내 패' }}</strong><span v-if="ownRank">{{ ownRank }}</span><small v-if="isDiscardStage">버릴 패 1장 선택</small><PokerSeatReaction :seat="humanSeat" control /><PokerVoiceStatus :seat="humanSeat" /></div>
+        <div class="mine-title"><strong>{{ humanSeat?.name || '내 패' }}</strong><span v-if="ownRank">{{ ownRank }}</span><small v-if="isDiscardStage">버릴 패 1장 선택</small><PokerVoiceStatus :seat="humanSeat" /></div>
         <div class="seat-cards mine-cards">
           <button v-for="(c,i) in humanSeat?.cards || []" :key="c.id || i" type="button" class="mine-card-button"
             :class="{selected: selectedDiscardId === String(c.id ?? c.label)}" :disabled="!isDiscardStage || isDiscarding || dealing"

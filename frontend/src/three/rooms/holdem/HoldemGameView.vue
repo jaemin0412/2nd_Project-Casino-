@@ -2,6 +2,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePokerVoice } from './voice/usePokerVoice.js';
+import PokerExitButton from './social/PokerExitButton.vue';
 import { usePokerSocial } from './social/usePokerSocial.js';
 import { isRedSuit } from './deckAndEval.js';
 import { useHoldemEngine } from './useHoldemEngine.js';
@@ -733,8 +734,7 @@ onBeforeUnmount(() => {
         <span class="bal">보유 칩: <strong>{{ Number(displayBalance || 0).toLocaleString() }}</strong></span>
         <button class="guide-btn" @click="showHandGuide = true">📖 족보 보기</button>
         <button class="rules-btn" @click="showRules = true">📜 게임 룰</button>
-        <span v-if="exitQueued" role="status">현재 판 정산 후 나가요.</span>
-        <button class="exit" :disabled="exitBusy" @click="pokerExit.toggleExit">{{ exitQueued ? '예약 취소' : handLocked && humanSeat ? '나가기 예약' : '나가기' }}</button>
+        <PokerExitButton :queued="exitQueued" :busy="exitBusy" :in-hand="Boolean(handLocked && humanSeat)" @toggle="pokerExit.toggleExit" />
       </div>
     </header>
 

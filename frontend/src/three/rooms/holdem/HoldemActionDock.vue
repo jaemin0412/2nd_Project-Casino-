@@ -2,7 +2,6 @@
 <script setup>
 import PokerVoiceStatus from './voice/PokerVoiceStatus.vue';
 import PokerTableChat from './social/PokerTableChat.vue';
-import PokerSeatReaction from './social/PokerSeatReaction.vue';
 import { computed, ref, watch } from 'vue';
 import { isRedSuit } from './deckAndEval.js';
 import HoldemLiveRank from './holdem/HoldemLiveRank.vue';
@@ -63,7 +62,6 @@ const canRaise = computed(() => {
     <div class="mine" :class="{ turn: isTurn, 'folded-view': Boolean(seat?.folded) }">
       <div class="mine-head">
         <span>{{ seat?.folded ? '내 핸드 (폴드)' : '내 핸드' }}</span>
-        <PokerSeatReaction :seat="seat" control />
         <PokerVoiceStatus :seat="seat" />
         <span
           v-if="typeof winProbability === 'number' && !seat?.folded"

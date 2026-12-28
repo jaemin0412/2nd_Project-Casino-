@@ -10,6 +10,8 @@ export function usePokerVoice({ socket, roomId, seat, enabled, blocked }) {
   const connected = ref(false);
   const joined = ref(false);
   const audioReady = ref(false);
+  const micOn = ref(false);
+  const speakingNow = ref(false);
   const roster = shallowRef([]);
   const preferences = shallowRef(new Map());
   const openPeer = ref(null);
@@ -27,6 +29,8 @@ export function usePokerVoice({ socket, roomId, seat, enabled, blocked }) {
   const audio = createVoiceAudio(ready => { audioReady.value = ready; });
 
   function announce(speaking = false) {
+    micOn.value = Boolean(track);
+    speakingNow.value = micOn.value && speaking;
     if (joined.value && transport?.connected) {
       transport.emit('voice:state', { mic: !!track, speaking });
     }
@@ -271,7 +275,7 @@ export function usePokerVoice({ socket, roomId, seat, enabled, blocked }) {
 
   provide(pokerVoiceKey, {
     openPeer, roster, isSelf: id => id === transport?.id,
-    effectiveVolume, setVolume, toggleMute, resumeAudio,
+    effectiveVolume, setVolume, toggleMute, resumeAudio, joined, micOn, speakingNow, toggleMic,
   });
   return { eligible, joined, status, audioReady, hasPeers, resumeAudio, connectVoice };
 }

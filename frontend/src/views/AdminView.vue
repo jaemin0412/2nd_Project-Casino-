@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { io } from 'socket.io-client';
+import { createRealtimeSocket } from '../api/realtimeSocket.js';
 import { useRouter } from 'vue-router';
 import api from '../api';
 import { lobbyRoom } from '../three/rooms/lobby/room.js';
@@ -369,8 +369,7 @@ function notify(msg, isError = false) {
 }
 
 function initCctvSocket() {
-  const realtimeUrl = `http://${window.location.hostname}:3001`;
-  cctvSocket = io(realtimeUrl, { transports: ['websocket', 'polling'] });
+  cctvSocket = createRealtimeSocket();
 
   const upsertLivePlayer = (p) => {
     if (!p?.socketId || p.socketId === cctvSocket?.id || p.roomId === OBSERVER_ROOM_ID) return;

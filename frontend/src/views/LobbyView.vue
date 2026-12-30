@@ -21,7 +21,7 @@ import CasinoTablet from '../components/CasinoTablet.vue';
 import TabletAccount from '../components/tablet/TabletAccount.vue';
 import TabletCollection from '../components/tablet/TabletCollection.vue';
 import { useRouter } from 'vue-router';
-import { io } from 'socket.io-client';
+import { createRealtimeSocket } from '../api/realtimeSocket.js';
 
 const router = useRouter();
 async function exitByElevator() {
@@ -149,10 +149,7 @@ const holdemSocket = shallowRef(null);
 
 function ensureHoldemSocket() {
   if (holdemSocket.value) return holdemSocket.value;
-  const realtimeUrl = window.location.protocol === 'https:'
-    ? window.location.origin
-    : `http://${window.location.hostname}:3001`;
-  holdemSocket.value = io(realtimeUrl, { transports: ['websocket', 'polling'] });
+  holdemSocket.value = createRealtimeSocket();
   return holdemSocket.value;
 }
 

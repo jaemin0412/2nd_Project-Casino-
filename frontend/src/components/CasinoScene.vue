@@ -117,7 +117,7 @@ import SecretInventory from './secret/SecretInventory.vue';
 import { useSecretInventory } from '../composables/secret/useSecretInventory.js';
 import { useRoomMusic } from '../composables/useRoomMusic.js';
 import { playNpcVoice, stopNpcVoice } from '../utils/npcVoice.js';
-import { io } from 'socket.io-client';
+import { createRealtimeSocket } from '../api/realtimeSocket.js';
 import { createRemotePlayersManager } from '../three/common/remotePlayers.js';
 import ChatOverlay from './ChatOverlay.vue';
 import { createChatBubble } from '../three/common/chatBubble.js';
@@ -1117,8 +1117,7 @@ onMounted(() => {
 
   remotePlayers = createRemotePlayersManager(scene);
   remoteSkillEffects=new RemoteSkillEffects(scene,id=>remotePlayers?.players.get(id),combatContext);
-  const realtimeUrl = `http://${window.location.hostname}:3001`;
-  lobbySocket = io(realtimeUrl, { transports: ['websocket', 'polling'] });
+  lobbySocket = createRealtimeSocket();
   chatSocket.value = lobbySocket;
 
   lobbySocket.on('connect', () => {

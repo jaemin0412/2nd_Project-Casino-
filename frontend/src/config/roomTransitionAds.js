@@ -15,5 +15,10 @@ export const roomTransitionAds = [
     "id": "13_mimi",
     "file": "13_mimi.mp4",
     "durationMs": 8000
+  },
+  {
+    "id": "14_rally_install",
+    "file": "14_rally_install.mp4",
+    "durationMs": 30020
   }
 ];
